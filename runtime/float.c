@@ -1,0 +1,23 @@
+static V vx_mkfloat(double d) {
+  vx_float *f = vx_alloc(sizeof(vx_float), VX_FLOAT, 0, 0);
+  f->d = d;
+  return (V)f;
+}
+
+static inline double vx_double(V v) { return ((vx_float *)v)->d; }
+
+static V vx_float_add(V a, V b) { return vx_mkfloat(vx_double(a) + vx_double(b)); }
+static V vx_float_sub(V a, V b) { return vx_mkfloat(vx_double(a) - vx_double(b)); }
+static V vx_float_mul(V a, V b) { return vx_mkfloat(vx_double(a) * vx_double(b)); }
+static V vx_float_div(V a, V b) { return vx_mkfloat(vx_double(a) / vx_double(b)); }
+static V vx_float_rem(V a, V b) {
+  return vx_mkfloat(fmod(vx_double(a), vx_double(b)));
+}
+
+/* A total order: -0.0 equals 0.0, NaN equals NaN and is above all. */
+static int vx_float_order(V a, V b) {
+  double x = vx_double(a), y = vx_double(b);
+  int nx = isnan(x), ny = isnan(y);
+  if (nx || ny) return nx - ny;
+  return (x > y) - (x < y);
+}

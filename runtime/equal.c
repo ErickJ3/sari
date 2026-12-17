@@ -1,0 +1,53 @@
+/* Structural equality, IEEE on every Float. Borrows both. */
+static int vx_eq(V a, V b) {
+  VX_CHECK_STACK();
+  for (;;) {
+    if (!vx_is_ptr(a) || !vx_is_ptr(b)) return a == b;
+    vx_header *x = (vx_header *)a, *y = (vx_header *)b;
+    if (x->kind != y->kind) return 0;
+    switch (x->kind) {
+    case VX_BOXED_INT:
+      return vx_int(a) == vx_int(b);
+    case VX_FLOAT:
+      return vx_double(a) == vx_double(b);
+    case VX_TEXT:
+      return vx_text_order(a, b) == 0;
+    case VX_CON: {
+      if (x->tag != y->tag || x->count != y->count) return 0;
+      int n = x->count;
+      if (n == 0) return 1;
+      for (int i = 0; i < n - 1; i++)
+        if (!vx_eq(VX_F(a, i), VX_F(b, i))) return 0;
+      a = VX_F(a, n - 1);
+      b = VX_F(b, n - 1);
+      break;
+    }
+    default:
+      return 0;
+    }
+  }
+}
+
+static V vx_equal(V a, V b) { return VX_BOOL(vx_eq(a, b)); }
+static V vx_not_equal(V a, V b) { return VX_BOOL(!vx_eq(a, b)); }
+static V vx_int_equal(V a, V b) { return VX_BOOL(vx_int(a) == vx_int(b)); }
+static V vx_int_not_equal(V a, V b) { return VX_BOOL(vx_int(a) != vx_int(b)); }
+static V vx_not(V a) { return VX_BOOL(a != VX_TRUE); }
+
+static V vx_int_compare(V a, V b) { return VX_INT_IMM(vx_int_order(a, b)); }
+static V vx_float_compare(V a, V b) { return VX_INT_IMM(vx_float_order(a, b)); }
+static V vx_text_compare(V a, V b) { return VX_INT_IMM(vx_text_order(a, b)); }
+
+#define VX_COMPARISONS(type)                                                   \
+  static V vx_##type##_lt(V a, V b) { return VX_BOOL(vx_##type##_order(a, b) < 0); } \
+  static V vx_##type##_le(V a, V b) { return VX_BOOL(vx_##type##_order(a, b) <= 0); } \
+  static V vx_##type##_gt(V a, V b) { return VX_BOOL(vx_##type##_order(a, b) > 0); } \
+  static V vx_##type##_ge(V a, V b) { return VX_BOOL(vx_##type##_order(a, b) >= 0); }
+VX_COMPARISONS(int)
+VX_COMPARISONS(float)
+VX_COMPARISONS(text)
+
+static V vx_sign_lt(V order) { return VX_BOOL(vx_int(order) < 0); }
+static V vx_sign_le(V order) { return VX_BOOL(vx_int(order) <= 0); }
+static V vx_sign_gt(V order) { return VX_BOOL(vx_int(order) > 0); }
+static V vx_sign_ge(V order) { return VX_BOOL(vx_int(order) >= 0); }
