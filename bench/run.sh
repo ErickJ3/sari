@@ -4,7 +4,7 @@
 set -eu
 
 usage() {
-  echo "usage: sh bench/run.sh [--results DIR] [--test-size] [--sanitize] [NAME...]" >&2
+  echo "usage: sh bench/run.sh [--results DIR] [--test-size] [--sanitize] [--no-interp] [NAME...]" >&2
   exit 2
 }
 
@@ -18,11 +18,13 @@ VOXI=${VOXI:-$here/../_build/default/bin/main.exe}
 results=$here/results
 size_file=size
 sanitize=false
+interp=true
 while [ $# -gt 0 ]; do
   case $1 in
     --results) [ $# -ge 2 ] || usage; results=$2; shift 2 ;;
     --test-size) size_file=test-size; shift ;;
     --sanitize) sanitize=true; size_file=test-size; shift ;;
+    --no-interp) interp=false; shift ;;
     -*) usage ;;
     *) break ;;
   esac
@@ -144,9 +146,13 @@ for name in "$@"; do
   read -r native native_seconds native_kib <"$work/measured"
   measure "$work/$name.c" "$size" >"$work/measured"
   read -r c c_seconds c_kib <"$work/measured"
-  measure "$VOXI" run "$dir/$name.voxi" "$size" >"$work/measured"
-  read -r interp interp_seconds interp_kib <"$work/measured"
-  agree "$name built, interpreted and in C" "$native" "$interp" "$c"
+  if $interp; then
+    measure "$VOXI" run "$dir/$name.voxi" "$size" >"$work/measured"
+    read -r interp_checksum interp_seconds interp_kib <"$work/measured"
+    agree "$name built, interpreted and in C" "$native" "$interp_checksum" "$c"
+  else
+    [ "$native" = "$c" ] || fail "checksums of $name built and in C differ: $native, $c"
+  fi
 
   VOXI_RC_STATS=1 "$work/$name.debug" "$test_size" >/dev/null 2>"$work/err" ||
     fail "$name: the --debug build exited with status $?: $(cat "$work/err")"
@@ -155,7 +161,9 @@ for name in "$@"; do
 
   {
     printf '%-12s %-7s %9s %8s %8s\n' "$name" native "$size" "$native_seconds" "$native_kib"
-    printf '%-12s %-7s %9s %8s %8s\n' "$name" interp "$size" "$interp_seconds" "$interp_kib"
+    if $interp; then
+      printf '%-12s %-7s %9s %8s %8s\n' "$name" interp "$size" "$interp_seconds" "$interp_kib"
+    fi
     printf '%-12s %-7s %9s %8s %8s\n' "$name" c "$size" "$c_seconds" "$c_kib"
   } >>"$work/times"
   printf '%-12s %9s %12s %12s %12s %12s\n' "$name" "$test_size" $counts >>"$work/counts"
@@ -181,7 +189,8 @@ awk '
   FNR == 1 { file++ }
   NF == 5 && ($2 == "native" || $2 == "interp" || $2 == "c") {
     key = $1 " " $2
-    if (file == 1) { size[key] = $3; seconds[key] = $4; kib[key] = $5; next }
+    if (file == 1) { size[key] = $3; seconds[key] = $4; kib[key] = $5; old[$1] = 1; next }
+    if (!(key in size) && ($1 in old)) next
     if (!(key in size)) ratio_s = ratio_k = "new"
     else if (size[key] != $3) ratio_s = ratio_k = "resized"
     else { ratio_s = ratio(seconds[key], $4); ratio_k = ratio(kib[key], $5) }

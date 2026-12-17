@@ -40,3 +40,17 @@ ratio rounds to zero.
   nqueens      native      0.00     0.00
   nqueens      interp      0.00     0.00
   nqueens      c           0.00     0.00
+
+With `--no-interp` the file has no interp rows, and the comparison with a file
+that has them lists only the rows both have.
+
+  $ sh run.sh --results out --test-size --no-interp nqueens 2>/dev/null
+  Ratios to aaaaaaa, new over old: below 1 is faster or smaller.
+  
+  benchmark    impl        time   memory
+  nqueens      native      0.00     0.00
+  nqueens      c           0.00     0.00
+  $ awk '$1 == "nqueens" { print $2 }' out/bbbbbbb.txt
+  native
+  c
+  8
