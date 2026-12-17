@@ -1,5 +1,3 @@
-open Voxi
-
 (* Every module of the standard library is loaded, so every primitive,
    primitive method and capability it declares must have an implementation,
    in the interpreter and in the native backend. *)

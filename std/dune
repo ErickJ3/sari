@@ -1,2 +1,19 @@
 (executable
- (name embed))
+ (name embed)
+ (modules embed))
+
+(library
+ (name std)
+ (wrapped false)
+ (modules std_modules))
+
+(rule
+ (target std_modules.ml)
+ (deps
+  (glob_files_rec *.voxi))
+ (action
+  (with-stdout-to
+   %{target}
+   (chdir
+    %{workspace_root}
+    (run %{exe:embed.exe} %{deps})))))
