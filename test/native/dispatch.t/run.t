@@ -1,6 +1,7 @@
 A method of a known instance is called directly, a default method too: the
 body of `double` for `Box` calls `size` of `Box` without `member`. `total`
-takes its dictionary as a parameter, so it still reads its methods from it.
+takes its dictionary as a parameter and reads its methods from it; `main`
+passes it the dictionary of `Box`, so it calls a copy of `total` for `Box`.
 
   $ voxi build --emit-ir dispatch.voxi
   fn m1_dispatch_Size_dispatch_Box_size(v0)
@@ -23,6 +24,12 @@ takes its dictionary as a parameter, so it still reads its methods from it.
     let v6 = prim vx_int_add(v3, v5) borrows
     return v6
   
+  fn s31_dispatch_total_dispatch_Box(v0)
+    let v1 = m1_dispatch_Size_dispatch_Box_size(v0)
+    let v2 = m2_dispatch_Size_dispatch_Box_double(v0)
+    let v3 = prim vx_int_add(v1, v2) borrows
+    return v3
+  
   fn g4_dispatch_main(v0, v1)
     let v2 = member v0.0
     let v3 = alloc #0(VX_INT_IMM((int64_t)3ULL))
@@ -32,12 +39,12 @@ takes its dictionary as a parameter, so it still reads its methods from it.
     let v7 = m2_dispatch_Size_dispatch_Box_double(v6)
     let v8 = prim vx_show_int(v7) borrows
     let v9 = alloc #0(VX_INT_IMM((int64_t)5ULL))
-    let v10 = g3_dispatch_total((V)&object9_dictionary_dispatch_Size_dispatch_Box, v9)
+    let v10 = s31_dispatch_total_dispatch_Box(v9)
     let v11 = prim vx_show_int(v10) borrows
     let v12 = prim vx_concat(v5, (V)&text26_, v8, (V)&text26_, v11) borrows array
     tail call v2(v12)
   
   fn vx_program(v0)
-    tail g4_dispatch_main((V)&object40_handler_Console_Console, v0)
+    tail g4_dispatch_main((V)&object45_handler_Console_Console, v0)
   $ voxi build dispatch.voxi -o dispatch && ./dispatch
   3 8 15

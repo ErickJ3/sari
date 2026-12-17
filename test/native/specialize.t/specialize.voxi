@@ -1,0 +1,34 @@
+use Console
+
+class Size a
+  size : a -> Int
+
+type Box
+  = Box Int
+
+instance Size Box
+  size (Box n) = n
+
+total : Size a => a -> Int
+total x = size x + size x
+
+twice : Size a => a -> Int
+twice x = total x + total x
+
+largest : Ord a => a -> a -> Int -> a
+largest best x n = if n == 0 then best
+  else largest (if x > best then x else best) x (n - 1)
+
+matches : Eq a, Size a => a -> a -> Int
+matches x y = if x == y then size x else 0
+
+report : Size a, Console => a -> ()
+report x = Console.print "{total x}"
+
+apply : (Box -> Int) -> Int
+apply f = f (Box 5)
+
+main : Console => List Text -> ()
+main _ =
+  report (Box 1)
+  Console.print "{twice (Box 2)} {largest 3 9 2} {apply total} {matches (Box 6) (Box 6)}"
