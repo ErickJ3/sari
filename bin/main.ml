@@ -100,6 +100,7 @@ let test path source =
 type build_options = {
   emit_c : bool;
   emit_ir : bool;
+  emit_rc : bool;
   debug : bool;
   output : string option;
 }
@@ -118,6 +119,9 @@ let build options path source =
       1
   | Some main when options.emit_ir ->
       print_string (Ir_print.program (Emit.ir_program modules ~main));
+      0
+  | Some main when options.emit_rc ->
+      print_string (Ir_print.program (Emit.rc_program modules ~main));
       0
   | Some main -> (
       let output = Option.value options.output ~default:(default_output path) in
@@ -159,6 +163,7 @@ let build_arguments arguments =
   let rec go options path = function
     | "--emit-c" :: rest -> go { options with emit_c = true } path rest
     | "--emit-ir" :: rest -> go { options with emit_ir = true } path rest
+    | "--emit-rc" :: rest -> go { options with emit_rc = true } path rest
     | "--debug" :: rest -> go { options with debug = true } path rest
     | "-o" :: output :: rest ->
         go { options with output = Some output } path rest
@@ -169,7 +174,13 @@ let build_arguments arguments =
     | _ -> None
   in
   go
-    { emit_c = false; emit_ir = false; debug = false; output = None }
+    {
+      emit_c = false;
+      emit_ir = false;
+      emit_rc = false;
+      debug = false;
+      output = None;
+    }
     None arguments
 
 let format ~check path source =
@@ -213,6 +224,6 @@ let () =
   | _ ->
       prerr_endline
         "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
-         run FILE [ARGS...] | voxi build [--emit-c | --emit-ir] [--debug] FILE \
-         [-o OUT] | voxi fetch [DIR] | voxi lsp";
+         run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] \
+         [--debug] FILE [-o OUT] | voxi fetch [DIR] | voxi lsp";
       exit 2

@@ -1,0 +1,12 @@
+type Shape
+  = Circle Int
+  | Square Int
+
+grow : Shape -> Shape
+grow shape =
+  when shape is
+    Circle r -> Circle (r + 1)
+    Square s -> Square (s + 1)
+
+main : List Text -> ()
+main _ = ()

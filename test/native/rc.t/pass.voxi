@@ -1,0 +1,11 @@
+size : List Int -> Int
+size items =
+  when items is
+    [] -> 0
+    _ -> 1
+
+measure : List Int -> Int
+measure items = size items
+
+main : List Text -> ()
+main _ = ()
