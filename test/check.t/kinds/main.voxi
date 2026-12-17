@@ -1,0 +1,26 @@
+use Http, Http.Client
+
+class Show a
+  show : a -> Text
+
+render : Show -> Int
+render _ = 0
+
+fetch : Int => Http.Client -> Int
+fetch _ = 0
+
+instance Int Int
+  show _ = ""
+
+instance Show Int
+  display _ = ""
+
+quiet : Int
+quiet =
+  Show where
+    show _ = ""
+
+mock : Http.Session
+mock =
+  Http.Session where
+    post _ = 0

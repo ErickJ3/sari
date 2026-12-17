@@ -1,4 +1,4 @@
-use Text.Parse as Parse
+use List, Text.Parse as Parse
 
 type Config =
   port : Int

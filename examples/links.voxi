@@ -1,7 +1,7 @@
-use Net, Clock, Console
+use Net, Clock, Console, List
 
 type Status
-  = Alive Int Duration
+  = Alive Int Clock.Duration
   | Dead Text
 
 type Report =
@@ -18,7 +18,7 @@ check url =
   status =
     when Net.get url is
       Ok response -> Alive response.code (Clock.now () - started)
-      Err problem -> Dead problem.text
+      Err problem -> Dead (Net.describe problem)
   Report url status
 
 line : Report -> Text
@@ -44,7 +44,7 @@ main urls =
 offline : Net
 offline =
   Net where
-    get _ = Err Timeout
+    get _ = Err Net.Timeout
 
 test "a timeout is reported as dead" =
   with offline, Clock.fixed 0

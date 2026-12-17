@@ -732,9 +732,11 @@ let type_declaration state start =
     | _ -> []
   in
   let parameters = parameters () in
-  expect state (Token.Symbol "=") "'='";
+  let primitive = peek state <> Token.Symbol "=" in
+  if not primitive then advance state;
   let definition =
-    if peek state = Token.Indent then
+    if primitive then Primitive
+    else if peek state = Token.Indent then
       Fields
         (block state (fun state ->
              let field = lower state "a field name" in

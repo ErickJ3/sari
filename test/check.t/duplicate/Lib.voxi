@@ -1,0 +1,14 @@
+type Color = Red | Green | Red
+
+type Box a a =
+  width : Int
+  width : Int
+
+capability Lib
+  get : Int -> Int
+
+get : Int -> Int
+get x = x
+
+class Color a
+  paint : a -> Int

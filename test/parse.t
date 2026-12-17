@@ -137,3 +137,13 @@ pattern, and a `use` after a broken declaration.
   rejected.voxi:6:5: expected an expression, found ')'
   rejected.voxi:7:1: a use must come before every declaration
   [1]
+
+A type with no definition parses. The checker accepts it only in a standard
+module.
+
+  $ cat > primitive.voxi <<'EOF'
+  > type Int
+  > type List a
+  > EOF
+  $ voxi parse primitive.voxi
+  (file (type Int) (type (List a)))

@@ -1,0 +1,11 @@
+map : (a -> b) -> List a -> List b
+
+map_together : (a -> b) -> List a -> List b
+
+each : (a -> ()) -> List a -> ()
+
+fold : (b -> a -> b) -> b -> List a -> b
+
+find : (a -> Bool) -> List a -> Maybe a
+
+drop : Int -> List a -> List a

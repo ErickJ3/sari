@@ -1,0 +1,20 @@
+use Console, Shop.Audit, Shop.Cart as Cart, Shop.Money
+
+main : Console, Shop.Audit => List Text -> ()
+main _arguments =
+  price = Shop.Money.Money 3
+  cart = Cart.add (Cart.Item "tea" price) Cart.empty
+  Shop.Audit.log "added tea"
+  Console.print "total {(Cart.total cart).cents}"
+
+cheapest : Shop.Money -> Shop.Money -> Shop.Money
+cheapest left right = if left.cents < right.cents then left else right
+
+silent : Shop.Audit
+silent =
+  Shop.Audit where
+    log _ = ()
+
+test "an empty cart costs nothing" =
+  with silent
+  (Cart.total Cart.empty).cents == 0

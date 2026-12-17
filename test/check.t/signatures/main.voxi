@@ -1,0 +1,10 @@
+use List, Lib
+
+type Handle
+
+helper x = x
+
+waiting : Int -> Int
+
+main : Int
+main = Lib.ready

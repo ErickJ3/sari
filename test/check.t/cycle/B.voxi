@@ -1,0 +1,4 @@
+use Main
+
+b : Int
+b = Main.main
