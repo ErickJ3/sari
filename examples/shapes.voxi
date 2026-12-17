@@ -1,0 +1,50 @@
+type Shape
+  = Circle Float
+  | Rectangle Float Float
+
+class Describe a
+  describe : a -> Text
+  label : a -> Text
+  label value = "<" ++ describe value ++ ">"
+
+instance Describe Shape
+  describe (Circle radius) = "circle {radius}"
+  describe (Rectangle width height) = "rectangle {width} by {height}"
+
+class Map f
+  map : (a -> b) -> f a -> f b
+
+area : Shape -> Float
+area shape =
+  when shape is
+    Circle radius -> 3.14 * radius * radius
+    Rectangle width height -> width * height
+
+total : List Shape -> Float
+total shapes =
+  shapes
+    |> List.map area
+    |> List.fold (\sum value -> sum + value) 0.0
+
+count : List a -> Int
+count items =
+  go n rest =
+    when rest is
+      [] -> n
+      _ -> go (n + 1) (List.drop 1 rest)
+  go 0 items
+
+largest : Ord a => List a -> Maybe a
+largest items =
+  pick best item =
+    when best is
+      Nothing -> Just item
+      Just current -> if item > current then Just item else best
+  List.fold pick Nothing items
+
+test "areas add up" =
+  total [Circle 1.0, Rectangle 2.0 3.0] > 9.0
+
+test "count ignores the shape" =
+  shapes = [Circle 1.0, Circle 2.0]
+  count shapes == 2 and label (Circle 1.0) == "<circle 1.0>"

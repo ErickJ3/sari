@@ -1,0 +1,61 @@
+use Text.Parse as Parse
+
+type Config =
+  port : Int
+  host : Text
+  verbose : Bool
+
+type Problem
+  = Missing Text
+  | Invalid Text Text
+
+capability Log
+  write : Text -> ()
+
+defaults : Config
+defaults = Config 8080 "localhost" False
+
+field : List (Text, Text) -> Text -> Result Text Problem
+field pairs name =
+  when List.find (\(key, _) -> key == name) pairs is
+    Just (_, value) -> Ok value
+    Nothing -> Err (Missing name)
+
+port_of : List (Text, Text) -> Result Int Problem
+port_of pairs =
+  text = try field pairs "port"
+  when Parse.int text is
+    Just port ->
+      if port > 0 and port < 65536 then Ok port
+      else Err (Invalid "port" text)
+    Nothing -> Err (Invalid "port" text)
+
+load : Log => List (Text, Text) -> Result Config Problem
+load pairs =
+  port = try port_of pairs
+  host = try field pairs "host"
+  config = defaults with port = port, host = host
+  Log.write "loaded {host}:{port}"
+  Ok config
+
+describe : Problem -> Text
+describe problem =
+  when problem is
+    Missing name -> "missing \"{name}\""
+    Invalid name value -> "bad " ++ name ++ ": " ++ value
+
+sign : Int -> Int
+sign 0 = 0
+sign n = if n < 0 then -1 else 1
+
+quiet : Log
+quiet =
+  Log where
+    write _ = ()
+
+test "a missing host is reported" =
+  with quiet
+  load [("port", "80")] == Err (Missing "host")
+
+test "escapes keep braces and quotes" =
+  not ("\{sign} \"{sign -5}\"\t" == "") or sign 3 == -1

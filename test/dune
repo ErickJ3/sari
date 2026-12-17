@@ -1,5 +1,8 @@
-(test
- (name lexer_test)
+(tests
+ (names lexer_test parser_test)
  (libraries voxi)
  (deps
   (glob_files ../examples/*.voxi)))
+
+(cram
+ (deps %{bin:voxi}))
