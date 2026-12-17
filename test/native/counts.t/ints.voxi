@@ -1,0 +1,7 @@
+use Console
+
+square : Int -> Int
+square n = n * n
+
+main : Console => List Text -> ()
+main _ = Console.print "{square 7}"

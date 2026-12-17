@@ -64,12 +64,12 @@ build.
 
 A `--debug` executable counts its live objects and fails with exit 3 if any
 is left when `main` returns. With `VOXI_RC_STATS` it also prints how many
-cells it allocated and how many it reused in place.
+cells it allocated, reused in place, dup'd and dropped.
 
   $ voxi build --debug hello.voxi -o counted && VOXI_RC_STATS=1 ./counted a b
   hello, a
   hello, b
-  voxi: 7 allocated, 0 reused
+  voxi: 7 allocated, 0 reused, 2 dups, 7 drops
 
 `--emit-c` and `--debug` go together: the kept C file is the debug one.
 

@@ -53,8 +53,10 @@ static int vx_main(int argc, char **argv, V (*entry)(V)) {
 #ifdef VX_DEBUG
   for (int i = 0; i < vx_constant_count; i++) vx_drop(*vx_constants[i]);
   if (getenv("VOXI_RC_STATS"))
-    fprintf(stderr, "voxi: %lld allocated, %lld reused\n",
-            (long long)vx_allocated, (long long)vx_reused);
+    fprintf(stderr,
+            "voxi: %lld allocated, %lld reused, %lld dups, %lld drops\n",
+            (long long)vx_allocated, (long long)vx_reused, (long long)vx_dups,
+            (long long)vx_drops);
   if (vx_live != 0) {
     fprintf(stderr, "voxi: %lld objects leaked\n", (long long)vx_live);
     return 3;
