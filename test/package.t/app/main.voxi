@@ -1,0 +1,6 @@
+use Console, Http, Json, Json.Parse, Local
+
+main : Console => List Text -> ()
+main _arguments =
+  value = Json.read (Json.Parse.trim "tea")
+  Console.print "{Http.get value.text} {Local.name}"

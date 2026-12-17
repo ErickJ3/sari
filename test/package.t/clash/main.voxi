@@ -1,0 +1,4 @@
+use Json
+
+main : Int
+main = 1

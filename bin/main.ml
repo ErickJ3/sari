@@ -24,10 +24,27 @@ let parse path source =
   report path source errors
 
 let check path source =
-  List.fold_left
-    (fun status (path, source, errors) ->
-      max status (report path source errors))
-    0 (Infer.program path source).files
+  let directory = Filename.dirname path in
+  let packages =
+    if Package.has_manifest directory then Package.packages directory
+    else Ok (fun _ -> [])
+  in
+  match packages with
+  | Error message ->
+      prerr_endline ("voxi: " ^ message);
+      1
+  | Ok packages ->
+      List.fold_left
+        (fun status (path, source, errors) ->
+          max status (report path source errors))
+        0 (Infer.program ~packages path source).files
+
+let fetch directory =
+  match Package.fetch directory with
+  | Ok () -> 0
+  | Error message ->
+      prerr_endline ("voxi: " ^ message);
+      1
 
 let format ~check path source =
   match Formatter.format source with
@@ -51,8 +68,12 @@ let () =
   | [ "lex"; path ] -> run lex path
   | [ "parse"; path ] -> run parse path
   | [ "check"; path ] -> run check path
+  | [ "fetch" ] -> exit (fetch Filename.current_dir_name)
+  | [ "fetch"; directory ] -> exit (fetch directory)
   | [ "fmt"; path ] -> run (format ~check:false) path
   | [ "fmt"; "--check"; path ] -> run (format ~check:true) path
   | _ ->
-      prerr_endline "usage: voxi (lex | parse | check | fmt [--check]) FILE";
+      prerr_endline
+        "usage: voxi (lex | parse | check | fmt [--check]) FILE | voxi fetch \
+         [DIR]";
       exit 2

@@ -1,0 +1,2 @@
+-- A local package, required by path.
+package Json

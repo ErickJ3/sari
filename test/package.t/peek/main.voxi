@@ -1,0 +1,4 @@
+use Json.Private, Private
+
+main : Int
+main = 1

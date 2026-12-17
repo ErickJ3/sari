@@ -1,0 +1,2 @@
+package Once
+require Faulty path "../faulty"

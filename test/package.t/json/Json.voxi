@@ -1,0 +1,7 @@
+use Json.Parse
+
+type Value =
+  text : Text
+
+read : Text -> Value
+read input = Value (Json.Parse.trim input)

@@ -1,0 +1,4 @@
+use Faulty.Inner
+
+value : Int
+value = Faulty.Inner.x
