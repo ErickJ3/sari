@@ -1,0 +1,5 @@
+class Describe a
+  describe : a -> Text
+
+capability Log
+  write : Text -> ()

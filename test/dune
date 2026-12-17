@@ -1,12 +1,18 @@
 (tests
  (names lexer_test parser_test check_test formatter_test runtime_test)
+ (modules lexer_test parser_test check_test formatter_test runtime_test)
  (libraries voxi)
  (deps
   (glob_files ../examples/*.voxi)
   (glob_files_rec ../std/*.voxi)))
 
+(executable
+ (name lsp_frame)
+ (modules lsp_frame)
+ (libraries unix))
+
 (cram
- (deps %{bin:voxi}))
+ (deps %{bin:voxi} lsp_frame.exe))
 
 (cram
  (applies_to conformance)

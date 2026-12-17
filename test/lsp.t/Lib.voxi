@@ -1,0 +1,3 @@
+-- Greetings, with a non-ASCII text: "héllo 😀".
+greet : Text -> Text
+greet name = "héllo 😀 " ++ name
