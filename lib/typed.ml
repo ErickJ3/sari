@@ -76,7 +76,8 @@ and kind =
 and text_part = Literal of string | Part of expression
 
 and statement =
-  | With of (id * expression) list
+  (* Each handler value knows its capability. *)
+  | With of expression list
   | Binding of pattern * expression
   | Local_function of string * clause list
   | Expression of expression

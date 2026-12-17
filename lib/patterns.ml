@@ -1,5 +1,7 @@
-(* Coverage of pattern matrices, after Maranget, "Warnings for pattern
-   matching" (2007). A row is the patterns of one case, left to right. *)
+(* Coverage of a matrix of patterns. A row is the patterns of one case, left
+   to right. Both questions, whether a row can match a value the rows above
+   miss and which values no row matches, split the first column by
+   constructor and recurse on the arguments plus the remaining columns. *)
 
 type shape = Variant of string | Tuple | List | Literal of string
 

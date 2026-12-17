@@ -40,7 +40,7 @@ let exists test (module_ : Typed.module_) =
         List.exists (function Typed.Part e -> expression e | _ -> false) parts
     | _ -> false
   and statement = function
-    | Typed.With handlers -> List.exists (fun (_, e) -> expression e) handlers
+    | Typed.With handlers -> List.exists expression handlers
     | Binding (_, e) | Expression e -> expression e
     | Local_function (_, c) -> clauses c
   and clauses c = List.exists (fun (c : Typed.clause) -> expression c.body) c in

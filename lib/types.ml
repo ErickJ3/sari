@@ -28,13 +28,7 @@ let bool = Con "Prelude.Bool"
 let list element = App (Con "Prelude.List", element)
 let maybe element = App (Con "Prelude.Maybe", element)
 let result value error = App (App (Con "Prelude.Result", value), error)
-
-let rec repr = function
-  | Var ({ contents = Link linked } as variable) ->
-      let linked = repr linked in
-      variable := Link linked;
-      linked
-  | type_ -> type_
+let rec repr = function Var { contents = Link linked } -> repr linked | t -> t
 
 let rec zonk type_ =
   match repr type_ with
@@ -77,24 +71,52 @@ let rec occurs variable type_ =
 
 exception Mismatch
 
-let rec unify left right =
-  match (repr left, repr right) with
-  | Error, _ | _, Error -> ()
-  | Var left, Var right when left == right -> ()
-  | Var variable, other | other, Var variable ->
-      if occurs variable other then raise Mismatch;
-      variable := Link other
-  | Con left, Con right when left = right -> ()
-  | Rigid left, Rigid right when left = right -> ()
-  | App (left_head, left_argument), App (right_head, right_argument) ->
-      unify left_head right_head;
-      unify left_argument right_argument
-  | Arrow (left_argument, left_result), Arrow (right_argument, right_result) ->
-      unify left_argument right_argument;
-      unify left_result right_result
-  | Tuple lefts, Tuple rights when List.length lefts = List.length rights ->
-      List.iter2 unify lefts rights
-  | _ -> raise Mismatch
+(* An application whose head is [Error], as in [f Int] once [f] is an error,
+   is itself an error. *)
+let erroneous type_ = fst (spine type_) = Error
+
+(* A failed unification leaves both types as they were. *)
+let unify left right =
+  let trail = ref [] in
+  let link variable type_ =
+    trail := (variable, !variable) :: !trail;
+    variable := Link type_
+  in
+  let rec go left right =
+    match (repr left, repr right) with
+    | Var left, Var right when left == right -> ()
+    | Var variable, other | other, Var variable ->
+        if occurs variable other then raise Mismatch;
+        link variable other
+    | left, right when erroneous left || erroneous right -> ()
+    | Con left, Con right when left = right -> ()
+    | Rigid left, Rigid right when left = right -> ()
+    | App (left_head, left_argument), App (right_head, right_argument) ->
+        go left_head right_head;
+        go left_argument right_argument
+    | Arrow (left_argument, left_result), Arrow (right_argument, right_result)
+      ->
+        go left_argument right_argument;
+        go left_result right_result
+    | Tuple lefts, Tuple rights when List.length lefts = List.length rights ->
+        List.iter2 go lefts rights
+    | _ -> raise Mismatch
+  in
+  try go left right
+  with Mismatch ->
+    List.iter (fun (variable, previous) -> variable := previous) !trail;
+    raise Mismatch
+
+(* After a reported mismatch, the unknown parts of both types become [Error],
+   so the same mistake is not reported again where they are used. *)
+let rec poison type_ =
+  match repr type_ with
+  | Var variable -> variable := Link Error
+  | App (left, right) | Arrow (left, right) ->
+      poison left;
+      poison right
+  | Tuple types -> List.iter poison types
+  | Con _ | Rigid _ | Error -> ()
 
 let short id =
   match String.rindex_opt id '.' with

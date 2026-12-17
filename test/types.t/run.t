@@ -15,7 +15,7 @@ A copy of links.voxi whose `line` prints, while its signature does not name
 One error does not hide the others, and a wrong operand is reported once.
 
   $ voxi check several.voxi
-  several.voxi:6:15: expected Int, found List Int
+  several.voxi:6:21: List Int has no Num instance
   several.voxi:9:34: expected Text, found Int
   several.voxi:12:26: expected Status, found Int
   several.voxi:17:19: expected Text, found Int
@@ -23,7 +23,8 @@ One error does not hide the others, and a wrong operand is reported once.
   [1]
 
 `when`, equations by cases, lambdas and pattern bindings must cover every
-case; a case that cannot match is an error.
+case; a case that cannot match is an error. Integer patterns are compared by
+value, so `1_000` after `1000` and `-0` after `0` cannot match.
 
   $ voxi check coverage.voxi
   coverage.voxi:7:3: when does not cover Dead _
@@ -32,12 +33,15 @@ case; a case that cannot match is an error.
   coverage.voxi:21:1: equations of sizes do not cover [_, _]
   coverage.voxi:26:3: binding does not cover Nothing; use when or try
   coverage.voxi:35:9: lambda does not cover Dead _
+  coverage.voxi:46:5: unreachable case
+  coverage.voxi:48:5: unreachable case
   [1]
 
 A capability is in scope through the enclosing signature or a `with`.
 Referencing a function value needs its capabilities where the reference is
 written. A handler implements every operation, with the right types, and its
-equations see the capabilities around it, not itself.
+equations see the capabilities around it, not itself. An operation defined
+twice is a duplicate.
 
   $ voxi check capabilities.voxi
   capabilities.voxi:8:13: Log.write needs capability Log, which is not in scope
@@ -46,8 +50,8 @@ equations see the capabilities around it, not itself.
   capabilities.voxi:24:3: handler for Log does not define flush
   capabilities.voxi:30:15: expected (), found Int
   capabilities.voxi:40:8: with needs a handler, found Int
-  capabilities.voxi:41:3: logged needs capability Log, which is not in scope
   capabilities.voxi:49:18: Console.print needs capability Console, which is not in scope
+  capabilities.voxi:61:5: duplicate declaration of write
   [1]
 
 Classes are resolved by type: instances, defaults, constraints in the
@@ -117,4 +121,61 @@ A test body is a `Bool`.
 
   $ voxi check tests.voxi
   tests.voxi:2:3: expected Bool, found Int
+  [1]
+
+`Eq` looks at every part of a type, at any depth, so a function or a handler
+inside a list, a `Maybe`, a tuple or a record is found.
+
+  $ voxi check eq.voxi
+  eq.voxi:12:20: List (List (Int -> Int)) has no Eq: an element holds a function
+  eq.voxi:15:28: Maybe (Maybe (Int -> Int)) has no Eq: variant Just holds a function
+  eq.voxi:18:24: (Int, Maybe (Int -> Int)) has no Eq: element 2 holds a function
+  eq.voxi:21:15: Rec has no Eq: field done is a function
+  eq.voxi:24:16: Store has no Eq: it is a handler
+  eq.voxi:27:16: a has no Eq instance; add Eq a to the context
+  [1]
+
+A type variable takes the same number of type arguments everywhere it is
+used, and a class constraint needs a variable of the kind of the class
+parameter.
+
+  $ voxi check kinds.voxi
+  kinds.voxi:3:6: type variable a is used with 0 and 1 type arguments
+  kinds.voxi:5:8: Eq applies to types that take 0 type arguments, but f takes 1
+  kinds.voxi:8:1: type variable f is used with 0 and 1 type arguments
+  kinds.voxi:11:9: Show applies to types that take 0 type arguments, but f takes 1
+  kinds.voxi:14:11: class parameter f is used with 0 and 1 type arguments
+  [1]
+
+`try` and `with` on a local whose type is not known yet wait until the end of
+the declaration.
+
+  $ voxi check deferred.voxi
+  deferred.voxi:27:11: try on Maybe Int needs the function to return Maybe a, found Int
+  deferred.voxi:33:10: with needs a handler, found a
+  [1]
+
+One mistake gives one error: an unknown name, a missing instance, a wrong
+pattern or a failed unification does not produce more errors where its type
+is used.
+
+  $ voxi check recovery.voxi
+  recovery.voxi:5:16: unknown name bogus
+  recovery.voxi:8:15: unknown name bogus
+  recovery.voxi:14:12: a has no Num instance; add Num a to the context
+  recovery.voxi:19:5: expected Maybe Int, found Result a b
+  recovery.voxi:25:12: unknown name bogus
+  recovery.voxi:41:19: expected a Int, found Result Int Text
+  recovery.voxi:45:3: expected (), found Int
+  [1]
+
+Contexts in operation and method signatures, too many arguments, a
+capability with type arguments, and an integer literal out of range.
+
+  $ voxi check branches.voxi
+  branches.voxi:2:3: an operation cannot have a context
+  branches.voxi:5:3: a method cannot have a context
+  branches.voxi:8:13: too many arguments: Int is not a function
+  branches.voxi:10:9: capability Log takes no type arguments
+  branches.voxi:14:8: integer literal out of range
   [1]

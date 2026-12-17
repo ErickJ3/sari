@@ -17,7 +17,12 @@ type definition =
   | Primitive_type
   | Handler_type
 
-type data = { parameters : string list; definition : definition }
+(* [kinds] gives, for each parameter, how many type arguments it takes. *)
+type data = {
+  parameters : string list;
+  kinds : int list;
+  definition : definition;
+}
 
 type constructor = {
   id : string;
@@ -34,7 +39,8 @@ type value =
   | Method of { class_ : string; parameter : string; scheme : scheme }
 
 (* [arity] is how many type arguments the class parameter takes: 1 for
-   [class Map f], whose methods mention [f a]. *)
+   [class Map f], whose methods mention [f a]. It is -1 when the methods
+   disagree, which is already reported. *)
 type class_info = {
   parameter : string;
   arity : int;
@@ -155,9 +161,7 @@ let context env (signature : signature) type_ =
                        (dotted names));
                   None)
           | _ -> None)
-      | _ ->
-          report env constraint_.span "a context names capabilities and classes";
-          None)
+      | _ -> None)
     signature.value.context
 
 let scheme_of g env (signature : signature) =
@@ -169,20 +173,49 @@ let no_context env what (signature : signature) =
     report env signature.value.subject.span
       (sprintf "%s cannot have a context" what)
 
-let rec applied parameter type_ =
+(* Every use of a type variable in [type_], with the number of type arguments
+   it takes there: [f] in [f a] takes 1, and so does [f] given to a
+   parameter of kind 1. *)
+let rec uses g expected found type_ =
   match T.repr type_ with
-  | T.App _ ->
+  | T.Arrow (argument, result) -> uses g 0 (uses g 0 found argument) result
+  | T.Tuple types -> List.fold_left (uses g 0) found types
+  | _ ->
       let head, arguments = T.spine type_ in
-      let own =
-        match T.repr head with
-        | Rigid name when name = parameter -> List.length arguments
-        | _ -> 0
+      let found =
+        match head with
+        | T.Rigid name -> (name, List.length arguments + expected) :: found
+        | _ -> found
       in
-      List.fold_left max own (List.map (applied parameter) arguments)
-  | Arrow (left, right) ->
-      max (applied parameter left) (applied parameter right)
-  | Tuple types -> List.fold_left max 0 (List.map (applied parameter) types)
-  | _ -> 0
+      let kinds =
+        match head with
+        | T.Con id -> (
+            match Hashtbl.find_opt g.types id with
+            | Some data -> data.kinds
+            | None -> [])
+        | _ -> []
+      in
+      fst
+        (List.fold_left
+           (fun (found, index) argument ->
+             let kind = Option.value (List.nth_opt kinds index) ~default:0 in
+             (uses g kind found argument, index + 1))
+           (found, 0) arguments)
+
+(* The kind of each variable in [found], after reporting at [span] a variable
+   used with two different numbers of type arguments. *)
+let kinds_of env span found =
+  List.fold_left
+    (fun kinds (name, kind) ->
+      match List.assoc_opt name kinds with
+      | None -> kinds @ [ (name, kind) ]
+      | Some known ->
+          if known <> kind then
+            report env span
+              (sprintf "type variable %s is used with %d and %d type arguments"
+                 (T.rigid_name name) (min known kind) (max known kind));
+          kinds)
+    [] (List.rev found)
 
 let qualify (env : Check.env) name = env.module_.name ^ "." ^ name
 
@@ -194,11 +227,12 @@ let register_types g (env : Check.env) =
           Hashtbl.replace g.types (qualify env name.value)
             {
               parameters = List.map (fun (p : name) -> p.value) parameters;
+              kinds = List.map (fun _ -> 0) parameters;
               definition = Primitive_type;
             }
       | Capability { name; _ } ->
           Hashtbl.replace g.types (qualify env name.value)
-            { parameters = []; definition = Handler_type }
+            { parameters = []; kinds = []; definition = Handler_type }
       | _ -> ())
     env.module_.file.declarations
 
@@ -212,6 +246,14 @@ let register g (env : Check.env) =
       | Type { name; parameters; definition } -> (
           let parameters = List.map (fun (p : name) -> p.value) parameters in
           let type_id = qualify env name.value in
+          let kinds types =
+            let found = List.fold_left (uses g 0) [] types in
+            let kinds = kinds_of env name.span found in
+            List.map
+              (fun parameter ->
+                Option.value (List.assoc_opt parameter kinds) ~default:0)
+              parameters
+          in
           let add_constructors variants fields =
             let siblings =
               List.map
@@ -235,7 +277,11 @@ let register g (env : Check.env) =
                   variants
               in
               Hashtbl.replace g.types type_id
-                { parameters; definition = Sum variants };
+                {
+                  parameters;
+                  kinds = kinds (List.concat_map snd variants);
+                  definition = Sum variants;
+                };
               add_constructors variants []
           | Fields fields ->
               let fields =
@@ -245,7 +291,11 @@ let register g (env : Check.env) =
                   fields
               in
               Hashtbl.replace g.types type_id
-                { parameters; definition = Record fields };
+                {
+                  parameters;
+                  kinds = kinds (List.map snd fields);
+                  definition = Record fields;
+                };
               add_constructors
                 [ (name.value, List.map snd fields) ]
                 (List.map fst fields)
@@ -256,11 +306,15 @@ let register g (env : Check.env) =
                (fun (operation : signature) ->
                  no_context env "an operation" operation;
                  let type_ = convert g env operation.value.signature_type in
+                 ignore
+                   (kinds_of env operation.value.subject.span
+                      (uses g 0 [] type_));
                  ( operation.value.subject.value,
                    { variables = rigids [] type_; context = []; type_ } ))
                operations)
       | Class { name; parameter; methods } ->
           let class_ = qualify env name.value in
+          let declared = methods in
           let methods, defaults =
             List.split
               (List.map
@@ -277,14 +331,36 @@ let register g (env : Check.env) =
                      if defaults = [] then None else Some method_ ))
                  methods)
           in
+          let parameter_uses =
+            List.concat
+              (List.map2
+                 (fun ((signature : signature), _) (_, scheme) ->
+                   let uses = uses g 0 [] scheme.type_ in
+                   let own, others =
+                     List.partition
+                       (fun (name, _) -> name = parameter.value)
+                       uses
+                   in
+                   ignore (kinds_of env signature.value.subject.span others);
+                   List.map snd own)
+                 declared methods)
+          in
+          let arity =
+            match List.sort_uniq compare parameter_uses with
+            | [] -> 0
+            | [ kind ] -> kind
+            | kinds ->
+                report env parameter.span
+                  (sprintf
+                     "class parameter %s is used with %d and %d type arguments"
+                     parameter.value (List.hd kinds)
+                     (List.nth kinds (List.length kinds - 1)));
+                -1
+          in
           Hashtbl.replace g.classes class_
             {
               parameter = parameter.value;
-              arity =
-                List.fold_left max 0
-                  (List.map
-                     (fun (_, scheme) -> applied parameter.value scheme.type_)
-                     methods);
+              arity;
               methods;
               defaults = List.filter_map Fun.id defaults;
             };
@@ -298,6 +374,48 @@ let register g (env : Check.env) =
             (qualify env signature.value.subject.value)
             (Function (scheme_of g env signature))
       | Instance _ | Equation _ | Test _ -> ())
+    env.module_.file.declarations
+
+(* Runs once every class is registered, since a constraint compares the kind
+   of its variable with the kind of the class parameter. *)
+let check_signature_kinds g (env : Check.env) =
+  List.iter
+    (fun (declaration : declaration) ->
+      match declaration.value with
+      | Signature signature -> (
+          let { subject; context; _ } = signature.value in
+          match Hashtbl.find_opt g.values (qualify env subject.value) with
+          | Some (Function scheme) ->
+              let kinds =
+                kinds_of env subject.span (uses g 0 [] scheme.type_)
+              in
+              List.iter
+                (fun (constraint_ : type_) ->
+                  match constraint_.value with
+                  | Type_application
+                      ( { value = Type_name names; _ },
+                        [ { value = Type_variable variable; _ } ] ) -> (
+                      match
+                        ( Check.lookup_type env names,
+                          List.assoc_opt variable kinds )
+                      with
+                      | Found { kind = Class_kind; id; _ }, Some kind -> (
+                          match Hashtbl.find_opt g.classes id with
+                          | Some info when info.arity >= 0 && info.arity <> kind
+                            ->
+                              report env constraint_.span
+                                (sprintf
+                                   "%s applies to types that take %s, but %s \
+                                    takes %d"
+                                   (T.short id)
+                                   (plural info.arity "type argument")
+                                   variable kind)
+                          | _ -> ())
+                      | _ -> ())
+                  | _ -> ())
+                context
+          | _ -> ())
+      | _ -> ())
     env.module_.file.declarations
 
 let instance_head env (type_ : type_) =
@@ -350,7 +468,10 @@ let register_instances g (env : Check.env) =
                     report env class_name.span
                       "instance Eq is not allowed: every type without \
                        functions or handlers has Eq"
-                  else if parameters - List.length variables <> info.arity then
+                  else if
+                    info.arity >= 0
+                    && parameters - List.length variables <> info.arity
+                  then
                     report env instance_type.span
                       (sprintf "%s needs a type that takes %s, found %s"
                          (T.short class_)
@@ -388,22 +509,42 @@ type pending_class = {
   evidence : Typed.evidence ref;
 }
 
+(* [capabilities] are the types of the handlers in scope: [Con] of a
+   capability for a context entry, or the type of a [with] expression, which
+   may not be known yet. *)
+type scope = {
+  locals : (string * T.t) list;
+  capabilities : T.t list;
+  return : T.t option;
+}
+
+type pending_try = {
+  operand : T.t;
+  operand_span : Span.t;
+  return : T.t option;
+  yields : T.t;
+  try_span : Span.t;
+}
+
+type pending_capability = {
+  capability : string;
+  sources : T.t list;
+  need_span : Span.t;
+  what : string;
+}
+
 (* [context] holds the class constraints of the declaration being checked,
-   as (class, type variable). Fields and class constraints wait until the end
-   of the declaration, when more types are known. *)
+   as (class, type variable). A check that needs a type that is not known
+   yet waits until the end of the declaration. *)
 type state = {
   g : globals;
   env : Check.env;
   context : (string * string) list;
   mutable fields : pending_field list;
   mutable classes : pending_class list;
-}
-
-(* [return] is the result type of the innermost function, for [try]. *)
-type scope = {
-  locals : (string * T.t) list;
-  capabilities : string list;
-  return : T.t option;
+  mutable tries : pending_try list;
+  mutable withs : (T.t * Span.t) list;
+  mutable needs : pending_capability list;
 }
 
 type bound = { mutable bindings : (string * T.t) list; mutable complete : bool }
@@ -411,27 +552,55 @@ type bound = { mutable bindings : (string * T.t) list; mutable complete : bool }
 let node kind type_ span = { Typed.kind; type_; span }
 let invalid span = node Typed.Invalid T.Error span
 
-(* The types are printed before unifying, which may link part of them before
-   it fails. *)
-let expect st span ~expected found =
+let mismatch st span ~expected found =
   let show = T.printer () in
   let expected_text = show expected in
-  let found_text = show found in
-  try T.unify expected found
+  report st.env span
+    (sprintf "expected %s, found %s" expected_text (show found));
+  T.poison expected;
+  T.poison found
+
+let expect st span ~expected found =
+  try
+    T.unify expected found;
+    true
   with T.Mismatch ->
-    report st.env span
-      (sprintf "expected %s, found %s" expected_text found_text)
+    mismatch st span ~expected found;
+    false
 
 let constrain st class_ subject class_span =
   let evidence = ref Typed.Unresolved in
   st.classes <- { class_; subject; class_span; evidence } :: st.classes;
   evidence
 
+(* [None] while a handler of unknown type may still turn out to supply it. A
+   [with] expression that is not a handler has its own error, so it counts as
+   supplying everything. *)
+let supplied st capability sources =
+  let supplies source =
+    match T.repr source with
+    | T.Con id when Hashtbl.mem st.g.capabilities id -> Some (id = capability)
+    | T.Var _ -> None
+    | _ -> Some true
+  in
+  let answers = List.map supplies sources in
+  if List.mem (Some true) answers then Some true
+  else if List.mem None answers then None
+  else Some false
+
+let report_need st need =
+  report st.env need.need_span
+    (sprintf "%s needs capability %s, which is not in scope" need.what
+       (T.short need.capability))
+
 let require st scope capability span what =
-  if not (List.mem capability scope.capabilities) then
-    report st.env span
-      (sprintf "%s needs capability %s, which is not in scope" what
-         (T.short capability))
+  let need =
+    { capability; sources = scope.capabilities; need_span = span; what }
+  in
+  match supplied st capability scope.capabilities with
+  | Some true -> ()
+  | Some false -> report_need st need
+  | None -> st.needs <- need :: st.needs
 
 let instantiate scheme =
   let mapping = List.map (fun name -> (name, T.fresh ())) scheme.variables in
@@ -520,7 +689,13 @@ let literal shape arity = { Patterns.shape; arity; siblings = None }
 let tuple arity =
   { Patterns.shape = Tuple; arity; siblings = Some [ (Patterns.Tuple, arity) ] }
 
+(* A pattern whose type is wrong already has its error, so its group of
+   cases is left out of the coverage check. *)
 let rec pattern st b (p : pattern) expected : Typed.pattern * Patterns.t =
+  let expect st span ~expected found =
+    if not (expect st span ~expected found) then b.complete <- false
+  in
+  if T.erroneous expected then b.complete <- false;
   match p.value with
   | Wildcard -> (Typed.Wildcard, Patterns.Any)
   | Variable_pattern name ->
@@ -528,8 +703,9 @@ let rec pattern st b (p : pattern) expected : Typed.pattern * Patterns.t =
       (Typed.Bind name, Any)
   | Int_pattern text ->
       expect st p.span ~expected T.int;
-      ( Typed.Int (int_literal st p.span text),
-        Constructor (literal (Literal text) 0, []) )
+      let value = int_literal st p.span text in
+      ( Typed.Int value,
+        Constructor (literal (Literal (Int64.to_string value)) 0, []) )
   | Text_pattern text ->
       expect st p.span ~expected T.text;
       (Typed.Text text, Constructor (literal (Literal (quote text)) 0, []))
@@ -610,21 +786,22 @@ let resolve_field st p =
     if Hashtbl.mem st.env.all_fields p.field then
       report st.env p.field_span
         (sprintf "%s has no field %s" (T.show p.record) p.field);
-    T.unify p.result T.Error
+    T.poison p.result
   in
   match T.spine p.record with
-  | T.Var _, _ -> false
-  | T.Error, _ ->
-      T.unify p.result T.Error;
+  | _ when T.erroneous p.record ->
+      T.poison p.result;
       true
+  | T.Var _, _ -> false
   | T.Con id, arguments ->
       (match Hashtbl.find_opt st.g.types id with
-      | Some { parameters; definition = Record fields }
+      | Some { parameters; definition = Record fields; _ }
         when List.length parameters = List.length arguments -> (
           match List.assoc_opt p.field fields with
           | Some type_ ->
-              expect st p.field_span ~expected:p.result
-                (T.substitute (List.combine parameters arguments) type_)
+              ignore
+                (expect st p.field_span ~expected:p.result
+                   (T.substitute (List.combine parameters arguments) type_))
           | None -> no_field ())
       | _ -> no_field ());
       true
@@ -636,7 +813,9 @@ let field st record field result field_span =
   let pending = { record; field; result; field_span } in
   if not (resolve_field st pending) then st.fields <- pending :: st.fields
 
-let group_equations (equations : equation list) =
+(* Consecutive equations of one name define one function; a later group of
+   the same name is a duplicate and is left out. *)
+let group_equations env (equations : equation list) =
   List.fold_right
     (fun (equation : equation) groups ->
       match groups with
@@ -644,6 +823,184 @@ let group_equations (equations : equation list) =
           (name, equation :: group) :: rest
       | _ -> (equation.value.name.value, [ equation ]) :: groups)
     equations []
+  |> List.fold_left
+       (fun kept ((name, group) as named) ->
+         if List.mem_assoc name kept then (
+           let first : equation = List.hd group in
+           report env first.value.name.span ("duplicate declaration of " ^ name);
+           kept)
+         else named :: kept)
+       []
+  |> List.rev
+
+let components st type_ =
+  let head, arguments = T.spine type_ in
+  match head with
+  | T.Tuple types ->
+      List.mapi
+        (fun index type_ -> (sprintf "element %d" (index + 1), type_))
+        types
+  | T.Rigid _ -> List.map (fun argument -> ("an argument", argument)) arguments
+  | T.Con id -> (
+      match Hashtbl.find_opt st.g.types id with
+      | Some { parameters; definition; _ }
+        when List.length parameters = List.length arguments -> (
+          let substitute = T.substitute (List.combine parameters arguments) in
+          match definition with
+          | Record fields ->
+              List.map
+                (fun (name, type_) -> ("field " ^ name, substitute type_))
+                fields
+          | Sum variants ->
+              List.concat_map
+                (fun (name, types) ->
+                  List.map
+                    (fun type_ -> ("variant " ^ name, substitute type_))
+                    types)
+                variants
+          | Primitive_type ->
+              List.map (fun argument -> ("an element", argument)) arguments
+          | Handler_type -> [])
+      | _ -> List.map (fun argument -> ("an argument", argument)) arguments)
+  | _ -> []
+
+(* What keeps a type from having Eq, as a noun, if anything does. [visiting]
+   holds the whole types already on the path, so [List (List a)] still looks
+   at [a]; past a depth of 64 a type that keeps growing, such as
+   [type T a = T (T (List a))], is taken to have Eq. *)
+let rec lacking_eq st visiting type_ =
+  let type_ = T.zonk type_ in
+  match T.spine type_ with
+  | T.Arrow _, _ -> Some "a function"
+  | T.Con id, _ when Hashtbl.mem st.g.capabilities id -> Some "a handler"
+  | T.Rigid name, [] when not (List.mem (eq_class, name) st.context) ->
+      Some ("the type variable " ^ T.rigid_name name)
+  (* [Eq f] on a constructor variable is a kind error, reported at its
+     signature. *)
+  | T.Rigid name, _ :: _ when List.mem (eq_class, name) st.context -> None
+  | _ when List.mem type_ visiting || List.length visiting > 64 -> None
+  | _ ->
+      List.find_map
+        (fun (_, part) -> lacking_eq st (type_ :: visiting) part)
+        (components st type_)
+
+let eq_message st type_ noun =
+  let shown = T.show type_ in
+  match T.spine type_ with
+  | T.Rigid name, [] ->
+      let name = T.rigid_name name in
+      sprintf "%s has no Eq instance; add Eq %s to the context" name name
+  | (T.Arrow _ | T.Con _), _ when components st type_ = [] ->
+      sprintf "%s has no Eq: it is %s" shown noun
+  | _ -> (
+      match
+        List.find_opt
+          (fun (_, part) -> lacking_eq st [ type_ ] part <> None)
+          (components st type_)
+      with
+      | Some (label, part) ->
+          let direct =
+            match T.spine part with
+            | T.Arrow _, _ | T.Rigid _, [] -> true
+            | T.Con id, _ -> Hashtbl.mem st.g.capabilities id
+            | _ -> false
+          in
+          let variant = String.starts_with ~prefix:"variant" label in
+          sprintf "%s has no Eq: %s %s %s" shown label
+            (if direct && not variant then "is" else "holds")
+            noun
+      | None -> sprintf "%s has no Eq: it holds %s" shown noun)
+
+(* Why [type_] has no instance of [class_], when its type is known enough to
+   tell. *)
+let instance_problem st class_ type_ =
+  let type_ = T.zonk type_ in
+  let name = T.short class_ in
+  match fst (T.spine type_) with
+  | _ when T.erroneous type_ -> None
+  | T.Var _ -> None
+  | _ when class_ = eq_class ->
+      Option.map (eq_message st type_) (lacking_eq st [] type_)
+  | T.Rigid variable ->
+      if List.mem (class_, variable) st.context then None
+      else
+        let shown = T.rigid_name variable in
+        Some
+          (if String.contains variable '#' then
+             sprintf "%s has no %s instance" shown name
+           else
+             sprintf "%s has no %s instance; add %s %s to the context" shown
+               name name shown)
+  | T.Con id when Hashtbl.mem st.g.instances (class_, id) -> None
+  | _ -> Some (sprintf "%s has no %s instance" (T.show type_) name)
+
+let try_shape type_ =
+  match T.spine type_ with
+  | T.Con "Prelude.Result", [ _; _ ] -> `Result
+  | T.Con "Prelude.Maybe", [ _ ] -> `Maybe
+  | _ when T.erroneous type_ -> `Error
+  | T.Var _, _ -> `Unknown
+  | _ -> `Other
+
+(* Settles a [try] once the type of its operand, or the type its function
+   returns, says whether it works on a Result or a Maybe. *)
+let resolve_try st p ~final =
+  let wrong_return return expected =
+    try T.unify return expected
+    with T.Mismatch ->
+      let show = T.printer () in
+      let operand = show p.operand in
+      let expected_text = show expected in
+      report st.env p.try_span
+        (sprintf "try on %s needs the function to return %s, found %s" operand
+           expected_text (show return));
+      T.poison return
+  in
+  match p.return with
+  | None ->
+      report st.env p.try_span "try outside a function";
+      T.poison p.yields;
+      true
+  | Some return -> (
+      match
+        match try_shape p.operand with
+        | `Unknown -> try_shape return
+        | known -> known
+      with
+      | `Result ->
+          let error = T.fresh () in
+          if
+            expect st p.operand_span ~expected:(T.result p.yields error)
+              p.operand
+          then wrong_return return (T.result (T.fresh ()) error);
+          true
+      | `Maybe ->
+          if expect st p.operand_span ~expected:(T.maybe p.yields) p.operand
+          then wrong_return return (T.maybe (T.fresh ()));
+          true
+      | `Error ->
+          T.poison p.yields;
+          true
+      | `Unknown when not final -> false
+      | `Unknown | `Other ->
+          report st.env p.operand_span
+            (sprintf "try needs a Result or a Maybe, found %s"
+               (T.show p.operand));
+          T.poison p.yields;
+          true)
+
+(* Whether the type of a [with] expression is a handler; [None] while it is
+   unknown. *)
+let with_handler st type_ span ~final =
+  match T.spine type_ with
+  | T.Con id, [] when Hashtbl.mem st.g.capabilities id -> Some true
+  | _ when T.erroneous type_ -> Some true
+  | T.Var _, _ when not final -> None
+  | _ ->
+      report st.env span
+        (sprintf "with needs a handler, found %s" (T.show type_));
+      T.poison type_;
+      Some false
 
 let rec infer st scope (e : expression) : Typed.expression =
   let span = e.span in
@@ -757,7 +1114,7 @@ and check st scope (e : expression) expected : Typed.expression =
       let arguments = List.map (fun _ -> T.fresh ()) parameters in
       let result = T.fresh () in
       let type_ = arrows arguments result in
-      expect st span ~expected type_;
+      ignore (expect st span ~expected type_);
       let b = new_bound () in
       let patterns = List.map2 (pattern st b) parameters arguments in
       let body =
@@ -778,11 +1135,11 @@ and check st scope (e : expression) expected : Typed.expression =
   | Block statements -> block st scope statements expected span
   | Binary (operator, left, right) ->
       let typed = binary st scope ~expected operator left right span in
-      expect st span ~expected typed.type_;
+      ignore (expect st span ~expected typed.type_);
       typed
   | _ ->
       let typed = infer st scope e in
-      expect st span ~expected typed.type_;
+      ignore (expect st span ~expected typed.type_);
       typed
 
 and apply st scope callee arguments span =
@@ -790,13 +1147,14 @@ and apply st scope callee arguments span =
     | [] -> (type_, List.rev typed)
     | (argument : expression) :: rest -> (
         match T.repr type_ with
+        | _ when T.erroneous type_ ->
+            go T.Error (infer st scope argument :: typed) rest
         | T.Arrow (parameter, result) ->
             go result (check st scope argument parameter :: typed) rest
         | T.Var _ ->
             let parameter = T.fresh () and result = T.fresh () in
             T.unify type_ (T.Arrow (parameter, result));
             go result (check st scope argument parameter :: typed) rest
-        | T.Error -> go T.Error (infer st scope argument :: typed) rest
         | other ->
             report st.env argument.span
               (sprintf "too many arguments: %s is not a function" (T.show other));
@@ -807,98 +1165,71 @@ and apply st scope callee arguments span =
 
 and try_ st scope operand span =
   let operand = infer st scope operand in
-  let shape type_ =
-    match T.spine type_ with
-    | T.Con "Prelude.Result", [ _; _ ] -> `Result
-    | T.Con "Prelude.Maybe", [ _ ] -> `Maybe
-    | T.Error, _ -> `Error
-    | T.Var _, _ -> `Unknown
-    | _ -> `Other
+  let pending =
+    {
+      operand = operand.type_;
+      operand_span = operand.span;
+      return = scope.return;
+      yields = T.fresh ();
+      try_span = span;
+    }
   in
-  let type_ =
-    match scope.return with
-    | None ->
-        report st.env span "try outside a function";
-        T.Error
-    | Some return -> (
-        let value = T.fresh () in
-        let wrong_return expected =
-          let show = T.printer () in
-          let message =
-            let operand_type = show operand.type_ in
-            let expected = show expected in
-            sprintf "try on %s needs the function to return %s, found %s"
-              operand_type expected (show return)
-          in
-          try T.unify return expected
-          with T.Mismatch -> report st.env span message
-        in
-        match
-          match shape operand.type_ with
-          | `Unknown -> shape return
-          | known -> known
-        with
-        | `Result ->
-            let error = T.fresh () in
-            expect st operand.span ~expected:(T.result value error)
-              operand.type_;
-            wrong_return (T.result (T.fresh ()) error);
-            value
-        | `Maybe ->
-            expect st operand.span ~expected:(T.maybe value) operand.type_;
-            wrong_return (T.maybe (T.fresh ()));
-            value
-        | `Error -> T.Error
-        | `Unknown | `Other ->
-            report st.env operand.span
-              (sprintf "try needs a Result or a Maybe, found %s"
-                 (T.show operand.type_));
-            T.Error)
-  in
-  node (Typed.Try operand) type_ span
+  if not (resolve_try st pending ~final:false) then
+    st.tries <- pending :: st.tries;
+  node (Typed.Try operand) pending.yields span
 
-(* Both operands share one type. When they disagree, or disagree with the
-   [expected] type of an arithmetic result, one error goes to the operand
-   that is out of line: [items + 1] against [Int] reports [items] only. *)
+(* Both operands share one type. A left operand whose type already lacks the
+   class is the one error: [x + 1] with [x : a] reports [a has no Num
+   instance]. When the operands disagree, or disagree with the [expected]
+   type of an arithmetic result, the error goes to the operand that is out
+   of line: [items + 1] against [Int] reports [items] only. *)
 and binary st scope ?expected (operator : name) left right span =
-  let same ?expected () =
-    let left = infer st scope left and right = infer st scope right in
-    let fits type_ (operand : Typed.expression) =
-      try
-        T.unify type_ operand.type_;
-        true
-      with T.Mismatch -> false
-    in
-    let type_ =
-      if fits left.type_ right then (
-        Option.iter
-          (fun expected -> expect st span ~expected left.type_)
-          expected;
-        left.type_)
-      else
-        match expected with
-        | Some expected when fits expected left ->
-            expect st right.span ~expected right.type_;
-            expected
-        | Some expected when fits expected right ->
-            expect st left.span ~expected left.type_;
-            expected
-        | _ ->
-            expect st right.span ~expected:left.type_ right.type_;
-            left.type_
-    in
-    (left, right, type_)
+  let operands class_ ?expected () =
+    let left = infer st scope left in
+    match instance_problem st class_ left.type_ with
+    | Some message ->
+        report st.env operator.span message;
+        (left, infer st scope right, T.Error, None)
+    | None ->
+        let right = infer st scope right in
+        let fits type_ (operand : Typed.expression) =
+          try
+            T.unify type_ operand.type_;
+            true
+          with T.Mismatch -> false
+        in
+        let type_ =
+          if fits left.type_ right then (
+            Option.iter
+              (fun expected -> ignore (expect st span ~expected left.type_))
+              expected;
+            left.type_)
+          else
+            match expected with
+            | Some expected when fits expected left ->
+                ignore (expect st right.span ~expected right.type_);
+                expected
+            | Some expected when fits expected right ->
+                ignore (expect st left.span ~expected left.type_);
+                expected
+            | _ ->
+                ignore (expect st right.span ~expected:left.type_ right.type_);
+                left.type_
+        in
+        (left, right, type_, Some (constrain st class_ type_ operator.span))
   in
-  let method_ class_ name operand type_ =
-    let evidence = constrain st class_ operand operator.span in
+  let method_ class_ name evidence type_ =
+    let evidence = Option.value evidence ~default:(ref Typed.Unresolved) in
     node (Typed.Method { class_; name; evidence }) type_ operator.span
   in
   let arithmetic class_ name =
-    let left, right, type_ = same ?expected () in
-    let callee = method_ class_ name type_ (arrows [ type_; type_ ] type_) in
+    let left, right, type_, evidence = operands class_ ?expected () in
+    let callee = method_ class_ name evidence (arrows [ type_; type_ ] type_) in
     node
       (Typed.Apply (callee, [ left; right ]))
-      (Option.value expected ~default:type_)
+      (match evidence with
+      | Some _ -> Option.value expected ~default:type_
+      | None -> T.Error)
       span
   in
   match operator.value with
@@ -909,16 +1240,15 @@ and binary st scope ?expected (operator : name) left right span =
   | "%" -> arithmetic num_class "remainder"
   | "++" -> arithmetic append_class "append"
   | ("==" | "!=") as equality ->
-      let left, right, type_ = same () in
-      ignore (constrain st eq_class type_ operator.span);
+      let left, right, _, _ = operands eq_class () in
       node
         (if equality = "==" then Typed.Equal (left, right)
          else Typed.Not_equal (left, right))
         T.bool span
   | "<" | "<=" | ">" | ">=" ->
-      let left, right, type_ = same () in
+      let left, right, type_, evidence = operands ord_class () in
       let compare =
-        method_ ord_class "compare" type_ (arrows [ type_; type_ ] T.int)
+        method_ ord_class "compare" evidence (arrows [ type_; type_ ] T.int)
       in
       node
         (Typed.Compare { operator = operator.value; compare; left; right })
@@ -961,7 +1291,7 @@ and handler st scope (path : path) equations span =
       let operations =
         Option.value ~default:[] (Hashtbl.find_opt st.g.capabilities id)
       in
-      let groups = group_equations equations in
+      let groups = group_equations st.env equations in
       let defined =
         List.filter_map
           (fun (name, equations) ->
@@ -1064,25 +1394,19 @@ and block st scope statements expected span =
         in
         match statement.value with
         | With handlers ->
-            let handlers =
-              List.filter_map
-                (fun handler ->
-                  let handler = infer st scope handler in
-                  match T.spine handler.type_ with
-                  | T.Con id, [] when Hashtbl.mem st.g.capabilities id ->
-                      Some (id, handler)
-                  | T.Error, _ -> None
-                  | _ ->
-                      report st.env handler.span
-                        (sprintf "with needs a handler, found %s"
-                           (T.show handler.type_));
-                      None)
-                handlers
-            in
+            let handlers = List.map (infer st scope) handlers in
+            List.iter
+              (fun (handler : Typed.expression) ->
+                if
+                  with_handler st handler.type_ handler.span ~final:false = None
+                then st.withs <- (handler.type_, handler.span) :: st.withs)
+              handlers;
             continue
               {
                 scope with
-                capabilities = List.map fst handlers @ scope.capabilities;
+                capabilities =
+                  List.map (fun (h : Typed.expression) -> h.type_) handlers
+                  @ scope.capabilities;
               }
               (Typed.With handlers)
         | Binding (p, value) ->
@@ -1121,127 +1445,57 @@ and block st scope statements expected span =
   let statements, last = go scope statements in
   node (Typed.Block (statements @ [ Typed.Expression last ])) expected span
 
-let components st type_ =
-  let head, arguments = T.spine type_ in
-  match head with
-  | T.Tuple types ->
-      List.mapi
-        (fun index type_ -> (sprintf "element %d" (index + 1), type_))
-        types
-  | T.Con id -> (
-      match Hashtbl.find_opt st.g.types id with
-      | Some { parameters; definition }
-        when List.length parameters = List.length arguments -> (
-          let substitute = T.substitute (List.combine parameters arguments) in
-          match definition with
-          | Record fields ->
-              List.map
-                (fun (name, type_) -> ("field " ^ name, substitute type_))
-                fields
-          | Sum variants ->
-              List.concat_map
-                (fun (name, types) ->
-                  List.map
-                    (fun type_ -> ("variant " ^ name, substitute type_))
-                    types)
-                variants
-          | Primitive_type ->
-              List.map (fun argument -> ("an element", argument)) arguments
-          | Handler_type -> [])
-      | _ -> [])
-  | _ -> []
-
-(* What keeps a type from having Eq, as a noun, if anything does. *)
-let rec lacking_eq st visiting type_ =
-  match T.spine type_ with
-  | T.Arrow _, _ -> Some "a function"
-  | T.Con id, _ when Hashtbl.mem st.g.capabilities id -> Some "a handler"
-  | T.Rigid name, _ when not (List.mem (eq_class, name) st.context) ->
-      Some ("the type variable " ^ T.rigid_name name)
-  | T.Con id, _ when List.mem id visiting -> None
-  | head, _ ->
-      let visiting =
-        match head with T.Con id -> id :: visiting | _ -> visiting
-      in
-      List.find_map
-        (fun (_, part) -> lacking_eq st visiting part)
-        (components st type_)
-
-let eq_message st type_ noun =
-  let shown = T.show type_ in
-  match T.spine type_ with
-  | T.Rigid name, _ ->
-      let name = T.rigid_name name in
-      sprintf "%s has no Eq instance; add Eq %s to the context" name name
-  | (T.Arrow _ | T.Con _), _ when components st type_ = [] ->
-      sprintf "%s has no Eq: it is %s" shown noun
-  | head, _ -> (
-      let visiting = match head with T.Con id -> [ id ] | _ -> [] in
-      match
-        List.find_opt
-          (fun (_, part) -> lacking_eq st visiting part <> None)
-          (components st type_)
-      with
-      | Some (label, part) ->
-          let direct =
-            match T.spine part with
-            | (T.Arrow _ | T.Rigid _), _ -> true
-            | T.Con id, _ -> Hashtbl.mem st.g.capabilities id
-            | _ -> false
-          in
-          sprintf "%s has no Eq: %s %s %s" shown label
-            (if direct then "is" else "holds")
-            noun
-      | None -> sprintf "%s has no Eq: it holds %s" shown noun)
-
 let solve st c =
   let type_ = T.zonk c.subject in
-  let name = T.short c.class_ in
   match fst (T.spine type_) with
-  | T.Error -> ()
   | T.Var _ ->
       report st.env c.class_span
-        (sprintf "cannot tell which %s instance to use" name)
-  | _ when c.class_ = eq_class -> (
-      match lacking_eq st [] type_ with
+        (sprintf "cannot tell which %s instance to use" (T.short c.class_))
+  | head -> (
+      match instance_problem st c.class_ type_ with
+      | Some message -> report st.env c.class_span message
       | None -> (
-          c.evidence :=
-            match type_ with
-            | T.Rigid variable -> Typed.Implicit (eq_class ^ " " ^ variable)
-            | _ -> Structural)
-      | Some noun -> report st.env c.class_span (eq_message st type_ noun))
-  | T.Rigid variable ->
-      if List.mem (c.class_, variable) st.context then
-        c.evidence := Implicit (c.class_ ^ " " ^ variable)
-      else
-        let shown = T.rigid_name variable in
-        report st.env c.class_span
-          (if String.contains variable '#' then
-             sprintf "%s has no %s instance" shown name
-           else
-             sprintf "%s has no %s instance; add %s %s to the context" shown
-               name name shown)
-  | T.Con id when Hashtbl.mem st.g.instances (c.class_, id) ->
-      c.evidence := Instance { class_ = c.class_; type_ = id }
-  | _ ->
-      report st.env c.class_span
-        (sprintf "%s has no %s instance" (T.show type_) name)
+          match head with
+          | _ when T.erroneous type_ -> ()
+          | _ when c.class_ = eq_class -> (
+              c.evidence :=
+                match type_ with
+                | T.Rigid variable -> Implicit (eq_class ^ " " ^ variable)
+                | _ -> Structural)
+          | T.Rigid variable ->
+              c.evidence := Implicit (c.class_ ^ " " ^ variable)
+          | T.Con id -> c.evidence := Instance { class_ = c.class_; type_ = id }
+          | _ -> ()))
 
 let finish st =
   let rec settle () =
-    let before = List.length st.fields in
+    let before = List.length st.fields + List.length st.tries in
     st.fields <- List.filter (fun p -> not (resolve_field st p)) st.fields;
-    if List.length st.fields < before then settle ()
+    st.tries <-
+      List.filter (fun p -> not (resolve_try st p ~final:false)) st.tries;
+    if List.length st.fields + List.length st.tries < before then settle ()
   in
   settle ();
   List.iter
     (fun p ->
       report st.env p.field_span
         (sprintf "cannot tell which record has field %s" p.field);
-      T.unify p.result T.Error)
+      T.poison p.result)
     (List.rev st.fields);
-  st.fields <- [];
+  List.iter (fun p -> ignore (resolve_try st p ~final:true)) (List.rev st.tries);
+  List.iter
+    (fun (type_, span) -> ignore (with_handler st type_ span ~final:true))
+    (List.rev st.withs);
+  List.iter
+    (fun need ->
+      if supplied st need.capability need.sources = Some false then
+        report_need st need)
+    (List.rev st.needs);
   List.iter (solve st) (List.rev st.classes);
+  st.fields <- [];
+  st.tries <- [];
+  st.withs <- [];
+  st.needs <- [];
   st.classes <- []
 
 let entry_name = function
@@ -1249,7 +1503,18 @@ let entry_name = function
   | Class (class_, variable) -> class_ ^ " " ^ variable
 
 let checked g env context check =
-  let st = { g; env; context; fields = []; classes = [] } in
+  let st =
+    {
+      g;
+      env;
+      context;
+      fields = [];
+      classes = [];
+      tries = [];
+      withs = [];
+      needs = [];
+    }
+  in
   let result = check st in
   finish st;
   result
@@ -1287,7 +1552,11 @@ let check_module g (env : Check.env) : Typed.module_ =
                   else
                     checked g env classes (fun st ->
                         clauses st
-                          { no_scope with capabilities }
+                          {
+                            no_scope with
+                            capabilities =
+                              List.map (fun id -> T.Con id) capabilities;
+                          }
                           equations scheme.type_ name)
                 in
                 keep
@@ -1347,7 +1616,7 @@ let check_module g (env : Check.env) : Typed.module_ =
                 let head =
                   T.apply (T.Con type_id) (List.map unique variables)
                 in
-                let groups = group_equations equations in
+                let groups = group_equations env equations in
                 let methods =
                   List.filter_map
                     (fun (method_, equations) ->
@@ -1445,6 +1714,7 @@ let program ?std root_path root_source =
   List.iter (register_types g) envs;
   List.iter (register g) envs;
   List.iter (register_instances g) envs;
+  List.iter (check_signature_kinds g) envs;
   let modules = List.map (check_module g) envs in
   let std_modules =
     List.filter_map

@@ -1,0 +1,14 @@
+capability Log
+  write : Log => Text -> ()
+
+class Pretty a
+  pretty : Log => a -> Text
+
+calls : Int -> Int
+calls n = n 1 2
+
+typed : Log Int => Int -> Int
+typed n = n
+
+huge : Int
+huge = 99999999999999999999

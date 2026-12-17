@@ -52,3 +52,10 @@ test "handlers come from with" =
   with quiet
   logged "x"
   True
+
+twice_defined : Log
+twice_defined =
+  Log where
+    write _ = ()
+    flush () = ()
+    write _ = ()

@@ -1,0 +1,46 @@
+id : a -> a
+id x = x
+
+shown : Int -> Text
+shown _ = "{id bogus}"
+
+field : Int -> Int
+field _ = (id bogus).size
+
+type R =
+  size : Int
+
+grow : a -> a
+grow x = x + 1
+
+pattern : Maybe Int -> Int
+pattern m =
+  when m is
+    Ok _ -> 1
+    Nothing -> 2
+    Just x -> x
+
+binding : Int -> Int
+binding _ =
+  Just x = bogus
+  x
+
+class Map f
+  map : (a -> b) -> f a -> f b
+
+instance Map Maybe
+  map g value =
+    when value is
+      Just x -> Just (g x)
+      Nothing -> Nothing
+
+twice : Map f => f Int -> f Int
+twice items = map (\x -> x + 1) items
+
+applied : Result Int Text -> Result Int Text
+applied r = twice r
+
+discarded : Int -> Int
+discarded n =
+  1 + 2
+  n

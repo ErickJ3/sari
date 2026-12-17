@@ -601,14 +601,16 @@ let declaration_doc state (declaration : declaration) =
                  :: List.map (equation_item state) defaults)
                methods);
         ]
-  | Instance { class_name; instance_type; equations } ->
-      Cat
-        [
-          Text
-            ("instance " ^ dotted class_name.value ^ " "
-           ^ type_text 2 instance_type);
-          block state (List.map (equation_item state) equations);
-        ]
+  | Instance { class_name; instance_type; equations } -> (
+      let head =
+        Text
+          ("instance " ^ dotted class_name.value ^ " "
+         ^ type_text 2 instance_type)
+      in
+      match equations with
+      | [] -> head
+      | _ ->
+          Cat [ head; block state (List.map (equation_item state) equations) ])
   | Signature signature -> Text (signature_text signature)
   | Equation equation -> equation_doc state equation
   | Test { description; body = result } ->

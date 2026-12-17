@@ -52,6 +52,9 @@ let () =
     "type T = A Int | B\n" "type T\n  = A Int\n  | B\n";
   check_output "bare variants stay on one line" "type T = A | B\n"
     "type T = A | B\n";
+  check_output "an instance without equations has no block"
+    "instance   Ord Int\n\ninstance Show (List  a)\n"
+    "instance Ord Int\n\ninstance Show (List a)\n";
   check_output "a long list breaks one item per line"
     "f = g [aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbb, \
      cccccccccccccccccccccc, ddd]\n"

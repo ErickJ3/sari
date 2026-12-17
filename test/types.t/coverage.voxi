@@ -38,3 +38,12 @@ words : Text -> Int
 words "one" = 1
 words "two" = 2
 words _ = 0
+
+spelled : Int -> Int
+spelled n =
+  when n is
+    1000 -> 1
+    1_000 -> 2
+    0 -> 3
+    -0 -> 4
+    _ -> 5
