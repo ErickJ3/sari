@@ -56,6 +56,6 @@ let rec bind_fields p env binds k =
       bind_fields p (SMap.add name { atom = Var v; known = None } env) rest k
   | (name, path, count) :: rest ->
       bind p
-        (Field { path; count })
+        (Field { path; count; borrowed = false })
         (fun atom ->
           bind_fields p (SMap.add name { atom; known = None } env) rest k)

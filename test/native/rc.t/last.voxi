@@ -1,8 +1,8 @@
-size : List Int -> Int
-size items =
+pick : List Int -> List Int -> List Int
+pick items other =
   when items is
-    [] -> 0
-    _ -> 1
+    [] -> other
+    _ -> items
 
 main : List Text -> ()
 main _ = ()

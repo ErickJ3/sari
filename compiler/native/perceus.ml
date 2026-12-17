@@ -10,14 +10,36 @@
 
    Inside [Join (x, e, rest)], the variables [rest] needs stay owned by
    [rest]: [e] only borrows them, and a [Return] in [e] (a failed [try])
-   drops them on its way out. *)
+   drops them on its way out.
+
+   A borrowed parameter ([Borrow]) is lent, never owned: the function
+   neither consumes nor drops it, and a known direct call keeps its
+   argument for those positions and drops it afterwards if it is dead. A
+   field read from a lent variable is lent too, without a reference of its
+   own. A lent variable in an owned position takes a [Dup]. *)
 
 open Ir
 module IMap = Map.Make (Int)
 
-type state = { tokens : (var, unit) Hashtbl.t; fresh : unit -> var }
+(* [borrows]: for each function with borrowed parameters, which positions
+   are borrowed; [self]: the same for the function being counted. *)
+type state = {
+  tokens : (var, unit) Hashtbl.t;
+  lent : (var, unit) Hashtbl.t;
+  fresh : unit -> var;
+  borrows : (string, bool list) Hashtbl.t;
+  self : bool list;
+}
 
-let uses = function
+let split borrows atoms =
+  let pick want =
+    atom_vars (List.filteri (fun i _ -> List.nth borrows i = want) atoms)
+  in
+  (pick false, pick true)
+
+let uses st = function
+  | Known (name, Direct, args) when Hashtbl.mem st.borrows name ->
+      split (Hashtbl.find st.borrows name) args
   | Prim { borrows = true; args; _ } -> ([], atom_vars args)
   | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) -> ([], [ v ])
   | rhs -> (rhs_vars rhs, [])
@@ -91,9 +113,16 @@ let rec go st owned borrowed shapes e =
     releases
 
 and step st owned borrowed shapes = function
+  | Let (x, Field ({ path = v, _; _ } as field), body)
+    when Hashtbl.mem st.lent v ->
+      Hashtbl.replace st.lent x ();
+      Let
+        ( x,
+          Field { field with borrowed = true },
+          go st owned borrowed shapes body )
   | Let (x, rhs, body) ->
       let after = free body in
-      let owned_uses, borrowed_uses = uses rhs in
+      let owned_uses, borrowed_uses = uses st rhs in
       let available =
         Vars.filter
           (fun v -> not (Vars.mem v after || List.mem v borrowed_uses))
@@ -103,7 +132,7 @@ and step st owned borrowed shapes = function
       let owned = Vars.diff owned (Vars.diff available left) in
       let shapes =
         match rhs with
-        | Field { path = v, _ :: _; count } -> IMap.add v count shapes
+        | Field { path = v, _ :: _; count; _ } -> IMap.add v count shapes
         | _ -> shapes
       in
       wrap_dups dups
@@ -119,14 +148,15 @@ and step st owned borrowed shapes = function
       Join (x, e, go st (Vars.add x kept) borrowed shapes rest)
   | Jump (Var v) when not (Vars.mem v owned) -> Dup (v, Jump (Var v))
   | Jump a -> Jump a
-  | Return a ->
+  | Return a -> (
       let leaving = Vars.diff borrowed (Vars.of_list (atom_vars [ a ])) in
-      Vars.fold (fun v e -> drop st v e) leaving (Return a)
+      let e = Vars.fold (fun v e -> drop st v e) leaving (Return a) in
+      match a with Var v when Hashtbl.mem st.lent v -> Dup (v, e) | _ -> e)
   | (Tail _ | Loop _) as call ->
       let occurrences =
         match call with
         | Tail call -> rhs_vars call
-        | Loop args -> atom_vars args
+        | Loop args -> fst (split st.self args)
         | _ -> []
       in
       let dups, leaving = consume (Vars.union owned borrowed) occurrences in
@@ -135,8 +165,24 @@ and step st owned borrowed shapes = function
   | (Dup _ | Drop _ | Free_token _) as e -> e
 
 let fn st (f : fn) =
-  { f with body = go st (Vars.of_list f.params) Vars.empty IMap.empty f.body }
+  List.iter (fun p -> Hashtbl.replace st.lent p ()) f.borrowed;
+  let owned = Vars.diff (Vars.of_list f.params) (Vars.of_list f.borrowed) in
+  let st = { st with self = borrows f } in
+  { f with body = go st owned Vars.empty IMap.empty f.body }
 
 let program ~fresh fns =
-  let st = { tokens = Hashtbl.create 16; fresh } in
+  let by_name = Hashtbl.create 64 in
+  List.iter
+    (fun (f : fn) ->
+      if f.borrowed <> [] then Hashtbl.replace by_name f.name (borrows f))
+    fns;
+  let st =
+    {
+      tokens = Hashtbl.create 16;
+      lent = Hashtbl.create 16;
+      fresh;
+      borrows = by_name;
+      self = [];
+    }
+  in
   List.map (fn st) fns

@@ -27,8 +27,9 @@ type rhs =
   | Prim of { name : string; args : atom list; borrows : bool; array : bool }
   | Alloc of { tag : int; args : atom list; token : var option }
   (* A field, read from a variable the caller keeps; [count] is how many
-     fields the variable's cell has. *)
-  | Field of { path : path; count : int }
+     fields the variable's cell has. A [borrowed] field takes no reference
+     of its own: its parent is borrowed and outlives it. *)
+  | Field of { path : path; count : int; borrowed : bool }
   | Captured of var * int
   | Member of var * int
   | Closure of { code : string; arity : int; captures : atom list }
@@ -52,9 +53,19 @@ type expr =
   | Drop of var * expr
   | Free_token of var * expr
 
-type fn = { name : string; form : form; params : var list; body : expr }
+(* [borrowed]: the parameters a known direct call lends to the function,
+   which neither consumes nor drops them. *)
+type fn = {
+  name : string;
+  form : form;
+  params : var list;
+  borrowed : var list;
+  body : expr;
+}
 
 module Vars = Set.Make (Int)
+
+let borrows (f : fn) = List.map (fun p -> List.mem p f.borrowed) f.params
 
 let atom_vars atoms =
   List.filter_map (function Var v -> Some v | Static _ -> None) atoms

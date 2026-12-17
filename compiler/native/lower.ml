@@ -22,7 +22,14 @@ let function_body p ~name ~implicits ~env (clauses : Typed.clause list) =
   in
   let body = clauses_body p ctx env params clauses Tail in
   p.fns <-
-    { name; form = Direct; params = implicit_vars @ params; body } :: p.fns
+    {
+      name;
+      form = Direct;
+      params = implicit_vars @ params;
+      borrowed = [];
+      body;
+    }
+    :: p.fns
 
 let arity (clauses : Typed.clause list) =
   List.length (List.hd clauses).parameters
@@ -194,7 +201,13 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     | Primitive _ -> unsupported "a primitive main"
   in
   p.fns <-
-    { name = "vx_program"; form = Direct; params = [ arguments ]; body }
+    {
+      name = "vx_program";
+      form = Direct;
+      params = [ arguments ];
+      borrowed = [];
+      body;
+    }
     :: p.fns;
   {
     fns = List.rev p.fns;

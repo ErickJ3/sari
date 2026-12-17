@@ -83,7 +83,9 @@ let rhs ~settled out x = function
       List.iteri
         (fun i a -> Printf.bprintf out "  VX_F(%s, %d) = %s;\n" x i (atom a))
         args
-  | Field { path = p; _ } ->
+  | Field { path = p; borrowed = true; _ } ->
+      Printf.bprintf out "  %s = %s;\n" x (path p)
+  | Field { path = p; borrowed = false; _ } ->
       Printf.bprintf out "  %s = %s;\n  vx_dup(%s);\n" x (path p) x
   | Captured (v, i) ->
       Printf.bprintf out "  %s = VX_FREE(%s, %d);\n  vx_dup(%s);\n" x (var v) i
@@ -98,12 +100,23 @@ let rhs ~settled out x = function
         captures
   | Reuse v -> Printf.bprintf out "  %s = vx_reuse_token(%s);\n" x (var v)
 
+let lent_args borrows args = List.filteri (fun i _ -> List.nth borrows i) args
+
+(* Returns what [call] returns, [call] having taken its arguments owned:
+   [lent] are the ones its function only borrows, dropped once it returns. *)
+let return_owned out call lent =
+  if lent = [] then Printf.bprintf out "  return %s;\n" call
+  else (
+    Printf.bprintf out "  {\n  V r = %s;\n" call;
+    List.iter (Printf.bprintf out "  vx_drop(%s);\n") lent;
+    Buffer.add_string out "  return r;\n  }\n")
+
 let tail out f args =
   Printf.bprintf out "  return vx_tail(%s, %d, %s);\n" (atom f)
     (List.length args) (array args)
 
-let rec expr out ~settled ~params ~join e =
-  let continue = expr out ~settled ~params ~join in
+let rec expr out ~settled ~lent ~params ~join e =
+  let continue = expr out ~settled ~lent ~params ~join in
   match e with
   | Let (x, r, body) ->
       rhs ~settled out (var x) r;
@@ -117,7 +130,7 @@ let rec expr out ~settled ~params ~join e =
       Buffer.add_string out "  }\n"
   | Join (x, e, rest) ->
       Buffer.add_string out "  {\n";
-      expr out ~settled ~params ~join:(Some x) e;
+      expr out ~settled ~lent ~params ~join:(Some x) e;
       Buffer.add_string out "  }\n";
       continue rest
   | Jump a -> (
@@ -126,7 +139,10 @@ let rec expr out ~settled ~params ~join e =
       | None -> invalid_arg "Emit.expr: a jump outside a join")
   | Return a -> Printf.bprintf out "  return %s;\n" (atom a)
   | Tail (Known (name, form, args)) when settled name ->
-      Printf.bprintf out "  return %s;\n" (known name form args)
+      return_owned out (known name form args)
+        (match Hashtbl.find_opt lent name with
+        | Some borrows -> List.map var (atom_vars (lent_args borrows args))
+        | None -> [])
   | Tail (Known (name, Direct, args)) ->
       tail out (Static (Lower_state.closure_of name)) args
   | Tail (Known (_, Code, self :: args) | Call (self, args)) ->
@@ -170,7 +186,7 @@ let signature (f : fn) =
       Printf.sprintf "static V %s(V %s, V *args)" f.name (var self)
   | Code, [] -> invalid_arg "Emit.signature: a closure without self"
 
-let fn ~settled out (f : fn) =
+let fn ~settled ~lent out (f : fn) =
   Printf.bprintf out "%s {\n" (signature f);
   (match (f.form, f.params) with
   | Code, _ :: params ->
@@ -183,7 +199,7 @@ let fn ~settled out (f : fn) =
   if declared <> [] then
     Printf.bprintf out "  V %s;\n" (String.concat ", " (List.map var declared));
   Buffer.add_string out "  VX_CHECK_STACK();\ntop:\n";
-  expr out ~settled ~params:f.params ~join:None f.body;
+  expr out ~settled ~lent ~params:f.params ~join:None f.body;
   Buffer.add_string out "}\n\n"
 
 let rec max_arguments acc = function
@@ -203,6 +219,17 @@ let rec max_arguments acc = function
   | Dup (_, e) | Drop (_, e) | Free_token (_, e) -> max_arguments acc e
   | Jump _ | Return _ | Unreachable -> acc
 
+(* The code of a function's static closure takes every argument owned, so it
+   drops the ones the function only borrows. *)
+let code_wrapper out (f : fn) =
+  let args = List.mapi (fun i _ -> Printf.sprintf "a[%d]" i) f.params in
+  Printf.bprintf out
+    "static V %s_code(V self, V *a) {\n  (void)self;\n  (void)a;\n" f.name;
+  return_owned out
+    (Printf.sprintf "%s(%s)" f.name (String.concat ", " args))
+    (lent_args (Ir.borrows f) args);
+  Buffer.add_string out "}\n\n"
+
 let standard_tags =
   [
     ("TRUE", "Prelude.True");
@@ -221,6 +248,11 @@ let standard_tags =
 let source ~debug (lowered : Lower.output) fns =
   let out = Buffer.create 65536 in
   let settled = settled fns in
+  let lent = Hashtbl.create 256 in
+  List.iter
+    (fun (f : fn) ->
+      if f.borrowed <> [] then Hashtbl.replace lent f.name (Ir.borrows f))
+    fns;
   Buffer.add_string out "#define _POSIX_C_SOURCE 200809L\n";
   if debug then Buffer.add_string out "#define VX_DEBUG 1\n";
   let most =
@@ -276,17 +308,8 @@ let source ~debug (lowered : Lower.output) fns =
     lowered.constants;
   List.iter
     (fun (f : fn) ->
-      fn ~settled out f;
-      if f.form = Direct then
-        Printf.bprintf out
-          "static V %s_code(V self, V *a) {\n\
-          \  (void)self;\n\
-          \  (void)a;\n\
-          \  return %s(%s);\n\
-           }\n\n"
-          f.name f.name
-          (String.concat ", "
-             (List.mapi (fun i _ -> Printf.sprintf "a[%d]" i) f.params)))
+      fn ~settled ~lent out f;
+      if f.form = Direct then code_wrapper out f)
     fns;
   Buffer.add_string out
     "int main(int argc, char **argv) { return vx_main(argc, argv, vx_program); }\n";
@@ -308,7 +331,7 @@ let counted (lowered : Lower.output) =
     incr next;
     !next
   in
-  Perceus.program ~fresh lowered.fns
+  Perceus.program ~fresh (Borrow.infer lowered.fns)
 
 let c_program ~debug modules ~main =
   let lowered = Lower.program modules ~main in

@@ -1,6 +1,7 @@
 A function that never returns a pending tail call is called directly, also
 in tail position: `quadruple` calls `double` without `vx_run` and without
-the trampoline.
+the trampoline. `double` borrows its argument, so `quadruple` drops it once
+the call returns.
 
   $ voxi build --emit-c calls.voxi -o calls && ./calls
   12 2 True
@@ -10,7 +11,11 @@ the trampoline.
     VX_CHECK_STACK();
   top:
     v12 = g1_calls_double(v11);
-    return g1_calls_double(v12);
+    {
+    V r = g1_calls_double(v12);
+    vx_drop(v12);
+    return r;
+    }
   }
 
 `main` calls `quadruple` directly; `apply` and `even` may return a pending

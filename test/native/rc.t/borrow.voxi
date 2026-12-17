@@ -1,0 +1,21 @@
+type Stack
+  = Empty
+  | Push Int Stack
+
+sum : Stack -> Int
+sum stack =
+  when stack is
+    Empty -> 0
+    Push n rest -> n + sum rest
+
+twice : Stack -> Int
+twice stack = sum stack + sum stack
+
+rest : Stack -> Stack
+rest stack =
+  when stack is
+    Empty -> Empty
+    Push _ others -> others
+
+main : List Text -> ()
+main _ = ()
