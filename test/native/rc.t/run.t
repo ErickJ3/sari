@@ -3,6 +3,9 @@
 owner to `v`, `drop v` removes one; a `field` or `captured` read takes its
 own reference. `reuse v` turns a cell whose owner is about to let it go into
 a token, and `alloc ... reusing` fills that token instead of allocating.
+A field read from a cell the code is about to let go is `borrowed`, and the
+`drop` or `reuse` of the cell is `taking` it: a unique cell hands its own
+reference to the field, a shared one dups it.
 
 A value used twice is duplicated once.
 
@@ -57,7 +60,8 @@ A function that only reads a parameter borrows it: a direct call keeps
 its argument, and the function neither dups nor drops it. The fields it
 reads from a borrowed parameter are borrowed too, without a reference of
 their own. `rest` returns a field, which needs a reference of its own, so
-its parameter stays owned.
+its parameter stays owned, and the drop of the parameter gives the field
+that reference.
 
   $ voxi build --emit-rc borrow.voxi
   fn g1_borrow_sum(borrow v0)
@@ -88,8 +92,8 @@ its parameter stays owned.
       return VX_ENUM(0)
     else
       if v0 is #1
-        let v1 = field v0.1 of 2
-        drop v0
+        let v1 = field v0.1 of 2 borrowed
+        drop v0 taking 1 of 2
         return v1
       else
         drop v0
@@ -107,16 +111,16 @@ it.
   $ voxi build --emit-rc reuse.voxi
   fn g1_reuse_grow(v0)
     if v0 is #0
-      let v1 = field v0.0 of 1
-      let v2 = reuse v0
+      let v1 = field v0.0 of 1 borrowed
+      let v2 = reuse v0 taking 0 of 1
       let v3 = prim vx_int_add(v1, VX_INT_IMM((int64_t)1ULL)) borrows
       drop v1
       let v4 = alloc #0(v3) reusing v2
       return v4
     else
       if v0 is #1
-        let v5 = field v0.0 of 1
-        let v6 = reuse v0
+        let v5 = field v0.0 of 1 borrowed
+        let v6 = reuse v0 taking 0 of 1
         let v7 = prim vx_int_add(v5, VX_INT_IMM((int64_t)1ULL)) borrows
         drop v5
         let v8 = alloc #1(v7) reusing v6
@@ -157,8 +161,8 @@ have used.
   $ voxi build --emit-rc early.voxi
   fn g1_early_pair(v0, v1)
     if v1 is #1
-      let v2 = field v1.0 of 1
-      let v3 = reuse v1
+      let v2 = field v1.0 of 1 borrowed
+      let v3 = reuse v1 taking 0 of 1
       let v4 = alloc #0(v0, v2)
       let v5 = alloc #1(v4) reusing v3
       return v5
@@ -172,12 +176,38 @@ have used.
   fn vx_program(v0)
     tail g2_early_main(v0)
 
+A field read and then dropped while its cell lives on needs neither a dup
+nor a drop: when `keep` holds, `swap` reads `a` and `b` and returns `pair`
+untouched.
+
+  $ voxi build --emit-rc fuse.voxi
+  fn g1_fuse_swap(borrow v0, v1)
+    if v1 is #0
+      let v2 = field v1.0 of 2 borrowed
+      let v3 = field v1.1 of 2 borrowed
+      if v0 is #1
+        return v1
+      else
+        let v4 = reuse v1 taking 0 1 of 2
+        let v5 = alloc #0(v3, v2) reusing v4
+        return v5
+    else
+      drop v1
+      unreachable
+  
+  fn g2_fuse_main(borrow v0)
+    return VX_UNIT
+  
+  fn vx_program(v0)
+    tail g2_fuse_main(v0)
+
 Nothing is written next to the files.
 
   $ ls
   borrow.voxi
   capture.voxi
   early.voxi
+  fuse.voxi
   last.voxi
   pass.voxi
   reuse.voxi
@@ -194,5 +224,34 @@ which owns its arguments, so it drops the ones the function borrows.
     V r = g1_borrow_sum(a[0]);
     vx_drop(a[0]);
     return r;
+    }
+  }
+
+In C, the drop of a cell whose fields were taken tests whether it is
+unique.
+
+  $ sed -n '/^static V g3_borrow_rest(V v16) {$/,/^}/p' borrow.c
+  static V g3_borrow_rest(V v16) {
+    V v17;
+    VX_CHECK_STACK();
+  top:
+    if (vx_tag(v16) == 0) {
+    vx_drop(v16);
+    return VX_ENUM(0);
+    } else {
+    if (vx_tag(v16) == 1) {
+    v17 = VX_F(v16, 1);
+    if (vx_unique(v16)) {
+    vx_drop(VX_F(v16, 0));
+    vx_free_cell(v16);
+    } else {
+    vx_dup(VX_F(v16, 1));
+    vx_decref(v16);
+    }
+    return v17;
+    } else {
+    vx_drop(v16);
+    return vx_unreachable();
+    }
     }
   }

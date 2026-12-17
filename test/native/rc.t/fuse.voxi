@@ -1,0 +1,10 @@
+type Pair
+  = Pair Text Text
+
+swap : Bool -> Pair -> Pair
+swap keep pair =
+  when pair is
+    Pair a b -> if keep then pair else Pair b a
+
+main : List Text -> ()
+main _ = ()

@@ -125,6 +125,7 @@ let rec expr st env = function
   | Unreachable -> Unreachable
   | Dup (v, e) -> Dup (v, expr st env e)
   | Drop (v, e) -> Drop (v, expr st env e)
+  | Drop_taken (v, taken, e) -> Drop_taken (v, taken, expr st env e)
   | Free_token (v, e) -> Free_token (v, expr st env e)
 
 let fn ~fresh ~literal (f : fn) =

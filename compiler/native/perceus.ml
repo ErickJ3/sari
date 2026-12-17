@@ -96,15 +96,16 @@ let rec go st owned borrowed shapes e =
           match IMap.find_opt v shapes with
           | Some count when count > 0 ->
               let token = st.fresh () in
-              Option.map (fun e -> (token, e)) (assign token count e)
+              Option.map (fun e -> (token, count, e)) (assign token count e)
           | _ -> None
         in
         match reused with
-        | Some (token, e) ->
+        | Some (token, count, e) ->
             Hashtbl.replace st.tokens token ();
             ( e,
               Vars.add token owned,
-              (fun body -> Let (token, Reuse v, body)) :: releases )
+              (fun body -> Let (token, Reuse (v, { count; fields = [] }), body))
+              :: releases )
         | None -> (e, owned, (fun body -> drop st v body) :: releases))
       (e, owned, []) dead
   in
@@ -163,13 +164,84 @@ and step st owned borrowed shapes = function
       let dups, leaving = consume (Vars.union owned borrowed) occurrences in
       wrap_dups dups (Vars.fold (fun v e -> drop st v e) leaving call)
   | Unreachable -> Unreachable
-  | (Dup _ | Drop _ | Free_token _) as e -> e
+  | (Dup _ | Drop _ | Drop_taken _ | Free_token _) as e -> e
+
+(* Drop specialization: a field [x] read from an owned cell [cell] takes no
+   reference at the read. Its [Dup] moves down the code past whatever
+   neither consumes [x] nor [cell], and lands before the first code that
+   might. If it reaches the drop or the reuse of [cell] first, the cell gives
+   [x] its own reference instead ([taken]); if it reaches a drop of [x], the
+   two cancel. *)
+type pending = { x : var; cell : var; index : int; count : int }
+
+let rec specialize pending e =
+  let stop pending e = wrap_dups (List.map (fun p -> p.x) pending) e in
+  let split keep = List.partition keep pending in
+  let give cell =
+    let given, rest = split (fun p -> p.cell = cell) in
+    let given, extra =
+      List.fold_left
+        (fun (given, extra) p ->
+          if List.exists (fun q -> q.index = p.index) given then
+            (given, p :: extra)
+          else (p :: given, extra))
+        ([], []) given
+    in
+    let taken =
+      match given with
+      | [] -> None
+      | p :: _ ->
+          let fields = List.sort compare (List.map (fun p -> p.index) given) in
+          Some { count = p.count; fields }
+    in
+    (taken, extra, rest)
+  in
+  match e with
+  | Let (x, Reuse (cell, { fields = []; count }), body) -> (
+      match give cell with
+      | Some taken, extra, rest ->
+          stop extra (Let (x, Reuse (cell, taken), specialize rest body))
+      | None, _, _ ->
+          Let (x, Reuse (cell, { fields = []; count }), specialize pending body)
+      )
+  | Let (x, (Field { path = root, indexes; count; borrowed } as read), body) ->
+      let blocked, pending = split (fun p -> p.x = root) in
+      let read, pending =
+        match indexes with
+        | [ index ] when not borrowed ->
+            ( Field { path = (root, indexes); count; borrowed = true },
+              { x; cell = root; index; count } :: pending )
+        | _ -> (read, pending)
+      in
+      stop blocked (Let (x, read, specialize pending body))
+  | Let (x, rhs, body) ->
+      let used = rhs_vars rhs in
+      let blocked, pending =
+        split (fun p -> List.mem p.x used || List.mem p.cell used)
+      in
+      stop blocked (Let (x, rhs, specialize pending body))
+  | Drop (v, e) -> (
+      match (split (fun p -> p.x = v), give v) with
+      | (_ :: _, pending), _ -> specialize pending e
+      | _, (Some taken, extra, rest) ->
+          stop extra (Drop_taken (v, taken, specialize rest e))
+      | _ -> Drop (v, specialize pending e))
+  | Dup (v, e) -> Dup (v, specialize pending e)
+  | Free_token (v, e) -> Free_token (v, specialize pending e)
+  | If (tests, yes, no) ->
+      let tested = test_vars tests in
+      let blocked, pending = split (fun p -> List.mem p.x tested) in
+      stop blocked (If (tests, specialize pending yes, specialize pending no))
+  | Join (x, e, rest) ->
+      stop pending (Join (x, specialize [] e, specialize [] rest))
+  | Drop_taken _ | Jump _ | Return _ | Tail _ | Loop _ | Unreachable ->
+      stop pending e
 
 let fn st (f : fn) =
   List.iter (fun p -> Hashtbl.replace st.lent p ()) f.borrowed;
   let owned = Vars.diff (Vars.of_list f.params) (Vars.of_list f.borrowed) in
   let st = { st with self = borrows f } in
-  { f with body = go st owned Vars.empty IMap.empty f.body }
+  { f with body = specialize [] (go st owned Vars.empty IMap.empty f.body) }
 
 let program ~fresh fns =
   let by_name = Hashtbl.create 64 in

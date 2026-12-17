@@ -15,6 +15,11 @@ type path = var * int list
 type test = Tag of int | Int of Int64.t | Text of string | Cons | Nil
 type form = Direct | Code
 
+(* The fields [fields] of a cell of [count] fields, read without a reference
+   of their own: when the cell goes away, a unique cell gives them its
+   references and a shared one dups them. *)
+type taken = { count : int; fields : int list }
+
 type rhs =
   | Atom of atom
   (* A call of a closure. *)
@@ -32,13 +37,14 @@ type rhs =
   | Alloc of { tag : int; args : atom list; token : var option }
   (* A field, read from a variable the caller keeps; [count] is how many
      fields the variable's cell has. A [borrowed] field takes no reference
-     of its own: its parent is borrowed and outlives it. *)
+     of its own: its parent is borrowed and outlives it, or its parent
+     gives it one when it goes away ([taken]). *)
   | Field of { path : path; count : int; borrowed : bool }
   | Captured of var * int
   | Member of var * int
   | Closure of { code : string; arity : int; captures : atom list }
   (* The cell of a variable the code gives up, kept for reuse when unique. *)
-  | Reuse of var
+  | Reuse of var * taken
 
 type expr =
   | Let of var * rhs * expr
@@ -55,6 +61,7 @@ type expr =
   | Unreachable
   | Dup of var * expr
   | Drop of var * expr
+  | Drop_taken of var * taken * expr
   | Free_token of var * expr
 
 (* [borrowed]: the parameters a known direct call lends to the function,
@@ -80,7 +87,7 @@ let rhs_vars = function
   | Known (_, _, args) | Prim { args; _ } | Unboxed { args; _ } ->
       atom_vars args
   | Alloc { args; token; _ } -> atom_vars args @ Option.to_list token
-  | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) | Reuse v ->
+  | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) | Reuse (v, _) ->
       [ v ]
   | Closure { captures; _ } -> atom_vars captures
 
@@ -98,4 +105,5 @@ let rec free = function
   | Tail call -> Vars.of_list (rhs_vars call)
   | Loop args -> Vars.of_list (atom_vars args)
   | Unreachable -> Vars.empty
-  | Dup (v, e) | Drop (v, e) | Free_token (v, e) -> Vars.add v (free e)
+  | Dup (v, e) | Drop (v, e) | Drop_taken (v, _, e) | Free_token (v, e) ->
+      Vars.add v (free e)

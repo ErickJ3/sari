@@ -1,0 +1,14 @@
+use Console
+
+type Pair =
+  left : Text
+  right : Text
+
+right : Pair -> Text
+right pair = pair.right
+
+main : Console => List Text -> ()
+main _ =
+  pair = Pair "{1 + 1}" "{2 + 2}"
+  Console.print (right pair)
+  Console.print (right pair)

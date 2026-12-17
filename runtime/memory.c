@@ -164,6 +164,20 @@ static inline void vx_drop(V v) {
 
 static inline int vx_unique(V v) { return ((vx_header *)v)->rc == 1; }
 
+/* A drop of a cell known not to be unique. */
+static inline void vx_decref(V v) {
+  vx_header *h = (vx_header *)v;
+  VX_IN_DEBUG(vx_check_live(h, "drop"); if (h->rc > 0) vx_drops++);
+  if (h->rc > 1) h->rc--;
+}
+
+/* A drop of a unique constructor cell whose fields were already dropped or
+   given away. */
+static inline void vx_free_cell(V v) {
+  VX_IN_DEBUG(vx_drops++);
+  vx_release((void *)v);
+}
+
 /* A constructor cell the program no longer uses: when it is unique its
    fields are released and its memory comes back as a token for the next
    allocation of the same size; otherwise the token is 0. */

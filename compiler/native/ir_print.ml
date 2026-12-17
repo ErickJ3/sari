@@ -12,6 +12,13 @@ let fn out { name; form; params; borrowed; body } =
   in
   let atom = function Var v -> var v | Static c -> c in
   let atoms args = String.concat ", " (List.map atom args) in
+  let taking = function
+    | { fields = []; _ } -> ""
+    | { count; fields } ->
+        Printf.sprintf " taking %s of %d"
+          (String.concat " " (List.map string_of_int fields))
+          count
+  in
   let path (v, indexes) =
     String.concat "." (var v :: List.map string_of_int indexes)
   in
@@ -43,7 +50,7 @@ let fn out { name; form; params; borrowed; body } =
     | Member (v, i) -> Printf.sprintf "member %s.%d" (var v) i
     | Closure { code; arity; captures } ->
         Printf.sprintf "closure %s/%d [%s]" code arity (atoms captures)
-    | Reuse v -> "reuse " ^ var v
+    | Reuse (v, taken) -> "reuse " ^ var v ^ taking taken
   in
   let line depth text =
     Buffer.add_string out (String.make (2 * depth) ' ');
@@ -77,6 +84,9 @@ let fn out { name; form; params; borrowed; body } =
         expr depth e
     | Drop (v, e) ->
         line depth ("drop " ^ var v);
+        expr depth e
+    | Drop_taken (v, taken, e) ->
+        line depth ("drop " ^ var v ^ taking taken);
         expr depth e
     | Free_token (v, e) ->
         line depth ("free " ^ var v);

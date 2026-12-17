@@ -16,13 +16,15 @@ them as it walks: a cell handed on whole is neither dup'd nor dropped.
   9
   voxi: 4 allocated, 3 reused, 0 dups, 1 drops
 
-A heap text stored twice in a record is dup'd for each extra reference.
+A heap text stored twice in a record is dup'd for the second reference,
+and once more when `show` reads the first field; the second field takes the
+record's own reference as the record goes away.
 
   $ voxi build --debug shared.voxi -o shared && VOXI_RC_STATS=1 ./shared
   42 42
-  voxi: 3 allocated, 0 reused, 3 dups, 6 drops
+  voxi: 3 allocated, 0 reused, 2 dups, 5 drops
 
 The counts are the same on every run.
 
   $ VOXI_RC_STATS=1 ./shared 2>&1 >/dev/null
-  voxi: 3 allocated, 0 reused, 3 dups, 6 drops
+  voxi: 3 allocated, 0 reused, 2 dups, 5 drops
