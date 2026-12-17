@@ -1,0 +1,10 @@
+Ok 3 Err not a number: x Err not a number: x
+Just 40 Nothing
+Ok 2; Err not a number: x; Ok 3; 
+Ok 5 Err local: not a number: x
+before 1
+after 1
+Ok 1
+before x
+Err not a number: x
+Ok 84

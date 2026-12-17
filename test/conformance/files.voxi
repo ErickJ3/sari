@@ -1,0 +1,35 @@
+use Console, Files
+
+describe : Result Text Files.Problem -> Text
+describe result =
+  when result is
+    Ok text -> "read: {text}"
+    Err problem -> "error: {shown problem}"
+
+written : Result () Files.Problem -> Text
+written result =
+  when result is
+    Ok () -> "written"
+    Err problem -> "error: {shown problem}"
+
+shown : Files.Problem -> Text
+shown problem =
+  when problem is
+    Files.Missing -> "Missing"
+    Files.Denied -> "Denied"
+    Files.Failed reason -> "Failed {reason}"
+
+main : Files, Console => List Text -> ()
+main _ =
+  path = "conformance-files.txt"
+  Console.print (written (Files.write path "first\nline two"))
+  Console.print (describe (Files.read path))
+  Console.print (written (Files.write path "replaced"))
+  Console.print (describe (Files.read path))
+  Console.print (describe (Files.read "no-such-file.txt"))
+  Console.print (written (Files.write "no-such-directory/file.txt" "x"))
+  Console.print (describe (Files.read "locked.txt"))
+  Console.print (written (Files.write "locked.txt" "x"))
+  Console.print (describe (Files.read "folder"))
+  Console.print (written (Files.write "folder" "x"))
+  Console.print (describe (Files.read "binary.txt"))

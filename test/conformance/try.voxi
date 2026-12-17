@@ -1,0 +1,72 @@
+use Console, List, Text.Parse as Parse
+
+parse : Text -> Result Int Text
+parse text =
+  when Parse.int text is
+    Just n -> Ok n
+    Nothing -> Err "not a number: {text}"
+
+add : Text -> Text -> Result Int Text
+add a b = Ok (try parse a + try parse b)
+
+first_even : List Int -> Maybe Int
+first_even items =
+  n = try List.find (\x -> x % 2 == 0) items
+  Just (n * 10)
+
+each_plus_one : List Text -> List (Result Int Text)
+each_plus_one texts = List.map (\text -> Ok (try parse text + 1)) texts
+
+doubled : Text -> Result Int Text
+doubled text =
+  double x = Ok (try parse x * 2)
+  when double text is
+    Ok n -> Ok (n + 1)
+    Err e -> Err ("local: " ++ e)
+
+logged : Console => Text -> Result Int Text
+logged text =
+  Console.print "before {text}"
+  n = try parse text
+  Console.print "after {text}"
+  Ok n
+
+capability Source
+  read : () -> Result Int Text
+
+checked : Source
+checked =
+  Source where
+    read () = Ok (try parse "41" + 1)
+
+describe : Result Int Text -> Text
+describe result =
+  when result is
+    Ok n -> "Ok {n}"
+    Err e -> "Err {e}"
+
+maybe : Maybe Int -> Text
+maybe value =
+  when value is
+    Just n -> "Just {n}"
+    Nothing -> "Nothing"
+
+from_source : Source => () -> Result Int Text
+from_source () = Ok (try Source.read () * 2)
+
+main : Console => List Text -> ()
+main _ =
+  one = "1"
+  two = "2"
+  bad = "x"
+  Console.print "{describe (add one two)} {describe (add bad two)} {describe (add one bad)}"
+  Console.print "{maybe (first_even [1, 3, 4, 6])} {maybe (first_even [1, 3])}"
+  Console.print (List.fold
+    (\text r -> text ++ describe r ++ "; ")
+    ""
+    (each_plus_one [one, bad, two]))
+  Console.print "{describe (doubled two)} {describe (doubled bad)}"
+  Console.print (describe (logged one))
+  Console.print (describe (logged bad))
+  with checked
+  Console.print (describe (from_source ()))

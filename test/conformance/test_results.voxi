@@ -1,0 +1,27 @@
+capability Log
+  write : Text -> ()
+
+quiet : Log
+quiet =
+  Log where
+    write _ = ()
+
+deeper : Int -> Int
+deeper n = 1 + deeper (n + 1)
+
+logged : Log => Int -> Int
+logged n =
+  Log.write "called"
+  n + 1
+
+test "arithmetic holds" = 1 + 2 * 3 == 7
+
+test "a false test fails" = 1 > 2
+
+test "an overflowing test fails" = deeper 0 > 0
+
+test "the run goes on after an overflow" = not False
+
+test "a test supplies its handlers with with" =
+  with quiet
+  logged 1 == 2

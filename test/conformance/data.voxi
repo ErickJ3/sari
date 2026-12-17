@@ -1,0 +1,61 @@
+use Console, List
+
+type Shape
+  = Circle Float
+  | Rectangle Float Float
+  | Dot
+
+type Point =
+  x : Int
+  y : Int
+
+type Tree a
+  = Leaf
+  | Node (Tree a) a (Tree a)
+
+type Named =
+  name : Text
+  at : Point
+
+area : Shape -> Float
+area shape =
+  when shape is
+    Circle radius -> 3.0 * radius * radius
+    Rectangle width height -> width * height
+    Dot -> 0.0
+
+size : Tree a -> Int
+size Leaf = 0
+size (Node left _ right) = size left + 1 + size right
+
+insert : Ord a => a -> Tree a -> Tree a
+insert value Leaf = Node Leaf value Leaf
+insert value (Node left here right) =
+  if value < here then Node (insert value left) here right
+  else Node left here (insert value right)
+
+main : Console => List Text -> ()
+main _ =
+  origin = Point 0 0
+  moved = origin with x = 3
+  both = moved with x = 1, y = 2
+  Console.print "{origin.x} {origin.y} {moved.x} {moved.y} {both.x} {both.y}"
+  Console.print "{origin == Point 0 0} {moved == origin} {moved != origin}"
+  xs = [origin, moved, both] |> List.map .x
+  Console.print "{List.fold (\total x -> total + x) 0 xs}"
+  label = Named "home" origin
+  away = label with at = label.at with y = 9
+  Console.print "{away.name} {away.at.x} {away.at.y} {label.at.y} {(.name) away}"
+  Console.print "{area (Circle 1.0)} {area (Rectangle 2.0 3.5)} {area Dot}"
+  tree = List.fold (\t v -> insert v t) Leaf [5, 3, 8, 1]
+  same = List.fold (\t v -> insert v t) Leaf [5, 3, 8, 1]
+  other = List.fold (\t v -> insert v t) Leaf [1, 3, 5, 8]
+  Console.print "{size tree} {tree == same} {tree == other}"
+  Console.print "{[1, 2] == [1, 2]} {[1, 2] == [1, 2, 3]} {[1, 2] != [2, 1]}"
+  one = "a"
+  Console.print "{(1, one) == (1, one)} {(1, 2) == (2, 1)} {() == ()}"
+  Console.print "{Just 1 == Just 1} {Just 1 == Nothing} {Ok 1 == Err 1} {Err 1 == Err 1}"
+  nan = 0.0 / 0.0
+  Console.print "{Just nan == Just nan} {(nan, 1) != (nan, 1)} {[nan] == [nan]}"
+  Console.print "{Circle 1.0 == Circle 1.0} {Dot == Dot} {Rectangle 1.0 2.0 == Rectangle 2.0 1.0}"
+  Console.print "{equal 1 1} {equal origin moved}"

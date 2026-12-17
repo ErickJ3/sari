@@ -84,6 +84,13 @@ and statement =
 
 and clause = { parameters : pattern list; body : expression }
 
+type constructor = {
+  constructor : id;
+  tag : int;
+  arity : int;
+  fields : string list;
+}
+
 (* An empty [clauses] or a method missing from [Instance.methods] in a
    standard module is a primitive. *)
 type declaration =
@@ -99,6 +106,8 @@ type declaration =
       type_ : id;
       methods : (string * clause list) list;
     }
+  | Type of { name : id; constructors : constructor list }
+  | Capability of { name : id; operations : string list }
   | Test of { description : string; body : expression }
 
 type module_ = { name : string; declarations : declaration list }

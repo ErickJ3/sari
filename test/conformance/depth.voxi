@@ -1,0 +1,37 @@
+use Console, List
+
+sum : Int -> Int
+sum 0 = 0
+sum n = n + sum (n - 1)
+
+build : Int -> List Int
+build 0 = []
+build n = [n] ++ build (n - 1)
+
+class Size a
+  size : a -> Int
+
+type Chain
+  = End
+  | Link Chain
+
+instance Size Chain
+  size End = 0
+  size (Link rest) = 1 + size rest
+
+chain : Int -> Chain -> Chain
+chain 0 done = done
+chain n done = chain (n - 1) (Link done)
+
+nested : (Int -> Int) -> Int -> Int
+nested f n = if n == 0 then 0 else 1 + f (n - 1)
+
+through : Int -> Int
+through n = nested through n
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "{sum 10000}"
+  Console.print "{List.fold (\total n -> total + n) 0 (build 10000)}"
+  Console.print "{size (chain 10000 End)}"
+  Console.print "{through 10000}"

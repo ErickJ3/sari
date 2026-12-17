@@ -1,0 +1,25 @@
+use Console
+
+main : Console => List Text -> ()
+main _ =
+  name = "Voxi"
+  Console.print "hello, {name}!"
+  Console.print "quote \" backslash \\ brace \{ close } tab[\t]"
+  Console.print "line one\nline two"
+  Console.print "{1 + 2} {True} {False} {1.5} {-4} {name ++ name}"
+  Console.print ("con" ++ "cat" ++ "" ++ "enation")
+  Console.print "olá → ✓"
+  upper = "B"
+  lower = "a"
+  ab = "ab"
+  b = "b"
+  accent = "é"
+  z = "z"
+  empty = ""
+  a = "a"
+  bang = "!"
+  Console.print "{upper < lower} {ab < b} {z < accent} {empty < lower} {ab == a ++ b}"
+  Console.print "{compare ab b} {compare b ab} {compare ab ab} {ab != b}"
+  Console.print "{show name} {append name bang} {show True}"
+  Console.print ""
+  Console.print "{name}{name}"

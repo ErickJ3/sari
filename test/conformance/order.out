@@ -1,0 +1,54 @@
+-- application
+callee
+a
+b
+c
+6
+-- arguments before any call
+a
+b
+noisy called
+3
+-- and, or
+right of and
+right of or
+False True False True
+-- operators
+left
+right
+left
+right
+left
+right
+3 True True
+-- update
+record
+first
+second
+1 2
+-- constructors, tuples, lists
+x
+y
+tuple 1
+tuple 2
+item 1
+item 2
+4 True
+-- pipe and composition
+operand
+function
+g
+f
+f
+g
+2 4 4
+-- interpolation
+part 1
+part 2
+part 3
+1 2 3
+-- with
+make log
+make audit
+log: hello
+audit: noted

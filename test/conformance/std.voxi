@@ -1,0 +1,75 @@
+use Console, List, Net, Clock, Files, Text.Parse as Parse
+
+show_list : List Int -> Text
+show_list items =
+  inner = List.fold (\text n -> if text == "" then "{n}"
+    else "{text}, {n}") "" items
+  "[{inner}]"
+
+show_maybe : Maybe Int -> Text
+show_maybe value =
+  when value is
+    Just n -> "Just {n}"
+    Nothing -> "Nothing"
+
+offline : Net
+offline =
+  Net where
+    get url = if url == "refused" then Err (Net.Refused "no route")
+      else Err Net.Timeout
+
+fetch : Net => Text -> Text
+fetch url =
+  when Net.get url is
+    Ok response -> "{response.code} {response.body}"
+    Err problem -> Net.describe problem
+
+answering : Net
+answering =
+  Net where
+    get url = Ok (Net.Response 200 url)
+
+elapsed : Clock => () -> Int
+elapsed () = (Clock.now ()).millis
+
+main : Console => List Text -> ()
+main _ =
+  items = [1, 2, 3, 4]
+  Console.print (show_list (List.map (\n -> n * n) items))
+  Console.print (show_list (List.map_together (\n -> n + 1) items))
+  List.each (\n -> Console.print "each {n}") items
+  List.map_together (\n -> Console.print "together {n}") items
+    |> List.each (\_ -> ())
+  joined = List.fold (\text n -> text ++ show n) "" items
+  Console.print "{List.fold (\total n -> total - n) 0 items} {joined}"
+  Console.print "{show_maybe (List.find (\n -> n > 2) items)} {show_maybe (List.find (\n -> n > 9) items)}"
+  Console.print "{show_list (List.drop 2 items)} {show_list (List.drop 0 items)} {show_list (List.drop -1 items)} {show_list (List.drop 9 items)}"
+  Console.print (show_list (List.map (\n -> n) []))
+  texts = [
+    "42",
+    "-7",
+    "007",
+    "",
+    "-",
+    "+1",
+    "1_000",
+    " 1",
+    "1.5",
+    "9223372036854775807",
+    "9223372036854775808",
+    "-9223372036854775808",
+    "-9223372036854775809",
+    "١"
+  ]
+  List.each (\text -> Console.print
+    "{text} -> {show_maybe (Parse.int text)}") texts
+  with offline
+  timeout = "slow"
+  refused = "refused"
+  Console.print "{fetch timeout} {fetch refused}"
+  with answering
+  Console.print (fetch "https://example.org")
+  with Clock.fixed 1234
+  Console.print "{elapsed ()} {(Clock.now () - Clock.now ()).millis}"
+  full = Files.Failed "disk full"
+  Console.print "{Files.describe Files.Missing} {Files.describe Files.Denied} {Files.describe full}"

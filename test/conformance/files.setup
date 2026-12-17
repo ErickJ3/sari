@@ -1,0 +1,4 @@
+printf 'secret' > locked.txt
+chmod 000 locked.txt
+mkdir folder
+printf 'bad \377 byte' > binary.txt

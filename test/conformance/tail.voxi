@@ -1,0 +1,74 @@
+use Console
+
+capability Loop
+  jump : (Int -> Int) -> Int -> Int
+
+direct : Loop
+direct =
+  Loop where
+    jump f n = f n
+
+count : Int -> Int -> Int
+count total 0 = total
+count total n = count (total + 1) (n - 1)
+
+even : Int -> Bool
+even 0 = True
+even n = odd (n - 1)
+
+odd : Int -> Bool
+odd 0 = False
+odd n = even (n - 1)
+
+loop : (Int -> Int -> Int) -> Int -> Int -> Int
+loop step total n = if n == 0 then total else step total n
+
+through : Int -> Int -> Int
+through total n = loop through (total + 2) (n - 1)
+
+spin : Loop => Int -> Int
+spin n = if n == 0 then 0 else Loop.jump spin (n - 1)
+
+guarded : Int -> Int
+guarded n =
+  with direct
+  if n == 0 then 0
+  else Loop.jump guarded (n - 1)
+
+down : Int -> Bool
+down n = n == 0 or down (n - 1)
+
+climb : Int -> Bool
+climb n = if n == 0 then True else n > 0 and climb (n - 1)
+
+block : Int -> Int
+block n =
+  next = n - 1
+  when next is
+    0 -> 0
+    _ -> block next
+
+piped : Int -> Int
+piped n = if n == 0 then 0 else n - 1 |> piped
+
+lambda : Int -> Int
+lambda n = (\m -> if m == 0 then 0 else lambda (m - 1)) n
+
+local : Int -> Int
+local n =
+  go m = if m == 0 then 0 else go (m - 1)
+  go n
+
+stepping : Int -> Int -> Int
+stepping by n = if n == 0 then 0 else (stepping by) (n - by)
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "{count 0 10000000}"
+  Console.print "{even 10000000}"
+  Console.print "{loop through 0 10000000}"
+  with direct
+  Console.print "{spin 1000000} {guarded 1000000}"
+  Console.print "{down 1000000} {climb 1000000} {block 1000000}"
+  Console.print "{piped 1000000} {lambda 1000000} {local 1000000}"
+  Console.print "{stepping 1 1000000}"

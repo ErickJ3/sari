@@ -1,0 +1,87 @@
+use Console, List, Clock
+
+class Describe a
+  describe : a -> Text
+  label : a -> Text
+  label value = "<" ++ describe value ++ ">"
+
+type Color = Red | Green
+
+instance Describe Color
+  describe Red = "red"
+  describe Green = "green"
+
+instance Describe Int
+  describe n = "int {n}"
+  label n = "#{n}"
+
+class Greet a
+  greet : a -> Text
+  greet _ = "hello"
+
+instance Greet Color
+
+instance Show Color
+  show Red = "Red"
+  show Green = "Green"
+
+class Container f
+  empty : f a
+  insert : a -> f a -> f a
+  single : a -> f a
+  single value = insert value empty
+
+instance Container List
+  empty = []
+  insert value items = [value] ++ items
+
+type Box a
+  = Full a
+  | Empty
+
+instance Container Box
+  empty = Empty
+  insert value _ = Full value
+
+largest : Ord a => List a -> Maybe a
+largest items =
+  pick best item =
+    when best is
+      Nothing -> Just item
+      Just current -> if item > current then Just item else best
+  List.fold pick Nothing items
+
+labels : Describe a => List a -> Text
+labels items = List.fold (\text item -> text ++ label item) "" items
+
+twice : Num a => a -> a
+twice x = x + x
+
+same : Eq a => a -> a -> Bool
+same a b = a == b
+
+shown : Show a => a -> Text
+shown value = "[{value}]"
+
+numbers : List Int
+numbers = insert 1 (insert 2 empty)
+
+boxed : Box Int
+boxed = single 5
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "{describe Red} {label Green} {describe 3} {label 4} {greet Red}"
+  Console.print (labels [Red, Green])
+  Console.print (labels [1, 2])
+  Console.print "{Red} {shown Green} {shown 1.5} {shown True}"
+  Console.print "{List.fold (\total n -> total + n) 0 numbers} {List.fold (\total n -> total * 10 + n) 0 (single 9)}"
+  Console.print "{boxed == Full 5} {boxed == Empty}"
+  words = ["pear", "apple", "zoo", "fig"]
+  when (largest [3, 9, 2], largest words, largest [0.5, -1.0]) is
+    (Just a, Just b, Just c) -> Console.print "{a} {b} {c}"
+    _ -> Console.print "none"
+  Console.print "{twice 21} {twice 1.25} {same Red Red} {same [1] [2]}"
+  total = Clock.Duration 5 + Clock.Duration 7
+  Console.print "{total.millis} {(Clock.Duration 9 - total).millis} {Clock.Duration 1 < total}"
+  Console.print "{(Clock.Duration 7 * Clock.Duration 3).millis} {(Clock.Duration 7 / Clock.Duration 2).millis} {(Clock.Duration 7 % Clock.Duration 2).millis}"

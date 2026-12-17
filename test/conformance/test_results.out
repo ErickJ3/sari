@@ -1,0 +1,6 @@
+ok arithmetic holds
+FAIL a false test fails
+FAIL an overflowing test fails
+ok the run goes on after an overflow
+ok a test supplies its handlers with with
+3 passed, 2 failed

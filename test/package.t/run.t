@@ -19,6 +19,9 @@ Before voxi fetch, the git package is not in the cache.
   $ voxi check app/main.voxi
   voxi: package Http is not fetched, run voxi fetch
   [1]
+  $ voxi run app/main.voxi
+  voxi: package Http is not fetched, run voxi fetch
+  [1]
 
 voxi fetch clones the repository into the cache, checks out the tag and pins
 its commit in voxi.lock. Then voxi check finds the modules of both packages.
@@ -27,6 +30,13 @@ its commit in voxi.lock. Then voxi check finds the modules of both packages.
   $ sed "s|$PWD|ROOT|" app/voxi.lock
   Http file://ROOT/http.git v1 a2e45f24186780a57878b650178bd87a9b18931b
   $ voxi check app/main.voxi
+
+voxi run and voxi test load the packages the same way.
+
+  $ voxi run app/main.voxi
+  200 app
+  $ voxi test app/main.voxi
+  0 passed, 0 failed
 
 A moved tag does not change the build while the lock pins the old commit.
 Without the lock, fetch follows the tag again.

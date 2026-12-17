@@ -1,0 +1,8 @@
+type Square =
+  side : Int
+
+area : Square -> Int
+area square = square.side * square.side
+
+unit : Square
+unit = Square 1
