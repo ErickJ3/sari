@@ -1,0 +1,46 @@
+commit   edca6c8
+date     2026-12-17 23:19 UTC
+machine  Apple M1 Pro, arm64
+os       Darwin 27.2.0
+cc       Apple clang version 21.0.0 (clang-2100.5.3.3)
+
+Wall time in seconds is the best of 3 runs. Memory is the peak resident set size in KiB.
+
+benchmark    impl         size  seconds      kib
+binarytrees  native         17     0.47    18176
+binarytrees  c              17     0.65     9920
+cfold        native         80     0.44    11264
+cfold        c              80     0.27     5824
+closures     native    9000000     0.51     1696
+closures     c         9000000     0.06     1648
+deriv        native         10     1.01   667984
+deriv        c              10     1.09   896640
+dispatch     native   10000000     0.75     1712
+dispatch     c        10000000     0.10     1664
+floatmath    native        580     0.05     1696
+floatmath    c             580     0.01     1648
+intmath      native    1000000     0.90     1712
+intmath      c         1000000     0.13     1664
+nqueens      native         12     0.32    25872
+nqueens      c              12     0.11    25632
+rbtree       native    1100000     0.31    70736
+rbtree       c         1100000     0.11    53520
+tailcalls    native   24000000     0.92     1712
+tailcalls    c        24000000     0.36     1648
+textbuild    native      14000     0.81     2240
+textbuild    c           14000     0.48     2256
+
+Reference counts of the --debug build, at the test size.
+
+benchmark         size    allocated       reused         dups        drops
+binarytrees         10       135858            0            0       135858
+cfold                1       219489       544065            0       219489
+closures          1000         3004            0            0         1004
+deriv                5         3503            0         1601         5104
+dispatch          1000            5            2         6000         6005
+floatmath           50        86619            0            0        86619
+intmath           1000         2488            0            0         2488
+nqueens              8         4117            0         2048         6165
+rbtree            1000         5927        11934          972         2961
+tailcalls       100000            4            0            0            4
+textbuild           50        40054        24950            0        40054
