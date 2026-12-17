@@ -81,9 +81,38 @@ let () =
       ( "variants in an indented block",
         "type T =\n  Alive Int\n",
         "2:3: expected a field name, found 'Alive'" );
+      ("_ as an equation name", "_ x = 1\n", "1:1: '_' can only be a pattern");
+      ("_ as a value", "g = _\n", "1:5: '_' can only be a pattern");
+      ( "_ as a local equation name",
+        "f =\n  _ x = 1\n  x\n",
+        "2:3: '_' can only be a pattern" );
       ( "a statement followed by more tokens",
         "f =\n  g x : Int\n  x\n",
         "2:7: expected end of line, found ':'" );
+    ];
+
+  check_errors "a block ending in a binding after a broken interpolation"
+    "f =\n  y = \"{1 +}\"\n  z = 2\n"
+    [
+      "2:12: expected an expression, found '}'";
+      "3:3: a block must end with an expression";
+    ];
+
+  check_errors "a block ending in a with statement after a bad escape"
+    "f =\n  y = \"\\q\"\n  with h\n"
+    [ "2:8: unknown escape '\\q'"; "3:3: a block must end with an expression" ];
+
+  check_errors "a block ending in a binding after a dropped statement"
+    "f =\n  g (1 +)\n  z = 2\n"
+    [
+      "2:9: expected an expression, found ')'";
+      "3:3: a block must end with an expression";
+    ];
+
+  check_errors "a use after a broken declaration" "f = )\nuse Net\ng = 1\n"
+    [
+      "1:5: expected an expression, found ')'";
+      "2:1: a use must come before every declaration";
     ];
 
   check_errors "every mistake in a file is reported"

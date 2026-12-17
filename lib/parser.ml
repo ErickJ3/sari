@@ -7,6 +7,7 @@ type state = {
   mutable position : int;
   mutable last_stop : int;
   errors : (Span.t * string) list ref;
+  wildcards : Span.t list ref;
   end_of_input : string;
 }
 
@@ -68,6 +69,7 @@ let expect state token what =
 
 let lower state what =
   match peek state with
+  | Token.Lower "_" -> fail state "'_' can only be a pattern"
   | Token.Lower text ->
       let span = current_span state in
       advance state;
@@ -119,13 +121,13 @@ let synchronize state =
   skip 0
 
 let attempt state item =
+  let wildcards = !(state.wildcards) in
   try Some (item state)
   with Syntax_error ->
+    state.wildcards := wildcards;
     synchronize state;
     None
 
-(* Items separated by NEWLINE. A broken item is reported, skipped up to the
-   next NEWLINE at its own depth, and left out of the result. *)
 let sequence state item ~closing =
   let rec next items =
     match peek state with
@@ -384,14 +386,18 @@ and interpolation state source offset =
           position = 0;
           last_stop = offset;
           errors = state.errors;
+          wildcards = state.wildcards;
           end_of_input = "'}'";
         }
       in
+      let wildcards = !(state.wildcards) in
       try
         let expression = expression inner in
         if peek inner <> Token.Eof then fail_expected inner "'}'";
         Some expression
-      with Syntax_error -> None)
+      with Syntax_error ->
+        state.wildcards := wildcards;
+        None)
 
 and plain_text state raw span message =
   text_parts state raw span
@@ -456,19 +462,22 @@ and equation state =
 
 and body state =
   if peek state = Token.Indent then (
-    let start = start state and earlier_errors = !(state.errors) in
-    let statements = block state statement in
+    let start = start state and last_dropped = ref false in
+    let statements =
+      block state (fun state ->
+          last_dropped := true;
+          let statement = statement state in
+          last_dropped := false;
+          statement)
+    in
     (match List.rev statements with
     | ({ value = With _ | Binding _ | Local_equation _; _ } as last) :: _
-      when !(state.errors) == earlier_errors ->
+      when not !last_dropped ->
         report state last.span "a block must end with an expression"
     | _ -> ());
     finish state start (Block statements))
   else expression state
 
-(* A statement is read as an expression first. If "=" follows, it is
-   reinterpreted: a lower name applied to arguments is an equation head, and
-   anything else is a pattern. *)
 and statement state =
   let start = start state in
   match peek state with
@@ -477,13 +486,18 @@ and statement state =
       let handlers = separated state expression "," in
       finish state start (With handlers)
   | _ ->
+      let wildcards = !(state.wildcards) in
       let expression = expression state in
       if peek state <> Token.Symbol "=" then
         finish state start (Expression expression)
       else (
+        state.wildcards := wildcards;
         advance state;
         let value = body state in
         match expression.value with
+        | Application ({ value = Variable "_"; span }, _) ->
+            report state span "'_' can only be a pattern";
+            raise Syntax_error
         | Application ({ value = Variable name; span }, arguments) ->
             let parameters = List.map (as_pattern state) arguments in
             let equation =
@@ -683,7 +697,9 @@ and atom state =
     { value; span }
   in
   match peek state with
-  | Token.Lower name -> leaf (Variable name)
+  | Token.Lower name ->
+      if name = "_" then state.wildcards := span :: !(state.wildcards);
+      leaf (Variable name)
   | Upper name -> leaf (Constructor name)
   | Int digits -> leaf (Int digits)
   | Float digits -> leaf (Float digits)
@@ -810,18 +826,25 @@ let import state =
   in
   { module_name; alias }
 
-type top_item = Use of import list node | Declaration of declaration
-
-let top_item state =
-  match peek state with
-  | Token.Keyword "use" ->
-      let start = start state in
-      advance state;
-      let imports = separated state import "," in
-      Use (finish state start imports)
-  | _ -> Declaration (declaration state)
+type top_item = Use of import list | Declaration of declaration
 
 let file state =
+  let declared = ref false in
+  let top_item state =
+    match peek state with
+    | Token.Keyword "use" ->
+        let start = start state in
+        advance state;
+        let imports = separated state import "," in
+        if !declared then (
+          report state (finish state start ()).span
+            "a use must come before every declaration";
+          raise Syntax_error);
+        Use imports
+    | _ ->
+        declared := true;
+        Declaration (declaration state)
+  in
   let items =
     if peek state = Token.Eof then []
     else sequence state top_item ~closing:Token.Eof
@@ -829,11 +852,7 @@ let file state =
   let imports, declarations =
     List.fold_left
       (fun (imports, declarations) -> function
-        | Use uses when declarations = [] ->
-            (List.rev_append uses.value imports, [])
-        | Use uses ->
-            report state uses.span "a use must come before every declaration";
-            (imports, declarations)
+        | Use uses -> (List.rev_append uses imports, declarations)
         | Declaration declaration -> (imports, declaration :: declarations))
       ([], []) items
   in
@@ -850,10 +869,14 @@ let parse source =
       position = 0;
       last_stop = 0;
       errors = ref [];
+      wildcards = ref [];
       end_of_input = "end of file";
     }
   in
   let file = file state in
+  List.iter
+    (fun span -> report state span "'_' can only be a pattern")
+    !(state.wildcards);
   let errors =
     List.stable_sort
       (fun ((left : Span.t), _) ((right : Span.t), _) ->
