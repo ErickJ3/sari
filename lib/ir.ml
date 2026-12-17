@@ -1,0 +1,84 @@
+(* First-order code for the native backend, between the typed tree and C.
+   Every intermediate value has a variable, closures are explicit, and the
+   tail of each function says how it leaves: return, tail call or loop.
+   [Perceus] adds the reference counting, [Emit] prints C. *)
+
+type var = int
+
+(* A [Static] is a C expression for a value outside reference counting: an
+   immediate or a static object. *)
+type atom = Var of var | Static of string
+
+(* Where a pattern looks: field indexes from a variable, a list cell being
+   (head, tail). *)
+type path = var * int list
+type test = Tag of int | Int of Int64.t | Text of string | Cons | Nil
+type form = Direct | Code
+
+type rhs =
+  | Atom of atom
+  (* A call of a closure. *)
+  | Call of atom * atom list
+  (* A call of a generated function: [Direct] takes its parameters,
+     [Code] is a closure's code and takes the closure first. *)
+  | Known of string * form * atom list
+  (* A runtime function. [borrows]: it leaves its arguments to the caller,
+     who still owns them; [array]: it takes them as a count and an array. *)
+  | Prim of { name : string; args : atom list; borrows : bool; array : bool }
+  | Alloc of { tag : int; args : atom list; token : var option }
+  (* A field, read from a variable the caller keeps; [count] is how many
+     fields the variable's cell has. *)
+  | Field of { path : path; count : int }
+  | Captured of var * int
+  | Member of var * int
+  | Closure of { code : string; arity : int; captures : atom list }
+  (* The cell of a variable the code gives up, kept for reuse when unique. *)
+  | Reuse of var
+
+type expr =
+  | Let of var * rhs * expr
+  | If of (path * test) list * expr * expr
+  (* [Join (x, e, rest)]: run [e], whose [Jump a] leaves bind [x], then
+     [rest]. *)
+  | Join of var * expr * expr
+  | Jump of atom
+  | Return of atom
+  | Tail of atom * atom list
+  (* A tail call of the function itself: new parameters, then its start. *)
+  | Loop of atom list
+  | Unreachable
+  | Dup of var * expr
+  | Drop of var * expr
+  | Free_token of var * expr
+
+type fn = { name : string; form : form; params : var list; body : expr }
+
+module Vars = Set.Make (Int)
+
+let atom_vars atoms =
+  List.filter_map (function Var v -> Some v | Static _ -> None) atoms
+
+let rhs_vars = function
+  | Atom a -> atom_vars [ a ]
+  | Call (f, args) -> atom_vars (f :: args)
+  | Known (_, _, args) | Prim { args; _ } -> atom_vars args
+  | Alloc { args; token; _ } -> atom_vars args @ Option.to_list token
+  | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) | Reuse v ->
+      [ v ]
+  | Closure { captures; _ } -> atom_vars captures
+
+let test_vars tests = List.map (fun ((v, _), _) -> v) tests
+
+let rec free = function
+  | Let (x, rhs, body) ->
+      Vars.union (Vars.of_list (rhs_vars rhs)) (Vars.remove x (free body))
+  | If (tests, yes, no) ->
+      Vars.union
+        (Vars.of_list (test_vars tests))
+        (Vars.union (free yes) (free no))
+  | Join (x, e, rest) -> Vars.union (free e) (Vars.remove x (free rest))
+  | Jump a | Return a -> Vars.of_list (atom_vars [ a ])
+  | Tail (f, args) -> Vars.of_list (atom_vars (f :: args))
+  | Loop args -> Vars.of_list (atom_vars args)
+  | Unreachable -> Vars.empty
+  | Dup (v, e) | Drop (v, e) | Free_token (v, e) -> Vars.add v (free e)

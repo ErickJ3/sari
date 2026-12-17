@@ -1,0 +1,6 @@
+use Console
+
+main : Console => List Text -> ()
+main _ = Console.print 1
+
+test "never runs" = True

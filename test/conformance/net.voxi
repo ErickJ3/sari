@@ -1,0 +1,7 @@
+use Console, Net
+
+main : Net, Console => List Text -> ()
+main _ =
+  when Net.get "https://example.org" is
+    Ok response -> Console.print "{response.code}"
+    Err problem -> Console.print (Net.describe problem)

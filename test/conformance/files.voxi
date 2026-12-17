@@ -33,3 +33,5 @@ main _ =
   Console.print (describe (Files.read "folder"))
   Console.print (written (Files.write "folder" "x"))
   Console.print (describe (Files.read "binary.txt"))
+  Console.print (describe (Files.read "binary.txt/inner"))
+  Console.print (written (Files.write "binary.txt/inner" "x"))

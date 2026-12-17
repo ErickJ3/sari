@@ -33,6 +33,9 @@ and outcome = Done of value | Call of value * value list
 
 exception Return of value
 
+(* A constant reached again while its own value is being computed. *)
+exception Constant_cycle of string
+
 module Env = Map.Make (String)
 
 (* The constructors of the loaded program by name, as the checker numbered
@@ -683,11 +686,19 @@ and value p (e : Typed.expression) : value Env.t -> value =
 
 (* Without a context a function is pure, so its value is computed once, at
    the first reference. *)
-let global implicits clauses =
+let global name implicits clauses =
   match implicits with
-  | [] ->
+  | [] -> (
       let value = lazy (clauses_value Env.empty clauses) in
-      fun _ -> Lazy.force value
+      fun _ ->
+        try Lazy.force value
+        with Lazy.Undefined ->
+          let short =
+            match String.rindex_opt name '.' with
+            | Some i -> String.sub name (i + 1) (String.length name - i - 1)
+            | None -> name
+          in
+          raise (Constant_cycle short))
   | _ ->
       fun evidence ->
         clauses_value
@@ -727,7 +738,7 @@ let load (modules : Typed.module_ list) =
               Hashtbl.replace p.globals name (fun _ -> primitive)
           | Typed.Function { name; implicits; clauses } ->
               Hashtbl.replace p.globals name
-                (global implicits (compile_clauses p clauses))
+                (global name implicits (compile_clauses p clauses))
           | Class { name; methods; defaults; implicit } ->
               Hashtbl.replace p.classes name
                 ( methods,
