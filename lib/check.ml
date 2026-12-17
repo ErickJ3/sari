@@ -1,9 +1,6 @@
 open Ast
 
 type kind = Type_kind | Capability_kind | Class_kind
-
-(* The members of a capability are its operations, those of a class its
-   methods. *)
 type type_level = { kind : kind; members : string list }
 
 type interface = {
@@ -34,11 +31,29 @@ let init names =
 
 let std_directory = "<std>"
 
-let load root_path root_source =
+(* Matched against the directory listing, not with Sys.file_exists, because a
+   case-insensitive file system would let Main.voxi answer for main.voxi. *)
+let entry directory name =
+  try Array.mem name (Sys.readdir directory) with Sys_error _ -> false
+
+let regular_entry directory name =
+  entry directory name
+  && not (Sys.is_directory (Filename.concat directory name))
+
+let load ~std root_path root_source =
   let root_directory = Filename.dirname root_path in
   let under relative =
     if root_directory = Filename.current_dir_name then relative
     else Filename.concat root_directory relative
+  in
+  let rec user_file directory = function
+    | [] -> false
+    | [ last ] -> regular_entry directory (last ^ ".voxi")
+    | segment :: rest ->
+        let subdirectory = Filename.concat directory segment in
+        entry directory segment
+        && Sys.is_directory subdirectory
+        && user_file subdirectory rest
   in
   let loaded = Hashtbl.create 16 and order = ref [] in
   let rec load_module ~key ~name ~path ~std ~stack source =
@@ -73,9 +88,11 @@ let load root_path root_source =
     let name = dotted module_name.value in
     let relative = String.concat "/" module_name.value ^ ".voxi" in
     let user_path = under relative in
-    let user_file = (not importer.std) && Sys.file_exists user_path in
+    let user_file =
+      (not importer.std) && user_file root_directory module_name.value
+    in
     let target =
-      match List.assoc_opt name Std_modules.modules with
+      match List.assoc_opt name std with
       | Some source ->
           if user_file then
             error importer module_name.span (name ^ " is a standard module");
@@ -114,13 +131,26 @@ let load root_path root_source =
   let prelude =
     load_module ~key:"std:Prelude" ~name:"Prelude"
       ~path:(Filename.concat std_directory "Prelude.voxi")
-      ~std:true ~stack:[]
-      (List.assoc "Prelude" Std_modules.modules)
+      ~std:true ~stack:[] (List.assoc "Prelude" std)
   in
   let root_name = Filename.remove_extension (Filename.basename root_path) in
+  let root_file =
+    let given = Filename.basename root_path in
+    let same_letters name =
+      String.lowercase_ascii name = String.lowercase_ascii given
+    in
+    if entry root_directory given then given
+    else
+      match
+        Array.find_opt same_letters
+          (try Sys.readdir root_directory with Sys_error _ -> [||])
+      with
+      | Some on_disk -> on_disk
+      | None -> given
+  in
   let root =
     load_module
-      ~key:("file:" ^ under (Filename.basename root_path))
+      ~key:("file:" ^ under root_file)
       ~name:root_name ~path:root_path ~std:false ~stack:[] root_source
   in
   let others = List.filter (fun m -> m != root) (List.rev !order) in
@@ -326,8 +356,6 @@ let local_or_prelude env table name =
 
 let is_upper name = Lexer.is_upper name.[0]
 
-(* [qualifiers] are the capitalised names before the last dot, [member] the
-   name after it: Net.get, Net.Timeout, Http.Client.get, Log.write. *)
 let lookup_member env qualifiers member =
   let in_module entry =
     in_import entry (fun interface ->
@@ -338,9 +366,6 @@ let lookup_member env qualifiers member =
           | Some _ -> Some ()
           | None -> operation_of member entry.module_last interface)
   in
-  let operation_in entry capability =
-    in_import entry (operation_of member capability)
-  in
   let rec longest prefix =
     match prefix with
     | [] -> None
@@ -350,16 +375,10 @@ let lookup_member env qualifiers member =
         | None -> longest (init prefix))
   in
   match longest qualifiers with
-  | Some (entry, length) when length = List.length qualifiers ->
-      let outer =
-        match import_named env (dotted (init qualifiers)) with
-        | Some outer when length > 1 && not (is_upper member) ->
-            operation_in outer (last qualifiers)
-        | _ -> Missing
-      in
-      either (in_module entry) outer
+  | Some (entry, length) when length = List.length qualifiers -> in_module entry
   | Some (entry, length) when length = List.length qualifiers - 1 ->
-      if is_upper member then Missing else operation_in entry (last qualifiers)
+      if is_upper member then Missing
+      else in_import entry (operation_of member (last qualifiers))
   | Some _ -> Missing
   | None -> (
       match qualifiers with
@@ -588,7 +607,6 @@ and block env locals statements =
               | rest -> (List.rev equations, rest)
             in
             let equations, rest = group [] (statement :: rest) in
-            (* Uses inside its own body do not count as uses. *)
             let self = { name = name.value; span = name.span; used = false } in
             List.iter (equation env (self :: scope)) equations;
             let pattern =
@@ -616,11 +634,23 @@ let declaration env (declaration : declaration) =
           if not env.module_.std then
             report env name.span ("type " ^ name.value ^ " has no definition"))
   | Capability { operations; _ } -> List.iter (signature env) operations
-  | Class { methods; _ } ->
+  | Class { name; methods; _ } ->
+      let method_names =
+        List.map
+          (fun ((method_ : signature), _) -> method_.value.subject.value)
+          methods
+      in
       List.iter
         (fun (method_, defaults) ->
           signature env method_;
-          List.iter (equation env []) defaults)
+          List.iter
+            (fun (default : equation) ->
+              let default_name = default.value.name in
+              if not (List.mem default_name.value method_names) then
+                report env default_name.span
+                  (name.value ^ " has no method " ^ default_name.value);
+              equation env [] default)
+            defaults)
         methods
   | Instance { class_name; instance_type; equations } ->
       members env Instance_head class_name equations "method";
@@ -665,8 +695,8 @@ let resolve ~prelude ~all_fields module_ =
         report env entry.span ("unused import " ^ entry.import_name))
     imports
 
-let program root_path root_source =
-  let prelude, modules = load root_path root_source in
+let program ?(std = Std_modules.modules) root_path root_source =
+  let prelude, modules = load ~std root_path root_source in
   List.iter build_interface modules;
   let all_fields = Hashtbl.create 64 in
   List.iter

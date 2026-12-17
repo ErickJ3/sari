@@ -1,4 +1,6 @@
-use Lib, Text.Parse as Lib
+use Lib, Text.Parse as Lib, Console
+
+type Console = Console Int
 
 f : Int -> Int
 f x = x

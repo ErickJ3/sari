@@ -2,6 +2,7 @@ use Http, Http.Client
 
 class Show a
   show : a -> Text
+  other x = missing x
 
 render : Show -> Int
 render _ = 0

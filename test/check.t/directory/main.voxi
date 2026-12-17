@@ -1,0 +1,4 @@
+use Foo, Text.Parse as Parse
+
+main : Maybe Int
+main = Parse.int "1"

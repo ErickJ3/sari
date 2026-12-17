@@ -1,0 +1,4 @@
+use A, Shop.Money
+
+main : Int
+main = A.a

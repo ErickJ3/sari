@@ -1,0 +1,14 @@
+use Http, Http.Client
+
+capability Log
+  write : Text -> ()
+
+fetch : Http.Session, Log => Text -> Int
+fetch url =
+  Log.write url
+  Http.Client.get url + Http.Session.get url
+
+broken : Http.Session, Log => Text -> Int
+broken url =
+  Log.read url
+  Http.Session.post url

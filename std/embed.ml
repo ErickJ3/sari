@@ -1,5 +1,3 @@
-(* Prints an OCaml module that maps each standard module name to its source:
-   ../std/Text/Parse.voxi becomes "Text.Parse". *)
 let module_name path =
   let marker = "std/" in
   let rec find index =

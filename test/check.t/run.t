@@ -21,16 +21,17 @@ bind.
   unknown/Lib.voxi:9:10: unknown constructor Box
   [1]
 
-Duplicates: two imports with one name, a second group of equations, a name
-bound twice in a pattern or a block, a constructor, a type parameter, a field,
-a top-level value named like an operation of the module's own capability, and
-a class named like a type.
+Duplicates: two imports with one name, an import named like a local type, a
+second group of equations, a name bound twice in a pattern or a block, a
+constructor, a type parameter, a field, a top-level value named like an
+operation of the module's own capability, and a class named like a type.
 
   $ voxi check duplicate/main.voxi
   duplicate/main.voxi:1:24: duplicate declaration of Lib
-  duplicate/main.voxi:9:1: duplicate declaration of f
-  duplicate/main.voxi:15:10: duplicate declaration of a
-  duplicate/main.voxi:17:3: duplicate declaration of b
+  duplicate/main.voxi:1:29: duplicate declaration of Console
+  duplicate/main.voxi:11:1: duplicate declaration of f
+  duplicate/main.voxi:17:10: duplicate declaration of a
+  duplicate/main.voxi:19:3: duplicate declaration of b
   duplicate/Lib.voxi:1:28: duplicate declaration of Red
   duplicate/Lib.voxi:3:12: duplicate declaration of a
   duplicate/Lib.voxi:5:3: duplicate declaration of width
@@ -70,15 +71,43 @@ not take the name of a standard module.
   signatures/Lib.voxi:3:1: equations of later have no signature
   [1]
 
-Names of the wrong kind, and a name that reads both as a module and as a
-declaration of another module.
+Names of the wrong kind, a class default that is not one of its methods, and a
+type that reads both as a module and as a declaration of another module.
 
   $ voxi check kinds/main.voxi
-  kinds/main.voxi:6:10: Show is a class, not a type
-  kinds/main.voxi:9:9: Int is a type, not a capability or class
-  kinds/main.voxi:9:16: ambiguous name Http.Client
-  kinds/main.voxi:12:10: Int is not a class
-  kinds/main.voxi:16:3: Show has no method display
-  kinds/main.voxi:20:3: Show is not a capability
-  kinds/main.voxi:26:5: Http.Session has no operation post
+  kinds/main.voxi:5:3: Show has no method other
+  kinds/main.voxi:5:13: unknown name missing
+  kinds/main.voxi:7:10: Show is a class, not a type
+  kinds/main.voxi:10:9: Int is a type, not a capability or class
+  kinds/main.voxi:10:16: ambiguous name Http.Client
+  kinds/main.voxi:13:10: Int is not a class
+  kinds/main.voxi:17:3: Show has no method display
+  kinds/main.voxi:21:3: Show is not a capability
+  kinds/main.voxi:27:5: Http.Session has no operation post
+  [1]
+
+In an expression the longest imported prefix is the module, so
+`Http.Client.get` is `get` of module `Http.Client` even though module `Http`
+has a capability `Client`. After the module, one more name is a capability of
+it, and a bare capability is one of the current module.
+
+  $ voxi check chains/main.voxi
+  chains/main.voxi:13:3: unknown name Log.read
+  chains/main.voxi:14:3: unknown name Http.Session.post
+  [1]
+
+A module name matches file and directory names with the same case only, so
+`Main` does not reach the file being checked, main.voxi, and `Shop.Money`
+does not reach shop/money.voxi.
+
+  $ voxi check case/main.voxi
+  case/main.voxi:1:8: unknown module Shop.Money
+  case/A.voxi:1:5: unknown module Main
+  [1]
+
+Only a regular file is a module, not a directory named Foo.voxi, and such a
+directory does not hide a standard module either.
+
+  $ voxi check directory/main.voxi
+  directory/main.voxi:1:5: unknown module Foo
   [1]
