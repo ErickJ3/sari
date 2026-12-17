@@ -1,19 +1,57 @@
 #ifdef VX_DEBUG
 static int64_t vx_live, vx_allocated, vx_reused, vx_dups, vx_drops;
-#define VX_COUNT(statement) statement
+#define VX_IN_DEBUG(statement) statement
+
+/* A freed cell is poisoned and never handed back to malloc: a stale pointer
+   then always reaches a cell marked freed, never a newer cell at the same
+   address. The memory stays taken until the program exits. */
+#define VX_FREED_RC INT32_MIN
+
+static void vx_freed_use(const char *operation) {
+  char message[128];
+  snprintf(message, sizeof message,
+           "voxi: internal error: %s of a freed object\n", operation);
+  vx_flush();
+  vx_write_all(2, message, strlen(message));
+  exit(4);
+}
+
+static inline void vx_check_live(vx_header *h, const char *operation) {
+  if (h->rc < 0) vx_freed_use(operation);
+}
+
+static size_t vx_cell_size(vx_header *h) {
+  switch (h->kind) {
+  case VX_CON:
+    return sizeof(vx_obj) + h->count * sizeof(V);
+  case VX_CLOSURE:
+    return sizeof(vx_closure) + h->count * sizeof(V);
+  case VX_BOXED_INT:
+    return sizeof(vx_boxed_int);
+  case VX_FLOAT:
+    return sizeof(vx_float);
+  default:
+    return sizeof(vx_text) + (size_t)((vx_text *)h)->len + 1;
+  }
+}
+
+static void vx_poison(vx_header *h) {
+  memset(h, 0xDB, vx_cell_size(h));
+  h->rc = VX_FREED_RC;
+}
 #else
-#define VX_COUNT(statement)
+#define VX_IN_DEBUG(statement)
 #endif
 
 static void *vx_malloc(size_t size) {
   void *p = malloc(size);
   if (!p) vx_abort("voxi: out of memory\n");
-  VX_COUNT(vx_live++; vx_allocated++);
+  VX_IN_DEBUG(vx_live++; vx_allocated++);
   return p;
 }
 
 static void vx_release(void *p) {
-  VX_COUNT(vx_live--);
+  VX_IN_DEBUG(vx_live--; vx_poison(p); return);
   free(p);
 }
 
@@ -43,7 +81,7 @@ static void vx_push_dead(V v) {
 static void vx_drop_child(V v) {
   if (!vx_is_ptr(v)) return;
   vx_header *h = (vx_header *)v;
-  VX_COUNT(if (h->rc > 0) vx_drops++);
+  VX_IN_DEBUG(vx_check_live(h, "drop"); if (h->rc > 0) vx_drops++);
   if (h->rc > 1)
     h->rc--;
   else if (h->rc == 1)
@@ -67,7 +105,7 @@ static void vx_free(V v) {
 static inline void vx_dup(V v) {
   if (vx_is_ptr(v)) {
     vx_header *h = (vx_header *)v;
-    VX_COUNT(if (h->rc > 0) vx_dups++);
+    VX_IN_DEBUG(vx_check_live(h, "dup"); if (h->rc > 0) vx_dups++);
     if (h->rc > 0) h->rc++;
   }
 }
@@ -75,7 +113,7 @@ static inline void vx_dup(V v) {
 static inline void vx_drop(V v) {
   if (vx_is_ptr(v)) {
     vx_header *h = (vx_header *)v;
-    VX_COUNT(if (h->rc > 0) vx_drops++);
+    VX_IN_DEBUG(vx_check_live(h, "drop"); if (h->rc > 0) vx_drops++);
     if (h->rc > 1)
       h->rc--;
     else if (h->rc == 1)
@@ -105,7 +143,7 @@ static void vx_free_token(V token) {
 static V vx_con(V token, int tag, int count) {
   vx_header *h;
   if (token) {
-    VX_COUNT(vx_reused++);
+    VX_IN_DEBUG(vx_reused++);
     h = (vx_header *)token;
     h->rc = 1;
     h->kind = VX_CON;

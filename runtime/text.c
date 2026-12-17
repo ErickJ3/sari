@@ -45,7 +45,7 @@ static V vx_text_append(V a, V b) {
   if (x->h.rc == 1 && x->bytes == (const char *)(x + 1)) {
     vx_text *grown = realloc(x, sizeof(vx_text) + (size_t)(x->len + y->len) + 1);
     if (!grown) vx_abort("voxi: out of memory\n");
-    VX_COUNT(vx_reused++);
+    VX_IN_DEBUG(vx_reused++);
     grown->bytes = (const char *)(grown + 1);
     memcpy((char *)grown->bytes + grown->len, y->bytes, (size_t)y->len);
     grown->len += y->len;

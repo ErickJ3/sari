@@ -105,7 +105,7 @@ static V vx_list_drop(V count, V items) {
 static V vx_list_append(V a, V b) {
   V *end = &a;
   while (*end != VX_NIL && vx_unique(*end)) {
-    VX_COUNT(vx_reused++);
+    VX_IN_DEBUG(vx_reused++);
     end = &VX_F(*end, 1);
   }
   V shared = *end;

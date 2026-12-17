@@ -87,8 +87,18 @@ typedef struct {
 #define VX_TRUE VX_ENUM(VX_TAG_TRUE)
 #define VX_FALSE VX_ENUM(VX_TAG_FALSE)
 #define VX_BOOL(c) ((c) ? VX_TRUE : VX_FALSE)
+#ifdef VX_DEBUG
+static void vx_freed_use(const char *operation);
+static inline V vx_live_cell(V v) {
+  if (((vx_header *)v)->rc < 0) vx_freed_use("field read");
+  return v;
+}
+#define VX_F(v, i) (((vx_obj *)vx_live_cell(v))->f[i])
+#define VX_FREE(v, i) (((vx_closure *)vx_live_cell(v))->free[i])
+#else
 #define VX_F(v, i) (((vx_obj *)(v))->f[i])
 #define VX_FREE(v, i) (((vx_closure *)(v))->free[i])
+#endif
 
 static inline int vx_is_ptr(V v) { return (v & 7) == 0; }
 
