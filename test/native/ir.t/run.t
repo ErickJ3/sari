@@ -24,7 +24,7 @@ A `when` on constructors tests the tag, then reads the fields.
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g2_shape_main_clo(v0)
+    tail g2_shape_main(v0)
 
 A lambda is a closure with its captured variables; its code reads them from
 the closure, its first parameter.
@@ -43,7 +43,7 @@ the closure, its first parameter.
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g2_closure_main_clo(v0)
+    tail g2_closure_main(v0)
 
 A record update reads the fields it keeps and allocates a new record.
 
@@ -59,7 +59,7 @@ A record update reads the fields it keeps and allocates a new record.
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g2_update_main_clo(v0)
+    tail g2_update_main(v0)
 
 A self tail call is a loop, any other tail call a `tail`.
 
@@ -74,13 +74,13 @@ A self tail call is a loop, any other tail call a `tail`.
       loop(v3, v4)
   
   fn g2_tail_triangle(v0)
-    tail (V)&g1_tail_sum_clo(VX_INT_IMM((int64_t)0ULL), v0)
+    tail g1_tail_sum(VX_INT_IMM((int64_t)0ULL), v0)
   
   fn g3_tail_main(v0)
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g3_tail_main_clo(v0)
+    tail g3_tail_main(v0)
 
 Nothing is written next to the files.
 

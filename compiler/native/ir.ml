@@ -43,7 +43,8 @@ type expr =
   | Join of var * expr * expr
   | Jump of atom
   | Return of atom
-  | Tail of atom * atom list
+  (* A [Call] or a [Known] in tail position. *)
+  | Tail of rhs
   (* A tail call of the function itself: new parameters, then its start. *)
   | Loop of atom list
   | Unreachable
@@ -78,7 +79,7 @@ let rec free = function
         (Vars.union (free yes) (free no))
   | Join (x, e, rest) -> Vars.union (free e) (Vars.remove x (free rest))
   | Jump a | Return a -> Vars.of_list (atom_vars [ a ])
-  | Tail (f, args) -> Vars.of_list (atom_vars (f :: args))
+  | Tail call -> Vars.of_list (rhs_vars call)
   | Loop args -> Vars.of_list (atom_vars args)
   | Unreachable -> Vars.empty
   | Dup (v, e) | Drop (v, e) | Free_token (v, e) -> Vars.add v (free e)

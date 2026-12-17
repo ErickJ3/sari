@@ -125,7 +125,7 @@ and step st owned borrowed shapes = function
   | (Tail _ | Loop _) as call ->
       let occurrences =
         match call with
-        | Tail (f, args) -> atom_vars (f :: args)
+        | Tail call -> rhs_vars call
         | Loop args -> atom_vars args
         | _ -> []
       in

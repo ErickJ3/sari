@@ -66,8 +66,7 @@ let fn out { name; form; params; body } =
         expr depth rest
     | Jump a -> line depth ("jump " ^ atom a)
     | Return a -> line depth ("return " ^ atom a)
-    | Tail (f, args) ->
-        line depth (Printf.sprintf "tail %s(%s)" (atom f) (atoms args))
+    | Tail call -> line depth ("tail " ^ rhs call)
     | Loop args -> line depth (Printf.sprintf "loop(%s)" (atoms args))
     | Unreachable -> line depth "unreachable"
     | Dup (v, e) ->

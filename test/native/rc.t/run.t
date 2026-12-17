@@ -17,7 +17,7 @@ A value used twice is duplicated once.
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g2_twice_main_clo(v0)
+    tail g2_twice_main(v0)
 
 A value is dropped where it is used for the last time, in each branch.
 
@@ -35,7 +35,7 @@ A value is dropped where it is used for the last time, in each branch.
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g2_last_main_clo(v0)
+    tail g2_last_main(v0)
 
 A parameter passed on to another function moves there: no dup, no drop.
 
@@ -49,14 +49,14 @@ A parameter passed on to another function moves there: no dup, no drop.
       return VX_INT_IMM((int64_t)1ULL)
   
   fn g2_pass_measure(v0)
-    tail (V)&g1_pass_size_clo(v0)
+    tail g1_pass_size(v0)
   
   fn g3_pass_main(v0)
     drop v0
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g3_pass_main_clo(v0)
+    tail g3_pass_main(v0)
 
 A `when` that builds a cell of the same size as the one it took apart reuses
 it.
@@ -87,7 +87,7 @@ it.
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g2_reuse_main_clo(v0)
+    tail g2_reuse_main(v0)
 
 A closure owns what it captures; its code drops the closure once it has read
 the captured values.
@@ -108,7 +108,7 @@ the captured values.
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g2_capture_main_clo(v0)
+    tail g2_capture_main(v0)
 
 An early return through `try` drops what the rest of the function would
 have used.
@@ -130,7 +130,7 @@ have used.
     return VX_UNIT
   
   fn vx_program(v0)
-    tail (V)&g2_early_main_clo(v0)
+    tail g2_early_main(v0)
 
 Nothing is written next to the files.
 

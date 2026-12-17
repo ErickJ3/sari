@@ -1,0 +1,30 @@
+A function that never returns a pending tail call is called directly, also
+in tail position: `quadruple` calls `double` without `vx_run` and without
+the trampoline.
+
+  $ voxi build --emit-c calls.voxi -o calls && ./calls
+  12 2 True
+  $ sed -n '/^static V g2_calls_quadruple(V v[0-9]*) {/,/^}/p' calls.c
+  static V g2_calls_quadruple(V v11) {
+    V v12;
+    VX_CHECK_STACK();
+  top:
+    v12 = g1_calls_double(v11);
+    return g1_calls_double(v12);
+  }
+
+`main` calls `quadruple` directly; `apply` and `even` may return a pending
+call, so their calls still go through `vx_run`.
+
+  $ sed -n '/^static V g6_calls_main(V v[0-9]*, V v[0-9]*) {/,/^}/p' calls.c | grep ' = .*calls_'
+    v22 = g2_calls_quadruple(VX_INT_IMM((int64_t)3ULL));
+    v25 = vx_run(g5_calls_apply((V)&g1_calls_double_clo, VX_INT_IMM((int64_t)1ULL)));
+    v27 = vx_run(g3_calls_even(VX_INT_IMM((int64_t)10ULL)));
+
+Mutual tail recursion stays on the trampoline, in constant stack, and so
+does a tail call of a function value.
+
+  $ sed -n '/^static V g3_calls_even(V v[0-9]*) {/,/^}/p' calls.c | grep vx_tail
+    return vx_tail((V)&g4_calls_odd_clo, 1, (V[]){v14});
+  $ sed -n '/^static V g5_calls_apply(V v[0-9]*, V v[0-9]*) {/,/^}/p' calls.c | grep vx_tail
+    return vx_tail(v17, 1, (V[]){v18});
