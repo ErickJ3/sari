@@ -20,3 +20,7 @@ main _ =
   Console.print "{3 > 2} {3 >= 4} {2 <= 2} {compare 1 2} {compare 2 1} {compare 2 2}"
   Console.print "{add 1 2} {subtract 1 2} {multiply 3 4} {divide 9 2} {remainder 9 2}"
   Console.print "{add 0.5 0.25} {divide 1.0 4.0} {remainder 7.5 2.0}"
+  edge = 4611686018427387903
+  Console.print "{edge + 1} {edge + 1 - 1} {0 - edge - 1} {0 - edge - 2} {0 - edge - 2 + 1}"
+  Console.print "{(edge + 1) * 2} {(edge + 1) / 2} {(0 - edge - 2) % 7} {(edge + 1) == 4611686018427387904} {compare (edge + 1) edge}"
+  Console.print "{0.1 * 0.1 - 0.01} {1.1 * 1.1 + 0.79}"

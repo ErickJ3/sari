@@ -23,3 +23,8 @@
  (applies_to run)
  (deps
   (glob_files %{project_root}/examples/*.voxi)))
+
+(cram
+ (applies_to build)
+ (deps
+  (glob_files %{project_root}/examples/*.voxi)))

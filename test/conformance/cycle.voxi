@@ -1,0 +1,13 @@
+use Console
+
+loop : Int
+loop = helper 1
+
+helper : Int -> Int
+helper n = if n > 3 then n else loop + n
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "start"
+  Console.print "{loop}"
+  Console.print "never"

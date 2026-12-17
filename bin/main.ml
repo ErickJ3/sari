@@ -81,12 +81,16 @@ let run_program arguments path source =
   | () -> 0
   | exception Stack_overflow -> aborted "stack overflow"
   | exception Out_of_memory -> aborted "out of memory"
+  | exception Interp.Constant_cycle name ->
+      aborted ("constant " ^ name ^ " depends on itself")
 
 let test path source =
   let results =
     List.map
       (fun (name, body) ->
-        let passed = try body () with Stack_overflow -> false in
+        let passed =
+          try body () with Stack_overflow | Interp.Constant_cycle _ -> false
+        in
         print_endline ((if passed then "ok " else "FAIL ") ^ name);
         passed)
       (Interp.tests (checked path source))
@@ -94,6 +98,70 @@ let test path source =
   let failed = List.length (List.filter not results) in
   Printf.printf "%d passed, %d failed\n" (List.length results - failed) failed;
   if failed = 0 then 0 else 1
+
+type build_options = { emit_c : bool; debug : bool; output : string option }
+
+let default_output path =
+  let base = Filename.basename path in
+  match Filename.chop_suffix_opt ~suffix:".voxi" base with
+  | Some name -> name
+  | None -> base ^ ".out"
+
+let build options path source =
+  let modules = checked path source in
+  match Native.main_of modules with
+  | None ->
+      prerr_endline (path ^ ": no main to build");
+      1
+  | Some main -> (
+      let output = Option.value options.output ~default:(default_output path) in
+      if Sys.file_exists output && Sys.is_directory output then (
+        Printf.eprintf "voxi: %s is a directory; use -o\n" output;
+        1)
+      else
+        match Native.unwritable output with
+        | Some reason ->
+            Printf.eprintf "voxi: cannot write %s: %s\n" output reason;
+            1
+        | None -> (
+            let c_file =
+              if options.emit_c then output ^ ".c"
+              else Filename.temp_file "voxi" ".c"
+            in
+            let result =
+              Fun.protect
+                ~finally:(fun () ->
+                  if not options.emit_c then Sys.remove c_file)
+                (fun () ->
+                  Out_channel.with_open_bin c_file (fun channel ->
+                      Out_channel.output_string channel
+                        (Native.c_program ~debug:options.debug modules ~main));
+                  Native.compile ~c_file ~output)
+            in
+            match result with
+            | Ok () -> 0
+            | Error (No_compiler cc) ->
+                Printf.eprintf "voxi: no C compiler found (%s); set CC\n" cc;
+                1
+            | Error Compiler_failed ->
+                prerr_endline
+                  "voxi: internal error: the C compiler failed on the \
+                   generated code";
+                2))
+
+let build_arguments arguments =
+  let rec go options path = function
+    | "--emit-c" :: rest -> go { options with emit_c = true } path rest
+    | "--debug" :: rest -> go { options with debug = true } path rest
+    | "-o" :: output :: rest ->
+        go { options with output = Some output } path rest
+    | file :: rest when path = None && not (String.starts_with ~prefix:"-" file)
+      ->
+        go options (Some file) rest
+    | [] -> Option.map (fun path -> (options, path)) path
+    | _ -> None
+  in
+  go { emit_c = false; debug = false; output = None } None arguments
 
 let format ~check path source =
   match Formatter.format source with
@@ -126,6 +194,9 @@ let () =
   | [ "fmt"; "--check"; path ] -> run (format ~check:true) path
   | [ "test"; path ] -> run test path
   | "run" :: path :: arguments -> run (run_program arguments) path
+  | "build" :: arguments when Option.is_some (build_arguments arguments) ->
+      let options, path = Option.get (build_arguments arguments) in
+      run (build options) path
   | [ "lsp" ] ->
       set_binary_mode_in stdin true;
       set_binary_mode_out stdout true;
@@ -133,5 +204,6 @@ let () =
   | _ ->
       prerr_endline
         "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
-         run FILE [ARGS...] | voxi fetch [DIR] | voxi lsp";
+         run FILE [ARGS...] | voxi build [--emit-c] [--debug] FILE [-o OUT] | \
+         voxi fetch [DIR] | voxi lsp";
       exit 2

@@ -10,3 +10,5 @@ error: Denied
 error: Failed is a directory
 error: Failed is a directory
 error: Failed not valid UTF-8
+error: Failed Not a directory
+error: Failed Not a directory

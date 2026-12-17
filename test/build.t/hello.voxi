@@ -1,0 +1,9 @@
+use Console, List
+
+main : Console => List Text -> ()
+main arguments = List.each (\argument -> Console.print
+  "hello, {argument}") arguments
+
+test "passes" = 1 + 1 == 2
+
+test "fails" = 1 + 1 == 3

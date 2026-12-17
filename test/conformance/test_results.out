@@ -1,6 +1,7 @@
 ok arithmetic holds
 FAIL a false test fails
 FAIL an overflowing test fails
+FAIL a constant that depends on itself fails
 ok the run goes on after an overflow
 ok a test supplies its handlers with with
-3 passed, 2 failed
+3 passed, 3 failed

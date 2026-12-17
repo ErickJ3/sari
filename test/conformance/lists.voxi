@@ -1,0 +1,44 @@
+use Console, List
+
+type Point =
+  x : Int
+  y : Int
+
+type Tree
+  = Leaf
+  | Node Tree Int Tree
+
+range : Int -> List Int
+range n =
+  go i items = if i == 0 then items else go (i - 1) ([i] ++ items)
+  go n []
+
+step : List Point -> List Point
+step points = List.map (\point -> point with x = point.x + point.y) points
+
+repeat : Int -> List Point -> List Point
+repeat 0 points = points
+repeat n points = repeat (n - 1) (step points)
+
+insert : Int -> Tree -> Tree
+insert value Leaf = Node Leaf value Leaf
+insert value (Node left here right) =
+  if value < here then Node (insert value left) here right
+  else Node left here (insert value right)
+
+total : Tree -> Int
+total Leaf = 0
+total (Node left value right) = total left + value + total right
+
+main : Console => List Text -> ()
+main _ =
+  numbers = range 20000
+  points = List.map (\n -> Point n (n % 3)) numbers
+  moved = repeat 10 points
+  Console.print "{List.fold (\sum point -> sum + point.x) 0 moved}"
+  shuffled = List.map (\n -> n * 7919 % 20011) numbers
+  tree = List.fold (\t n -> insert n t) Leaf shuffled
+  Console.print "{total tree}"
+  words = List.map (\n -> "w{n % 10}") (List.drop 19990 numbers)
+  Console.print (List.fold (\text word -> text ++ word) "" words)
+  Console.print "{List.drop 19998 (numbers ++ [0]) == [19999, 20000, 0]}"
