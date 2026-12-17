@@ -5,3 +5,6 @@ val c_program :
 
 (* The functions of the root module and the entry point, after [Lower]. *)
 val ir_program : Typed.module_ list -> main:string * string list -> Ir.fn list
+
+(* The same functions after [Perceus]: with their dups, drops and reuse. *)
+val rc_program : Typed.module_ list -> main:string * string list -> Ir.fn list

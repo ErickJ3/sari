@@ -254,17 +254,27 @@ let main_of (modules : Typed.module_ list) =
       | _ -> None)
     root.declarations
 
-let c_program ~debug modules ~main =
-  let lowered = Lower.program modules ~main in
+let counted (lowered : Lower.output) =
   let next = ref lowered.next_var in
   let fresh () =
     incr next;
     !next
   in
-  source ~debug lowered (Perceus.program ~fresh lowered.fns)
+  Perceus.program ~fresh lowered.fns
+
+let c_program ~debug modules ~main =
+  let lowered = Lower.program modules ~main in
+  source ~debug lowered (counted lowered)
+
+let own (lowered : Lower.output) fns =
+  List.filteri
+    (fun i (f : Ir.fn) -> i < lowered.own || f.name = "vx_program")
+    fns
 
 let ir_program modules ~main =
   let lowered = Lower.program modules ~main in
-  List.filteri
-    (fun i (f : Ir.fn) -> i < lowered.own || f.name = "vx_program")
-    lowered.fns
+  own lowered lowered.fns
+
+let rc_program modules ~main =
+  let lowered = Lower.program modules ~main in
+  own lowered (counted lowered)

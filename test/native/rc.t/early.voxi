@@ -1,0 +1,9 @@
+type Pair = Pair (List Int) (List Int)
+
+pair : List Int -> Maybe (List Int) -> Maybe Pair
+pair left box =
+  right = try box
+  Just (Pair left right)
+
+main : List Text -> ()
+main _ = ()
