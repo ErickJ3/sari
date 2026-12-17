@@ -138,6 +138,19 @@ and evidence p ctx env refs =
       | Unresolved -> unsupported "an unresolved class constraint")
     refs
 
+(* A constraint whose dictionary is a static one, as in the body of a default
+   method, resolves to that instance. *)
+and resolved p ctx env (r : Typed.evidence ref) : Typed.evidence =
+  match !r with
+  | Implicit name -> (
+      match (lookup p ctx env name).atom with
+      | Static atom -> (
+          match Hashtbl.find_opt p.instances atom with
+          | Some (class_, type_) -> Instance { class_; type_ }
+          | None -> !r)
+      | Var _ -> !r)
+  | evidence -> evidence
+
 and impl_value p impl implicits k =
   match impl with
   | Primitive { c; arity; borrows } ->
@@ -161,7 +174,7 @@ and value p ctx env (e : Typed.expression) k =
   | Global { name; evidence = refs } ->
       impl_value p (global p name) (evidence p ctx env refs) k
   | Method { class_; name; evidence = r } -> (
-      match !r with
+      match resolved p ctx env r with
       | Instance { class_; type_ } ->
           impl_value p (method_impl p class_ type_ name) [] k
       | Implicit implicit ->
@@ -388,10 +401,13 @@ and call p ctx env (callee : Typed.expression) args k =
       match global p name with
       | Constant _ -> generic ()
       | impl -> impl_call impl (evidence p ctx env refs))
-  | Method { name; evidence = { contents = Instance { class_; type_ } }; _ } ->
-      impl_call (method_impl p class_ type_ name) []
-  | Method { evidence = { contents = Structural }; _ } ->
-      impl_call (Primitive { c = "vx_equal"; arity = 2; borrows = true }) []
+  | Method { name; evidence = r; _ } -> (
+      match resolved p ctx env r with
+      | Instance { class_; type_ } ->
+          impl_call (method_impl p class_ type_ name) []
+      | Structural ->
+          impl_call (Primitive { c = "vx_equal"; arity = 2; borrows = true }) []
+      | Implicit _ | Unresolved -> generic ())
   | Constructor { tag; arity; _ } when arity > 0 ->
       with_args (fun atoms ->
           if List.length atoms = arity then

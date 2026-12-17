@@ -93,6 +93,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       tags = Hashtbl.create 64;
       statics = Buffer.create 4096;
       static_names = Hashtbl.create 64;
+      instances = Hashtbl.create 16;
       fns = [];
       constants = [];
       widest = 0;
