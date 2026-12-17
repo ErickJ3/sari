@@ -3,3 +3,18 @@
  (deps
   %{bin:voxi}
   (source_tree conformance)))
+
+(rule
+ (alias sanitize)
+ (deps
+  %{bin:voxi}
+  (source_tree conformance))
+ (action
+  (setenv
+   CC
+   "cc -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+   ; --debug already counts leaks; LeakSanitizer would flag the exit(2) paths.
+   (setenv
+    ASAN_OPTIONS
+    detect_leaks=0
+    (system "VOXI=\"$PWD/%{bin:voxi}\" sh conformance/run.sh sh native.sh")))))
