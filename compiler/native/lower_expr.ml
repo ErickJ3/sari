@@ -15,9 +15,7 @@ and finish p ctx mode rhs =
   match (mode, rhs) with
   | Jump, _ -> bind p rhs (fun a -> Jump a)
   | Tail, Known (name, _, args) when name = ctx.name -> Loop args
-  | Tail, Known (name, Direct, args) -> Tail (Static (closure_of name), args)
-  | Tail, Known (_, Code, self :: args) -> Tail (self, args)
-  | Tail, Call (f, args) -> Tail (f, args)
+  | Tail, ((Known _ | Call _) as call) -> Tail call
   | Tail, _ -> bind p rhs (fun a -> Return a)
 
 and clauses_body p ctx env subjects (clauses : Typed.clause list) mode =

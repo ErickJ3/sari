@@ -26,17 +26,51 @@ let test (where, test) =
   | Cons -> at ^ " != VX_NIL"
   | Nil -> at ^ " == VX_NIL"
 
-let rhs out x = function
+(* The functions that never return VX_TAILCALL: each of their tail calls
+   goes to such a function, which they call directly. The least fixpoint, so
+   that mutual tail recursion stays on the trampoline, in constant stack. *)
+let settled fns =
+  let rec callees acc = function
+    | Let (_, _, e) | Dup (_, e) | Drop (_, e) | Free_token (_, e) ->
+        callees acc e
+    | If (_, e, other) | Join (_, e, other) -> callees (callees acc e) other
+    | Tail (Known (name, _, _)) -> Some name :: acc
+    | Tail _ -> None :: acc
+    | Jump _ | Return _ | Loop _ | Unreachable -> acc
+  in
+  let settled = Hashtbl.create 256 in
+  let is_settled = function
+    | Some name -> Hashtbl.mem settled name
+    | None -> false
+  in
+  let rec grow unsettled =
+    let now, later =
+      List.partition (fun (_, tails) -> List.for_all is_settled tails) unsettled
+    in
+    List.iter (fun (name, _) -> Hashtbl.replace settled name ()) now;
+    if now <> [] then grow later
+  in
+  grow (List.map (fun (f : fn) -> (f.name, callees [] f.body)) fns);
+  Hashtbl.mem settled
+
+let known name form args =
+  match (form, args) with
+  | Direct, args -> Printf.sprintf "%s(%s)" name (atoms args)
+  | Code, self :: args ->
+      Printf.sprintf "%s(%s, %s)" name (atom self) (array args)
+  | Code, [] -> invalid_arg "Emit.known: a closure call without self"
+
+let run ~settled name call =
+  if settled name then call else "vx_run(" ^ call ^ ")"
+
+let rhs ~settled out x = function
   | Atom a -> Printf.bprintf out "  %s = %s;\n" x (atom a)
   | Call (f, args) ->
       Printf.bprintf out "  %s = vx_run(vx_apply(%s, %d, %s));\n" x (atom f)
         (List.length args) (array args)
-  | Known (name, Direct, args) ->
-      Printf.bprintf out "  %s = vx_run(%s(%s));\n" x name (atoms args)
-  | Known (name, Code, self :: args) ->
-      Printf.bprintf out "  %s = vx_run(%s(%s, %s));\n" x name (atom self)
-        (array args)
-  | Known (_, Code, []) -> invalid_arg "Emit.rhs: a closure call without self"
+  | Known (name, form, args) ->
+      Printf.bprintf out "  %s = %s;\n" x
+        (run ~settled name (known name form args))
   | Prim { name; args; array = false; _ } ->
       Printf.bprintf out "  %s = %s(%s);\n" x name (atoms args)
   | Prim { name; args; array = true; _ } ->
@@ -64,11 +98,15 @@ let rhs out x = function
         captures
   | Reuse v -> Printf.bprintf out "  %s = vx_reuse_token(%s);\n" x (var v)
 
-let rec expr out ~params ~join e =
-  let continue = expr out ~params ~join in
+let tail out f args =
+  Printf.bprintf out "  return vx_tail(%s, %d, %s);\n" (atom f)
+    (List.length args) (array args)
+
+let rec expr out ~settled ~params ~join e =
+  let continue = expr out ~settled ~params ~join in
   match e with
   | Let (x, r, body) ->
-      rhs out (var x) r;
+      rhs ~settled out (var x) r;
       continue body
   | If (tests, yes, no) ->
       Printf.bprintf out "  if (%s) {\n"
@@ -79,7 +117,7 @@ let rec expr out ~params ~join e =
       Buffer.add_string out "  }\n"
   | Join (x, e, rest) ->
       Buffer.add_string out "  {\n";
-      expr out ~params ~join:(Some x) e;
+      expr out ~settled ~params ~join:(Some x) e;
       Buffer.add_string out "  }\n";
       continue rest
   | Jump a -> (
@@ -87,9 +125,14 @@ let rec expr out ~params ~join e =
       | Some x -> Printf.bprintf out "  %s = %s;\n" (var x) (atom a)
       | None -> invalid_arg "Emit.expr: a jump outside a join")
   | Return a -> Printf.bprintf out "  return %s;\n" (atom a)
-  | Tail (f, args) ->
-      Printf.bprintf out "  return vx_tail(%s, %d, %s);\n" (atom f)
-        (List.length args) (array args)
+  | Tail (Known (name, form, args)) when settled name ->
+      Printf.bprintf out "  return %s;\n" (known name form args)
+  | Tail (Known (name, Direct, args)) ->
+      tail out (Static (Lower_state.closure_of name)) args
+  | Tail (Known (_, Code, self :: args) | Call (self, args)) ->
+      tail out self args
+  | Tail _ ->
+      invalid_arg "Emit.expr: a tail call of neither a closure nor a function"
   | Loop args ->
       Buffer.add_string out "  {\n";
       List.iteri
@@ -127,7 +170,7 @@ let signature (f : fn) =
       Printf.sprintf "static V %s(V %s, V *args)" f.name (var self)
   | Code, [] -> invalid_arg "Emit.signature: a closure without self"
 
-let fn out (f : fn) =
+let fn ~settled out (f : fn) =
   Printf.bprintf out "%s {\n" (signature f);
   (match (f.form, f.params) with
   | Code, _ :: params ->
@@ -140,7 +183,7 @@ let fn out (f : fn) =
   if declared <> [] then
     Printf.bprintf out "  V %s;\n" (String.concat ", " (List.map var declared));
   Buffer.add_string out "  VX_CHECK_STACK();\ntop:\n";
-  expr out ~params:f.params ~join:None f.body;
+  expr out ~settled ~params:f.params ~join:None f.body;
   Buffer.add_string out "}\n\n"
 
 let rec max_arguments acc = function
@@ -154,7 +197,9 @@ let rec max_arguments acc = function
       max_arguments (max acc here) body
   | If (_, yes, no) -> max_arguments (max_arguments acc yes) no
   | Join (_, e, rest) -> max_arguments (max_arguments acc e) rest
-  | Tail (_, args) | Loop args -> max acc (List.length args)
+  | Tail (Call (_, args) | Known (_, _, args)) | Loop args ->
+      max acc (List.length args)
+  | Tail _ -> acc
   | Dup (_, e) | Drop (_, e) | Free_token (_, e) -> max_arguments acc e
   | Jump _ | Return _ | Unreachable -> acc
 
@@ -175,6 +220,7 @@ let standard_tags =
 
 let source ~debug (lowered : Lower.output) fns =
   let out = Buffer.create 65536 in
+  let settled = settled fns in
   Buffer.add_string out "#define _POSIX_C_SOURCE 200809L\n";
   if debug then Buffer.add_string out "#define VX_DEBUG 1\n";
   let most =
@@ -215,7 +261,7 @@ let source ~debug (lowered : Lower.output) fns =
         \  if (%s_state == 1) vx_constant_cycle(%s);\n\
         \  if (%s_state == 0) {\n\
         \    %s_state = 1;\n\
-        \    %s_value = vx_run(%s());\n\
+        \    %s_value = %s;\n\
         \    %s_state = 2;\n\
         \    vx_keep_constant(&%s_value);\n\
         \  }\n\
@@ -224,11 +270,13 @@ let source ~debug (lowered : Lower.output) fns =
          }\n"
         c c c c
         (Lower_state.c_string name)
-        c c c c c c c c)
+        c c c
+        (run ~settled c (c ^ "()"))
+        c c c c)
     lowered.constants;
   List.iter
     (fun (f : fn) ->
-      fn out f;
+      fn ~settled out f;
       if f.form = Direct then
         Printf.bprintf out
           "static V %s_code(V self, V *a) {\n\

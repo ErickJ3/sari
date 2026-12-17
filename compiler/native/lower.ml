@@ -188,8 +188,8 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     | Constant getter ->
         bind p
           (Prim { name = getter; args = []; borrows = true; array = false })
-          (fun main -> Tail (main, [ Var arguments ]))
-    | User { c; _ } -> Tail (Static (closure_of c), handlers @ [ Var arguments ])
+          (fun main -> Tail (Call (main, [ Var arguments ])))
+    | User { c; _ } -> Tail (Known (c, Direct, handlers @ [ Var arguments ]))
     | Primitive _ -> unsupported "a primitive main"
   in
   p.fns <-
