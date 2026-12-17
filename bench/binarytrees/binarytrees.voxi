@@ -1,0 +1,43 @@
+use Console, Text.Parse as Parse
+
+type Tree
+  = Leaf
+  | Node Tree Tree
+
+make : Int -> Tree
+make 0 = Node Leaf Leaf
+make depth = Node (make (depth - 1)) (make (depth - 1))
+
+check : Tree -> Int
+check Leaf = 0
+check (Node left right) = 1 + check left + check right
+
+power : Int -> Int
+power 0 = 1
+power n = 2 * power (n - 1)
+
+repeat : Int -> Int -> Int -> Int
+repeat _ 0 total = total
+repeat depth n total = repeat depth (n - 1) (total + check (make depth))
+
+depths : Int -> Int -> Int -> Int
+depths depth top total =
+  if depth > top then total
+  else
+    iterations = power (top - depth + 4)
+    depths (depth + 2) top (repeat depth iterations total)
+
+run : Int -> Int
+run n =
+  top = if n < 6 then 6 else n
+  stretch = check (make (top + 1))
+  long_lived = make top
+  total = depths 4 top stretch
+  total + check long_lived
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{run n}"
+    Nothing -> Console.print "usage: binarytrees SIZE"
+main _ = Console.print "usage: binarytrees SIZE"
