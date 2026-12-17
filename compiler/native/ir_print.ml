@@ -1,6 +1,6 @@
 open Ir
 
-let fn out { name; form; params; body } =
+let fn out { name; form; params; borrowed; body } =
   let names = Hashtbl.create 16 in
   let var v =
     match Hashtbl.find_opt names v with
@@ -34,8 +34,9 @@ let fn out { name; form; params; body } =
     | Alloc { tag; args; token } ->
         Printf.sprintf "alloc #%d(%s)%s" tag (atoms args)
           (match token with Some t -> " reusing " ^ var t | None -> "")
-    | Field { path = p; count } ->
-        Printf.sprintf "field %s of %d" (path p) count
+    | Field { path = p; count; borrowed } ->
+        Printf.sprintf "field %s of %d%s" (path p) count
+          (if borrowed then " borrowed" else "")
     | Captured (v, i) -> Printf.sprintf "captured %s.%d" (var v) i
     | Member (v, i) -> Printf.sprintf "member %s.%d" (var v) i
     | Closure { code; arity; captures } ->
@@ -79,7 +80,8 @@ let fn out { name; form; params; body } =
         line depth ("free " ^ var v);
         expr depth e
   in
-  let params = String.concat ", " (List.map var params) in
+  let param p = (if List.mem p borrowed then "borrow " else "") ^ var p in
+  let params = String.concat ", " (List.map param params) in
   line 0
     (Printf.sprintf "%s %s(%s)"
        (match form with Direct -> "fn" | Code -> "code")

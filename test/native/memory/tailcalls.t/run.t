@@ -1,6 +1,7 @@
-Matching a cell dups its tail and freeing the cell drops it again, so the
-walk costs one dup and two drops per cell besides the last.
+`sum` borrows the stack: matching a cell reads its tail without a
+reference of its own, so the walk costs no dup, and `main` frees the
+stack afterwards with one drop per cell.
 
   $ voxi build --debug tailcalls.voxi -o tailcalls && VOXI_RC_STATS=1 ./tailcalls
   500500
-  voxi: 1001 allocated, 0 reused, 999 dups, 2000 drops
+  voxi: 1001 allocated, 0 reused, 0 dups, 1001 drops

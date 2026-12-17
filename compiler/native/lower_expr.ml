@@ -117,7 +117,14 @@ and closure p ctx env ?self (clauses : Typed.clause list) k =
       body
   in
   p.fns <-
-    { name = code; form = Code; params = self_var :: params; body } :: p.fns;
+    {
+      name = code;
+      form = Code;
+      params = self_var :: params;
+      borrowed = [];
+      body;
+    }
+    :: p.fns;
   match List.map (fun (_, _, outer) -> outer) inner.captured with
   | [] ->
       define p "static vx_closure %s_clo = {VX_STATIC(VX_CLOSURE), %s, %d};\n"
@@ -226,7 +233,9 @@ and value p ctx env (e : Typed.expression) k =
       value p ctx env r (fun a ->
           as_var p a (fun v ->
               let index, count = field_index p r.type_ name in
-              bind p (Field { path = (v, [ index ]); count }) k))
+              bind p
+                (Field { path = (v, [ index ]); count; borrowed = false })
+                k))
   | Update (r, updates) ->
       value p ctx env r (fun a ->
           as_var p a (fun v ->
@@ -244,7 +253,12 @@ and value p ctx env (e : Typed.expression) k =
                         | Some atom -> build (index + 1) (atom :: acc) rest
                         | None ->
                             bind p
-                              (Field { path = (v, [ index ]); count })
+                              (Field
+                                 {
+                                   path = (v, [ index ]);
+                                   count;
+                                   borrowed = false;
+                                 })
                               (fun atom -> build (index + 1) (atom :: acc) rest)
                         )
                   in
@@ -273,7 +287,9 @@ and value p ctx env (e : Typed.expression) k =
               in
               If
                 ( [ ((v, []), Tag (Hashtbl.find p.tags success)) ],
-                  bind p (Field { path = (v, [ 0 ]); count = 1 }) k,
+                  bind p
+                    (Field { path = (v, [ 0 ]); count = 1; borrowed = false })
+                    k,
                   Return (Var v) )))
   | Not operand ->
       value p ctx env operand (fun a ->

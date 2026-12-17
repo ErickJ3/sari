@@ -12,8 +12,7 @@ A value used twice is duplicated once.
     let v1 = alloc #0(v0, v0)
     return v1
   
-  fn g2_twice_main(v0)
-    drop v0
+  fn g2_twice_main(borrow v0)
     return VX_UNIT
   
   fn vx_program(v0)
@@ -22,16 +21,15 @@ A value used twice is duplicated once.
 A value is dropped where it is used for the last time, in each branch.
 
   $ voxi build --emit-rc last.voxi
-  fn g1_last_size(v0)
+  fn g1_last_pick(v0, v1)
     if v0 is nil
       drop v0
-      return VX_INT_IMM((int64_t)0ULL)
+      return v1
     else
-      drop v0
-      return VX_INT_IMM((int64_t)1ULL)
+      drop v1
+      return v0
   
-  fn g2_last_main(v0)
-    drop v0
+  fn g2_last_main(borrow v0)
     return VX_UNIT
   
   fn vx_program(v0)
@@ -40,23 +38,68 @@ A value is dropped where it is used for the last time, in each branch.
 A parameter passed on to another function moves there: no dup, no drop.
 
   $ voxi build --emit-rc pass.voxi
-  fn g1_pass_size(v0)
+  fn g1_pass_size(borrow v0)
     if v0 is nil
-      drop v0
       return VX_INT_IMM((int64_t)0ULL)
     else
-      drop v0
       return VX_INT_IMM((int64_t)1ULL)
   
   fn g2_pass_measure(v0)
     tail g1_pass_size(v0)
   
-  fn g3_pass_main(v0)
-    drop v0
+  fn g3_pass_main(borrow v0)
     return VX_UNIT
   
   fn vx_program(v0)
     tail g3_pass_main(v0)
+
+A function that only reads a parameter borrows it: a direct call keeps
+its argument, and the function neither dups nor drops it. The fields it
+reads from a borrowed parameter are borrowed too, without a reference of
+their own. `rest` returns a field, which needs a reference of its own, so
+its parameter stays owned.
+
+  $ voxi build --emit-rc borrow.voxi
+  fn g1_borrow_sum(borrow v0)
+    if v0 is #0
+      return VX_INT_IMM((int64_t)0ULL)
+    else
+      if v0 is #1
+        let v1 = field v0.0 of 2 borrowed
+        let v2 = field v0.1 of 2 borrowed
+        let v3 = g1_borrow_sum(v2)
+        let v4 = prim vx_int_add(v1, v3) borrows
+        drop v3
+        return v4
+      else
+        unreachable
+  
+  fn g2_borrow_twice(borrow v0)
+    let v1 = g1_borrow_sum(v0)
+    let v2 = g1_borrow_sum(v0)
+    let v3 = prim vx_int_add(v1, v2) borrows
+    drop v1
+    drop v2
+    return v3
+  
+  fn g3_borrow_rest(v0)
+    if v0 is #0
+      drop v0
+      return VX_ENUM(0)
+    else
+      if v0 is #1
+        let v1 = field v0.1 of 2
+        drop v0
+        return v1
+      else
+        drop v0
+        unreachable
+  
+  fn g4_borrow_main(borrow v0)
+    return VX_UNIT
+  
+  fn vx_program(v0)
+    tail g4_borrow_main(v0)
 
 A `when` that builds a cell of the same size as the one it took apart reuses
 it.
@@ -82,8 +125,7 @@ it.
         drop v0
         unreachable
   
-  fn g2_reuse_main(v0)
-    drop v0
+  fn g2_reuse_main(borrow v0)
     return VX_UNIT
   
   fn vx_program(v0)
@@ -103,8 +145,7 @@ the captured values.
     let v1 = closure fn6_lambda/1 [v0]
     return v1
   
-  fn g2_capture_main(v0)
-    drop v0
+  fn g2_capture_main(borrow v0)
     return VX_UNIT
   
   fn vx_program(v0)
@@ -125,8 +166,7 @@ have used.
       drop v0
       return v1
   
-  fn g2_early_main(v0)
-    drop v0
+  fn g2_early_main(borrow v0)
     return VX_UNIT
   
   fn vx_program(v0)
@@ -135,9 +175,24 @@ have used.
 Nothing is written next to the files.
 
   $ ls
+  borrow.voxi
   capture.voxi
   early.voxi
   last.voxi
   pass.voxi
   reuse.voxi
   twice.voxi
+
+A call through a closure or a dictionary reaches the function's `_code`,
+which owns its arguments, so it drops the ones the function borrows.
+
+  $ voxi build --emit-c borrow.voxi -o borrow && sed -n '/^static V g1_borrow_sum_code.*{$/,/^}/p' borrow.c
+  static V g1_borrow_sum_code(V self, V *a) {
+    (void)self;
+    (void)a;
+    {
+    V r = g1_borrow_sum(a[0]);
+    vx_drop(a[0]);
+    return r;
+    }
+  }
