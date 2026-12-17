@@ -142,7 +142,7 @@ let () =
     \  , Clock.fixed 0\n\
     \  1 == 1\n";
   (let attachments source =
-     Formatter.attachments source (fst (Parser.parse source))
+     Comments.attachments source (fst (Parser.parse source))
    in
    let source = "f x =\n  if c then\n    -- a\n    a\n  else\n    b\n" in
    let moved = "f x =\n  if c then\n    a\n  else\n    -- a\n    b\n" in
