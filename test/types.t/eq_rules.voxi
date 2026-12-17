@@ -1,0 +1,26 @@
+type Fn a = Fn (Int -> Int)
+
+type B a = Nil | Two (B (a, a))
+
+type Holder f = Holder (f Int)
+
+inc : Int -> Int
+inc x = x + 1
+
+applied : f Int -> f Int -> Bool
+applied x y = x == y
+
+constrained : Eq a => f a -> f a -> Bool
+constrained x y = x == y
+
+nested : B Int -> Bool
+nested x = x == x
+
+phantom : Fn Int -> Bool
+phantom x = x == x
+
+held : Holder Maybe -> Bool
+held x = x == x
+
+deep : () -> Bool
+deep _ = Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (inc)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) == Nothing

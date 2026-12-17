@@ -1,9 +1,10 @@
 open Ast
 
 type kind = Type_kind | Capability_kind | Class_kind
-type type_level = { kind : kind; members : string list }
+type type_level = { kind : kind; members : string list; id : string }
 
 type interface = {
+  owner : string;
   values : (string, Span.t) Hashtbl.t;
   constructors : (string, Span.t) Hashtbl.t;
   types : (string, type_level) Hashtbl.t;
@@ -68,6 +69,7 @@ let load ~std root_path root_source =
         errors = ref (List.rev errors);
         interface =
           {
+            owner = name;
             values = Hashtbl.create 16;
             constructors = Hashtbl.create 16;
             types = Hashtbl.create 16;
@@ -204,9 +206,10 @@ let rec pair_signatures module_ declarations =
   | [] -> ()
 
 let build_interface module_ =
-  let { values; constructors; types; fields } = module_.interface in
+  let { values; constructors; types; fields; _ } = module_.interface in
   let declare_type (name : name) kind members =
-    declare module_ types name.value name.span { kind; members }
+    declare module_ types name.value name.span
+      { kind; members; id = module_.name ^ "." ^ name.value }
   in
   List.iter
     (fun declaration ->
@@ -254,7 +257,7 @@ let build_interface module_ =
   pair_signatures module_ module_.file.declarations;
   let own_name = last (String.split_on_char '.' module_.name) in
   match Hashtbl.find_opt types own_name with
-  | Some { kind = Capability_kind; members } ->
+  | Some { kind = Capability_kind; members; _ } ->
       List.iter
         (fun operation ->
           Option.iter
@@ -340,30 +343,38 @@ let lookup_type env names =
         | Some entry -> in_import entry (type_in (last names))
         | None -> Missing)
 
+type member =
+  | Member of string
+  | Operation of { capability : string; operation : string }
+
 let operation_of name kind_name interface =
   match Hashtbl.find_opt interface.types kind_name with
-  | Some { kind = Capability_kind; members } when List.mem name members ->
-      Some ()
+  | Some { kind = Capability_kind; members; id } when List.mem name members ->
+      Some (Operation { capability = id; operation = name })
   | _ -> None
 
-let local_or_prelude env table name =
-  match Hashtbl.find_opt (table env.module_.interface) name with
-  | Some _ -> true
-  | None -> (
-      match env.prelude with
-      | Some prelude -> Hashtbl.mem (table prelude) name
-      | None -> false)
+(* The module that declares a bare value or constructor. *)
+let owner_of env table name =
+  if Hashtbl.mem (table env.module_.interface) name then Some env.module_.name
+  else
+    match env.prelude with
+    | Some prelude when Hashtbl.mem (table prelude) name -> Some prelude.owner
+    | _ -> None
 
+let local_or_prelude env table name = owner_of env table name <> None
 let is_upper name = Lexer.is_upper name.[0]
 
 let lookup_member env qualifiers member =
   let in_module entry =
     in_import entry (fun interface ->
-        if is_upper member then
-          Option.map ignore (Hashtbl.find_opt interface.constructors member)
+        let member_of table =
+          if Hashtbl.mem table member then Some (Member interface.owner)
+          else None
+        in
+        if is_upper member then member_of interface.constructors
         else
-          match Hashtbl.find_opt interface.values member with
-          | Some _ -> Some ()
+          match member_of interface.values with
+          | Some found -> Some found
           | None -> operation_of member entry.module_last interface)
   in
   let rec longest prefix =
@@ -385,20 +396,20 @@ let lookup_member env qualifiers member =
       | [ capability ] when not (is_upper member) -> (
           let own = env.module_.interface in
           match operation_of member capability own with
-          | Some () -> Found ()
+          | Some found -> Found found
           | None when Hashtbl.mem own.types capability -> Missing
           | None -> (
               match
                 Option.bind env.prelude (operation_of member capability)
               with
-              | Some () -> Found ()
+              | Some found -> Found found
               | None -> Missing))
       | _ -> Missing)
 
 let qualified env qualifiers member span =
   let name = dotted (qualifiers @ [ member ]) in
   match lookup_member env qualifiers member with
-  | Found () | Unchecked -> ()
+  | Found _ | Unchecked -> ()
   | Ambiguous -> report env span ("ambiguous name " ^ name)
   | Missing ->
       report env span
@@ -693,8 +704,11 @@ let resolve ~prelude ~all_fields module_ =
     (fun (entry : import_entry) ->
       if (not entry.used) && entry.target <> None then
         report env entry.span ("unused import " ^ entry.import_name))
-    imports
+    imports;
+  env
 
+(* Loads the program and resolves its names. The first module is the file
+   given to the compiler, the others follow, the standard ones included. *)
 let program ?(std = Std_modules.modules) root_path root_source =
   let prelude, modules = load ~std root_path root_source in
   List.iter build_interface modules;
@@ -705,13 +719,16 @@ let program ?(std = Std_modules.modules) root_path root_source =
         (fun name () -> Hashtbl.replace all_fields name ())
         module_.interface.fields)
     modules;
-  List.iter (resolve ~prelude ~all_fields) modules;
+  List.map (resolve ~prelude ~all_fields) modules
+
+let errors envs =
   List.map
-    (fun module_ ->
+    (fun env ->
+      let module_ = env.module_ in
       ( module_.path,
         module_.source,
         List.stable_sort
           (fun ((left : Span.t), _) ((right : Span.t), _) ->
             compare left.start right.start)
           (List.rev !(module_.errors)) ))
-    modules
+    envs

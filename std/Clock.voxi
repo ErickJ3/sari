@@ -8,3 +8,13 @@ fixed : Int -> Clock
 fixed millis =
   Clock where
     now () = Duration millis
+
+instance Num Duration
+  add a b = Duration (a.millis + b.millis)
+  subtract a b = Duration (a.millis - b.millis)
+  multiply a b = Duration (a.millis * b.millis)
+  divide a b = Duration (a.millis / b.millis)
+  remainder a b = Duration (a.millis % b.millis)
+
+instance Ord Duration
+  compare a b = compare a.millis b.millis

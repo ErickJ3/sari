@@ -88,7 +88,8 @@ pipeline. Wildcards in a statement head stay patterns.
         a)))
 
 A class method keeps its default equations under its signature, and an
-instance takes a qualified or parenthesized type.
+instance takes a qualified or parenthesized type. An instance may have no
+equations.
 
   $ cat > classes.voxi <<'EOF'
   > class Show a
@@ -103,6 +104,8 @@ instance takes a qualified or parenthesized type.
   > 
   > instance Show (Maybe a)
   >   show _ = "maybe"
+  > 
+  > instance Show Int
   > EOF
   $ voxi parse classes.voxi
   (file
@@ -114,7 +117,8 @@ instance takes a qualified or parenthesized type.
         (= (debug (list)) "[]"))
       (method (signature size (-> a Int))))
     (instance Show Http.Status (= (show _) "status"))
-    (instance Show (Maybe a) (= (show _) "maybe")))
+    (instance Show (Maybe a) (= (show _) "maybe"))
+    (instance Show Int))
 
 The fixes for a block whose last statement is not an expression, `_` outside a
 pattern, and a `use` after a broken declaration.

@@ -83,6 +83,7 @@ type that reads both as a module and as a declaration of another module.
   kinds/main.voxi:13:10: Int is not a class
   kinds/main.voxi:17:3: Show has no method display
   kinds/main.voxi:21:3: Show is not a capability
+  kinds/main.voxi:26:3: handler for Session does not define get
   kinds/main.voxi:27:5: Http.Session has no operation post
   [1]
 

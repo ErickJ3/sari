@@ -1,0 +1,49 @@
+type Status
+  = Alive Int
+  | Dead Text
+
+name : Status -> Text
+name status =
+  when status is
+    Alive _ -> "alive"
+
+late : Int -> Int
+late n =
+  when n is
+    _ -> 0
+    1 -> 1
+
+both : Bool -> Bool -> Int
+both True False = 1
+both False _ = 2
+
+sizes : List Int -> Int
+sizes [] = 0
+sizes [only] = only
+
+code : Maybe Int -> Int
+code value =
+  Just n = value
+  n
+
+pair : (Int, Int) -> Int
+pair value =
+  (a, b) = value
+  a + b
+
+alive : Status -> Int
+alive = \(Alive code) -> code
+
+words : Text -> Int
+words "one" = 1
+words "two" = 2
+words _ = 0
+
+spelled : Int -> Int
+spelled n =
+  when n is
+    1000 -> 1
+    1_000 -> 2
+    0 -> 3
+    -0 -> 4
+    _ -> 5

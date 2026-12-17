@@ -1,0 +1,21 @@
+type Status
+  = Alive Int
+  | Dead Text
+
+count : List Int -> Int
+count items = items + 1
+
+greet : Text -> Text
+greet name = "hello " ++ name ++ 3
+
+alive : Status -> Bool
+alive status = status == 1
+
+label : Status -> Text
+label status =
+  when status is
+    Alive code -> code
+    Dead reason -> reason
+
+flag : Bool
+flag = if 1 then True else False

@@ -1,0 +1,35 @@
+use Console
+
+quiet : Console
+quiet =
+  Console where
+    print _ = ()
+
+maybe_add : Maybe Int -> Maybe Int
+maybe_add m =
+  get x = Just (try x + 1)
+  get m
+
+result_add : Result Int Text -> Result Int Text
+result_add r =
+  get x = Ok (try x * 2)
+  get r
+
+silent : () -> ()
+silent _ =
+  run h =
+    with h
+    Console.print "x"
+  run quiet
+
+wrong_return : Maybe Int -> Maybe Int
+wrong_return m =
+  get x = try x
+  Just (get m + 1)
+
+never_known : () -> ()
+never_known _ =
+  _run h =
+    with h
+    ()
+  ()

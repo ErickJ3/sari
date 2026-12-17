@@ -1,0 +1,219 @@
+`voxi check` type-checks every module after resolving its names. A program
+that uses records, sum types, tuples, lists, classes with defaults and a
+higher-kinded parameter, capabilities, handlers, `try`, local equations and
+tests passes with no output.
+
+  $ voxi check ok.voxi
+
+A copy of links.voxi whose `line` prints, while its signature does not name
+`Console`, is rejected at the call.
+
+  $ voxi check links.voxi
+  links.voxi:26:3: Console.print needs capability Console, which is not in scope
+  [1]
+
+One error does not hide the others, and a wrong operand is reported once.
+
+  $ voxi check several.voxi
+  several.voxi:6:21: List Int has no Num instance
+  several.voxi:9:34: expected Text, found Int
+  several.voxi:12:26: expected Status, found Int
+  several.voxi:17:19: expected Text, found Int
+  several.voxi:21:11: expected Bool, found Int
+  [1]
+
+`when`, equations by cases, lambdas and pattern bindings must cover every
+case; a case that cannot match is an error. Integer patterns are compared by
+value, so `1_000` after `1000` and `-0` after `0` cannot match.
+
+  $ voxi check coverage.voxi
+  coverage.voxi:7:3: when does not cover Dead _
+  coverage.voxi:14:5: unreachable case
+  coverage.voxi:17:1: equations of both do not cover True True
+  coverage.voxi:21:1: equations of sizes do not cover [_, _]
+  coverage.voxi:26:3: binding does not cover Nothing; use when or try
+  coverage.voxi:35:9: lambda does not cover Dead _
+  coverage.voxi:46:5: unreachable case
+  coverage.voxi:48:5: unreachable case
+  [1]
+
+A capability is in scope through the enclosing signature or a `with`.
+Referencing a function value needs its capabilities where the reference is
+written. A handler implements every operation, with the right types, and its
+equations see the capabilities around it, not itself. An operation defined
+twice is a duplicate.
+
+  $ voxi check capabilities.voxi
+  capabilities.voxi:8:13: Log.write needs capability Log, which is not in scope
+  capabilities.voxi:14:15: logged needs capability Log, which is not in scope
+  capabilities.voxi:17:21: logged needs capability Log, which is not in scope
+  capabilities.voxi:24:3: handler for Log does not define flush
+  capabilities.voxi:30:15: expected (), found Int
+  capabilities.voxi:40:8: with needs a handler, found Int
+  capabilities.voxi:49:18: Console.print needs capability Console, which is not in scope
+  capabilities.voxi:61:5: duplicate declaration of write
+  [1]
+
+Classes are resolved by type: instances, defaults, constraints in the
+context, structural `Eq`, and the shape of instance heads.
+
+  $ voxi check classes.voxi
+  classes.voxi:20:10: duplicate instance Pretty Color
+  classes.voxi:23:10: instance Pretty Int has no method pretty
+  classes.voxi:28:14: Map needs a type that takes 1 more type argument, found Color
+  classes.voxi:32:16: a has no Pretty instance
+  classes.voxi:34:10: instance Eq is not allowed: every type without functions or handlers has Eq
+  classes.voxi:37:10: instance Show Int must be declared in the module of Show or of Int
+  classes.voxi:40:17: an instance is for a named type applied to distinct type variables
+  classes.voxi:44:15: a has no Ord instance; add Ord a to the context
+  classes.voxi:47:17: a has no Show instance; add Show a to the context
+  classes.voxi:50:19: Color has no Show instance
+  classes.voxi:53:24: Event has no Eq: field done is a function
+  classes.voxi:56:17: Int -> Int has no Eq: it is a function
+  classes.voxi:59:49: List a has no Show instance
+  classes.voxi:62:20: Text has no Num instance
+  classes.voxi:64:29: type variable b does not occur in the type
+  classes.voxi:67:12: class Pretty applies to one type variable
+  [1]
+
+A field is looked up in the record type of its target, once that type is
+known.
+
+  $ voxi check records.voxi
+  records.voxi:12:30: expected Int, found Text
+  records.voxi:15:23: Point has no field height
+  records.voxi:18:18: Int has no field x
+  records.voxi:21:46: cannot tell which record has field x
+  records.voxi:29:17: expected Int, found Text
+  records.voxi:35:7: Point takes 2 arguments, found 1
+  [1]
+
+`try` needs a `Result` with the same error type or a `Maybe`, returned by the
+innermost function.
+
+  $ voxi check try.voxi
+  try.voxi:15:7: try on Result Int Text needs the function to return Result a Text, found Result Int Int
+  try.voxi:20:7: try on Maybe Int needs the function to return Maybe a, found Result Int Text
+  try.voxi:24:21: try needs a Result or a Maybe, found Int
+  try.voxi:32:7: try outside a function
+  [1]
+
+Local bindings and local equations have one type, and a discarded value must
+be `()`.
+
+  $ voxi check locals.voxi
+  locals.voxi:4:13: expected Int, found Text
+  locals.voxi:22:3: expected (), found Int
+  locals.voxi:26:1: parameters has 2 parameters, but its type Int -> Int takes 1
+  locals.voxi:30:1: equations of cases have different numbers of parameters
+  [1]
+
+`main` takes the command-line arguments and may only require standard
+capabilities.
+
+  $ voxi check main.voxi
+  main.voxi:6:1: main must have type List Text -> ()
+  main.voxi:6:17: main may only require standard capabilities, not Audit
+  main.voxi:6:24: main may only require standard capabilities, not Ord
+  [1]
+
+A test body is a `Bool`.
+
+  $ voxi check tests.voxi
+  tests.voxi:2:3: expected Bool, found Int
+  [1]
+
+`Eq` looks at every part of a type, so a function or a handler inside a
+list, a `Maybe`, a tuple or a record is found.
+
+  $ voxi check eq.voxi
+  eq.voxi:12:20: List (List (Int -> Int)) has no Eq: an element holds a function
+  eq.voxi:15:28: Maybe (Maybe (Int -> Int)) has no Eq: variant Just holds a function
+  eq.voxi:18:24: (Int, Maybe (Int -> Int)) has no Eq: element 2 holds a function
+  eq.voxi:21:15: Rec has no Eq: field done is a function
+  eq.voxi:24:16: Store has no Eq: it is a handler
+  eq.voxi:27:16: a has no Eq instance; add Eq a to the context
+  [1]
+
+A type variable takes the same number of type arguments everywhere it is
+used, and a class constraint needs a variable of the kind of the class
+parameter.
+
+  $ voxi check kinds.voxi
+  kinds.voxi:3:25: type variable a is used with different numbers of type arguments
+  kinds.voxi:5:8: Eq applies to types that take no type arguments, but f takes 1 type argument
+  kinds.voxi:8:14: type variable f is used with different numbers of type arguments
+  kinds.voxi:11:9: Show applies to types that take no type arguments, but f takes 1 type argument
+  kinds.voxi:16:10: type variable f is used with different numbers of type arguments
+  [1]
+
+A named type has `Eq` when its own definition holds no function or handler
+and its type arguments have `Eq`; the definition is never unfolded, so a
+nested type such as `B` is checked at once and a deep `Maybe` is not cut
+short. A type variable applied to arguments never has `Eq`.
+
+  $ voxi check eq_rules.voxi 2>&1 | cut -c 1-80
+  eq_rules.voxi:11:17: f Int has no Eq: it is an application of type variable f
+  eq_rules.voxi:14:21: f a has no Eq: it is an application of type variable f
+  eq_rules.voxi:20:15: Fn Int has no Eq: variant Fn holds a function
+  eq_rules.voxi:26:504: Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Ma
+
+  $ voxi check eq_rules.voxi 2>&1 | grep -o 'has no Eq: variant Just.*'
+  has no Eq: variant Just holds a function
+
+Kinds are inferred for all type declarations together, so a type may use one
+declared after it, recursion works, and a type constructor may be given
+without its arguments where one is expected.
+
+  $ voxi check kind_order.voxi
+
+A type of the wrong kind is rejected wherever it is written.
+
+  $ voxi check kind_mismatch.voxi
+  kind_mismatch.voxi:3:22: Wrap expects a type that takes 1 type argument, found Int
+  kind_mismatch.voxi:5:18: Maybe takes 1 type argument, found 0
+  kind_mismatch.voxi:7:18: Int takes no type arguments, found 1
+  kind_mismatch.voxi:9:10: Wrap expects a type that takes 1 type argument, found Int
+  kind_mismatch.voxi:12:10: Wrap expects a type that takes 1 type argument, found List Int
+  kind_mismatch.voxi:18:38: type variable a is used with different numbers of type arguments
+  kind_mismatch.voxi:20:14: type variable f is used with different numbers of type arguments
+  [1]
+
+An instance that defines a method twice is a duplicate declaration.
+
+  $ voxi check duplicate_method.voxi
+  duplicate_method.voxi:10:3: duplicate declaration of sz
+  [1]
+
+`try` and `with` on a local whose type is not known yet wait until the end of
+the declaration.
+
+  $ voxi check deferred.voxi
+  deferred.voxi:27:11: try on Maybe Int needs the function to return Maybe a, found Int
+  deferred.voxi:33:10: with needs a handler, found a
+  [1]
+
+One mistake gives one error: an unknown name, a missing instance, a wrong
+pattern or a failed unification does not produce more errors where its type
+is used.
+
+  $ voxi check recovery.voxi
+  recovery.voxi:5:16: unknown name bogus
+  recovery.voxi:8:15: unknown name bogus
+  recovery.voxi:14:12: a has no Num instance; add Num a to the context
+  recovery.voxi:19:5: expected Maybe Int, found Result a b
+  recovery.voxi:25:12: unknown name bogus
+  recovery.voxi:41:19: expected a Int, found Result Int Text
+  recovery.voxi:45:3: expected (), found Int
+  [1]
+
+Contexts in operation and method signatures, too many arguments, a
+capability with type arguments, and an integer literal out of range.
+
+  $ voxi check branches.voxi
+  branches.voxi:2:3: an operation cannot have a context
+  branches.voxi:5:3: a method cannot have a context
+  branches.voxi:8:13: too many arguments: Int is not a function
+  branches.voxi:10:9: capability Log takes no type arguments
+  branches.voxi:14:8: integer literal out of range
+  [1]

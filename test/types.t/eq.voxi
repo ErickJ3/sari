@@ -1,0 +1,30 @@
+capability Store
+  put : Int -> ()
+
+type Rec =
+  name : Text
+  done : Int -> Int
+
+inc : Int -> Int
+inc x = x + 1
+
+nested : () -> Bool
+nested _ = [[inc]] == [[inc]]
+
+maybes : () -> Bool
+maybes _ = Just (Just inc) == Nothing
+
+deep : () -> Bool
+deep _ = (1, Just inc) == (1, Nothing)
+
+records : Rec -> Bool
+records r = r == r
+
+handlers : Store -> Bool
+handlers s = s == s
+
+variable : a -> Bool
+variable x = x == x
+
+allowed : Eq a => List (Maybe a) -> Bool
+allowed items = items == []

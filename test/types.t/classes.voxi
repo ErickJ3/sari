@@ -1,0 +1,68 @@
+type Color = Red | Green
+
+type Box a =
+  item : a
+
+type Event =
+  name : Text
+  done : () -> ()
+
+class Pretty a
+  pretty : a -> Text
+
+class Map f
+  map : (a -> b) -> f a -> f b
+
+instance Pretty Color
+  pretty Red = "red"
+  pretty Green = "green"
+
+instance Pretty Color
+  pretty _ = "color"
+
+instance Pretty Int
+
+instance Map Box
+  map f box = Box (f box.item)
+
+instance Map Color
+  map _ color = color
+
+instance Pretty (Box a)
+  pretty box = pretty box.item
+
+instance Eq Color
+  equal _ _ = True
+
+instance Show Int
+  show _ = "int"
+
+instance Pretty (Int, Int)
+  pretty _ = "pair"
+
+loose : a -> a -> Bool
+loose x y = x < y
+
+described : a -> Text
+described x = "{x}"
+
+printed : Color -> Text
+printed color = "{color}"
+
+same : Event -> Event -> Bool
+same left right = left == right
+
+functions : (Int -> Int) -> Bool
+functions f = f == f
+
+unknown : Text
+unknown = pretty (map (\x -> x) (Box Red)) ++ "{[]}"
+
+summed : Text -> Text
+summed text = text + text
+
+constrained : Pretty a, Ord b => a -> Text
+constrained value = pretty value
+
+compared : Pretty Int => Int -> Text
+compared value = pretty value

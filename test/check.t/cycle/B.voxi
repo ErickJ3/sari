@@ -1,4 +1,4 @@
 use Main
 
 b : Int
-b = Main.main
+b = Main.root

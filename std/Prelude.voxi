@@ -16,5 +16,46 @@ type Result a e
   = Ok a
   | Err e
 
+class Eq a
+  equal : a -> a -> Bool
+
 class Ord a
   compare : a -> a -> Int
+
+class Num a
+  add : a -> a -> a
+  subtract : a -> a -> a
+  multiply : a -> a -> a
+  divide : a -> a -> a
+  remainder : a -> a -> a
+
+class Append a
+  append : a -> a -> a
+
+class Show a
+  show : a -> Text
+
+instance Ord Int
+
+instance Ord Float
+
+instance Ord Text
+
+instance Num Int
+
+instance Num Float
+
+instance Append Text
+
+instance Append (List a)
+
+instance Show Int
+
+instance Show Float
+
+instance Show Text
+  show text = text
+
+instance Show Bool
+  show True = "True"
+  show False = "False"

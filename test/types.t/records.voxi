@@ -1,0 +1,35 @@
+use List
+
+type Point =
+  x : Int
+  y : Int
+
+type Size =
+  x : Int
+  height : Int
+
+moved : Point -> Point
+moved point = point with x = "far"
+
+missing : Point -> Int
+missing point = point.height
+
+not_record : Int -> Int
+not_record n = n.x
+
+ambiguous : Int
+ambiguous = List.fold (\total p -> total + p.x) 0 []
+
+known : Int -> Int
+known n =
+  get = \p -> p.x
+  get (Point n n)
+
+built : Point
+built = Point 1 "2"
+
+partial : Int -> Point
+partial = Point 1
+
+arity : Point -> Int
+arity (Point x) = x

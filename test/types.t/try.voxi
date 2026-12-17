@@ -1,0 +1,33 @@
+parse : Text -> Result Int Text
+parse _ = Ok 1
+
+look : Text -> Maybe Int
+look _ = Nothing
+
+sum : Text -> Result Int Text
+sum text =
+  a = try parse text
+  b = try parse text
+  Ok (a + b)
+
+wrong_error : Text -> Result Int Int
+wrong_error text =
+  a = try parse text
+  Ok a
+
+maybe_in_result : Text -> Result Int Text
+maybe_in_result text =
+  a = try look text
+  Ok a
+
+not_failure : Int -> Int
+not_failure n = try n
+
+in_lambda : Text -> Maybe Int
+in_lambda text =
+  f = \t -> Just (try look t)
+  f text
+
+test "try outside a function" =
+  a = try look "x"
+  a == 1

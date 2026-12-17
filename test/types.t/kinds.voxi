@@ -1,0 +1,29 @@
+type Box a = Box a
+
+type Twice a = Twice (a a)
+
+same : Eq f => f a -> f a -> Bool
+same x y = x == y
+
+weird : f -> f Int
+weird x = weird x
+
+shown : Show f => f Int -> Text
+shown _ = ""
+
+class Odd f
+  odd : f -> Int
+  even : f Int -> Int
+
+instance Odd Box
+  odd _ = 0
+  even _ = 0
+
+class Map f
+  map : (a -> b) -> f a -> f b
+
+instance Map Box
+  map g (Box x) = Box (g x)
+
+twice : Map f => f Int -> f Int
+twice items = map (\x -> x + 1) items
