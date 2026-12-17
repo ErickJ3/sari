@@ -1,0 +1,6 @@
+(executable
+ (name lsp_frame)
+ (libraries unix))
+
+(cram
+ (deps %{bin:voxi} lsp_frame.exe))

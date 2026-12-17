@@ -1,0 +1,9 @@
+(test
+ (name formatter_test)
+ (libraries parsing format)
+ (deps
+  (glob_files %{project_root}/examples/*.voxi)
+  (glob_files_rec %{project_root}/std/*.voxi)))
+
+(cram
+ (deps %{bin:voxi}))

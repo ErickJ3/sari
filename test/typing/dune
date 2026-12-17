@@ -1,0 +1,8 @@
+(test
+ (name check_test)
+ (libraries parsing typing std)
+ (deps
+  (glob_files %{project_root}/examples/*.voxi)))
+
+(cram
+ (deps %{bin:voxi}))
