@@ -1,0 +1,8 @@
+(tests
+ (names lexer_test parser_test)
+ (libraries parsing)
+ (deps
+  (glob_files %{project_root}/examples/*.voxi)))
+
+(cram
+ (deps %{bin:voxi}))

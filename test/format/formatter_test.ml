@@ -161,7 +161,7 @@ let () =
         else if Filename.check_suffix name ".voxi" then [ path ]
         else [])
   in
-  List.concat_map voxi_files [ "../examples"; "../std" ]
+  List.concat_map voxi_files [ "../../examples"; "../../std" ]
   |> List.iter (fun path ->
       let source = In_channel.with_open_bin path In_channel.input_all in
       check_properties path source;

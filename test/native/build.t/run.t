@@ -100,7 +100,7 @@ values: `==` sees every field and every value is released.
 Every example with a `main` builds. `links.voxi` has no network access, so
 every URL is dead.
 
-  $ for example in ../../examples/*.voxi; do grep -q '^main ' $example && voxi build $example; done; ls links
+  $ for example in ../../../examples/*.voxi; do grep -q '^main ' $example && voxi build $example; done; ls links
   links
   $ ./links https://example.org
   https://example.org  DEAD  network access is not available

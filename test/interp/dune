@@ -1,0 +1,8 @@
+(test
+ (name runtime_test)
+ (libraries typing interp native std))
+
+(cram
+ (deps
+  %{bin:voxi}
+  (glob_files %{project_root}/examples/*.voxi)))

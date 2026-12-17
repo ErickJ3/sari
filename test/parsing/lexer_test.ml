@@ -82,7 +82,7 @@ let () =
     prerr_endline "FAIL comments are kept with their spans");
 
   let example =
-    In_channel.with_open_bin "../examples/links.voxi" In_channel.input_all
+    In_channel.with_open_bin "../../examples/links.voxi" In_channel.input_all
   in
   let { Lexer.errors; _ } = Lexer.tokenize example in
   if errors <> [] then (

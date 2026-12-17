@@ -74,7 +74,7 @@ Tests have no capability except the handlers their `with` supplies.
 
 Every example with tests passes them.
 
-  $ for example in ../../examples/*.voxi; do voxi test $example; done
+  $ for example in ../../../examples/*.voxi; do voxi test $example; done
   ok a missing host is reported
   ok escapes keep braces and quotes
   2 passed, 0 failed
@@ -87,6 +87,6 @@ Every example with tests passes them.
 `links.voxi` runs; the interpreter has no network access, so every URL is
 dead.
 
-  $ voxi run ../../examples/links.voxi https://example.org
+  $ voxi run ../../../examples/links.voxi https://example.org
   https://example.org  DEAD  network access is not available
   0 alive, 1 dead

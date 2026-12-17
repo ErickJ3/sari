@@ -147,12 +147,12 @@ let () =
       | _ -> fail "interpolation spans point into the file" "")
   | _ -> fail "interpolation spans point into the file" "unexpected tree");
 
-  Sys.readdir "../examples"
+  Sys.readdir "../../examples"
   |> Array.iter (fun name ->
       if Filename.check_suffix name ".voxi" then
         let source =
           In_channel.with_open_bin
-            (Filename.concat "../examples" name)
+            (Filename.concat "../../examples" name)
             In_channel.input_all
         in
         match located_errors source with

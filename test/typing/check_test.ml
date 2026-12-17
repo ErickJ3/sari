@@ -61,10 +61,10 @@ let expect_typed name path test =
     Printf.eprintf "FAIL %s\n" name)
 
 let () =
-  Sys.readdir "../examples"
+  Sys.readdir "../../examples"
   |> Array.iter (fun name ->
       if Filename.check_suffix name ".voxi" then
-        let path = Filename.concat "../examples" name in
+        let path = Filename.concat "../../examples" name in
         expect_no_errors ("examples/" ^ name) path
           (In_channel.with_open_bin path In_channel.input_all));
 
@@ -85,18 +85,18 @@ let () =
     "use Lib\n\nanswer : Int\nanswer = Lib.value\n";
 
   expect_typed "a method call on a known type names its instance"
-    "../examples/shapes.voxi" (function
+    "../../examples/shapes.voxi" (function
     | { kind = Method { name = "label"; evidence; _ }; _ } ->
         !evidence
         = Instance { class_ = "shapes.Describe"; type_ = "shapes.Shape" }
     | _ -> false);
   expect_typed "a constraint of the signature is an implicit argument"
-    "../examples/shapes.voxi" (function
+    "../../examples/shapes.voxi" (function
     | { kind = Method { name = "compare"; evidence; _ }; _ } ->
         !evidence = Implicit "Prelude.Ord a"
     | _ -> false);
   expect_typed "a function value receives the handlers in scope"
-    "../examples/links.voxi" (function
+    "../../examples/links.voxi" (function
     | { kind = Global { name = "links.check"; evidence }; _ } ->
         List.map ( ! ) evidence = [ Implicit "Net.Net"; Implicit "Clock.Clock" ]
     | _ -> false);
