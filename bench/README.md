@@ -44,6 +44,7 @@ The options are:
 | `closures`    | Closures          | Running total after `N` steps, each building a partial application and a lambda, composing them into a closure that captures both, and calling it        |
 | `deriv`       | Tree rebuilding   | Node count of the `N`th derivative of `x^x`, simplified as in the Koka and Perceus benchmark                                                             |
 | `dispatch`    | Class dispatch    | Running total after `N` rounds of calling two class methods, through a polymorphic function, on a square, a rectangle and a circle                       |
+| `fib`         | Non-tail calls    | Naive doubly recursive Fibonacci of `N` on `Int`, with no memoization                                                                                    |
 | `floatmath`   | Float arithmetic  | Sum of the Mandelbrot escape counts, at most 50 each, over an `N` by `N` grid of the rectangle from -2-1.25i to 0.5+1.25i                                |
 | `intmath`     | Int arithmetic    | Hash, wrapping like `Int`, of `N` steps of a 64-bit LCG, each mixing in a quotient of the state and the Collatz step count of its remainder              |
 | `nqueens`     | Lists and sharing | Number of solutions to `N` queens, building partial solutions as lists that share their tails, as in the Koka and Perceus benchmark                      |

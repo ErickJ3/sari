@@ -13,6 +13,7 @@ Each benchmark prints the same checksum at its test size when built with
   closures 608825 608825 608825
   deriv 2202 2202 2202
   dispatch 133949 133949 133949
+  fib 610 610 610
   floatmath 42007 42007 42007
   intmath -7769546071228943365 -7769546071228943365 -7769546071228943365
   nqueens 92 92 92
