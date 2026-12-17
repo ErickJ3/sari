@@ -17,12 +17,9 @@ type definition =
   | Primitive_type
   | Handler_type
 
-(* [kinds] gives, for each parameter, how many type arguments it takes. *)
-type data = {
-  parameters : string list;
-  kinds : int list;
-  definition : definition;
-}
+(* [Kvar] stands for a kind not known yet; it is set at most once. *)
+type kind = Star | Karrow of kind * kind | Kvar of kind option ref
+type data = { parameters : string list; kind : kind; definition : definition }
 
 type constructor = {
   id : string;
@@ -34,16 +31,20 @@ type constructor = {
   siblings : (Patterns.shape * int) list;
 }
 
+(* [reason] is [None] when the type itself is the [noun], as in "it is a
+   function"; otherwise it says which part of the type holds it. *)
+type eq_failure = { reason : string option; noun : string }
+
 type value =
   | Function of scheme
   | Method of { class_ : string; parameter : string; scheme : scheme }
 
-(* [arity] is how many type arguments the class parameter takes: 1 for
-   [class Map f], whose methods mention [f a]. It is -1 when the methods
-   disagree, which is already reported. *)
+(* [kind] is the kind of the class parameter: [* -> *] for [class Map f],
+   whose methods mention [f a]. It is [None] when the methods use the
+   parameter inconsistently, which is already reported. *)
 type class_info = {
   parameter : string;
-  arity : int;
+  kind : kind option;
   methods : (string * scheme) list;
   defaults : string list;
 }
@@ -58,6 +59,9 @@ type globals = {
   (* The class, type and type variables of each well-formed instance, by
      module and declaration offset. *)
   heads : (string * int, string * string * string list) Hashtbl.t;
+  (* The types whose definition keeps them from having Eq whatever their
+     type arguments are, with the reason. *)
+  no_eq : (string, eq_failure) Hashtbl.t;
 }
 
 let module_of id =
@@ -95,38 +99,160 @@ let unique name =
   incr unique_counter;
   T.Rigid (sprintf "%s#%d" name !unique_counter)
 
-let rec convert g env (type_ : type_) =
+let rec krepr = function
+  | Kvar { contents = Some kind } -> krepr kind
+  | kind -> kind
+
+let fresh_kind () = Kvar (ref None)
+
+let rec occurs_kind cell kind =
+  match krepr kind with
+  | Kvar other -> cell == other
+  | Karrow (parameter, result) ->
+      occurs_kind cell parameter || occurs_kind cell result
+  | Star -> false
+
+(* shortcut: a failed unification keeps the kinds it set before failing,
+   which can add a follow-up error; add a trail if that shows up in real
+   programs. *)
+let rec unify_kinds left right =
+  match (krepr left, krepr right) with
+  | Star, Star -> true
+  | Kvar cell, Kvar other when cell == other -> true
+  | Kvar cell, kind | kind, Kvar cell ->
+      if occurs_kind cell kind then false
+      else (
+        cell := Some kind;
+        true)
+  | Karrow (parameter, result), Karrow (parameter', result') ->
+      unify_kinds parameter parameter' && unify_kinds result result'
+  | _ -> false
+
+let rec default_kind kind =
+  match krepr kind with
+  | Kvar cell ->
+      cell := Some Star;
+      Star
+  | Karrow (parameter, result) ->
+      Karrow (default_kind parameter, default_kind result)
+  | Star -> Star
+
+let rec kind_arity kind =
+  match krepr kind with Karrow (_, result) -> 1 + kind_arity result | _ -> 0
+
+let takes kind =
+  match kind_arity kind with
+  | 0 -> "no type arguments"
+  | count -> plural count "type argument"
+
+let show_kind kind =
+  match kind_arity kind with
+  | 0 -> "a type"
+  | count -> "a type that takes " ^ plural count "type argument"
+
+let type_kind g id =
+  match Hashtbl.find_opt g.types id with Some data -> data.kind | None -> Star
+
+let variable_kind variables name =
+  match Hashtbl.find_opt variables name with
+  | Some kind -> kind
+  | None ->
+      let kind = fresh_kind () in
+      Hashtbl.add variables name kind;
+      kind
+
+(* Set by every kind error, so a class can tell whether its methods agree on
+   the kind of its parameter. *)
+let kind_failed = ref false
+
+let kind_error env span message =
+  kind_failed := true;
+  report env span message
+
+let variable_message name =
+  sprintf "type variable %s is used with different numbers of type arguments"
+    name
+
+let too_many g env (head : type_) count =
+  match head.value with
+  | Type_variable name -> variable_message name
+  | Type_name names -> (
+      match Check.lookup_type env names with
+      | Found { id; _ } ->
+          sprintf "%s takes %s, found %d" (dotted names)
+            (takes (type_kind g id))
+            count
+      | _ -> "")
+  | _ -> Formatter.type_text 0 head ^ " takes no type arguments"
+
+(* Converts a written type that must have kind [expected], inferring the
+   kinds of its type variables into [variables]. [owner] names the type that
+   takes it as an argument. A type of the wrong kind becomes [T.Error]. *)
+let rec check_kind g env variables expected owner (type_ : type_) =
+  let converted, kind = infer_kind g env variables type_ in
+  if unify_kinds kind expected then converted
+  else
+    let head, count =
+      match type_.value with
+      | Type_application (head, arguments) -> (head, List.length arguments)
+      | _ -> (type_, 0)
+    in
+    kind_error env type_.span
+      (match (head.value, owner) with
+      | Type_variable name, _ -> variable_message name
+      | Type_name _, _ when kind_arity expected = 0 -> too_many g env head count
+      | _, Some owner ->
+          sprintf "%s expects %s, found %s" owner (show_kind expected)
+            (Formatter.type_text 0 type_)
+      | _ ->
+          sprintf "expected %s, found %s" (show_kind expected)
+            (Formatter.type_text 0 type_));
+    T.Error
+
+and infer_kind g env variables (type_ : type_) =
+  let star = check_kind g env variables Star None in
   match type_.value with
-  | Type_name names -> named g env names [] type_.span
-  | Type_variable name -> T.Rigid name
-  | Type_application ({ value = Type_name names; _ }, arguments) ->
-      named g env names (List.map (convert g env) arguments) type_.span
+  | Type_name names -> (
+      match Check.lookup_type env names with
+      | Found { kind = Check.Type_kind | Check.Capability_kind; id; _ } ->
+          (T.Con id, type_kind g id)
+      | _ -> (T.Error, fresh_kind ()))
+  | Type_variable name -> (T.Rigid name, variable_kind variables name)
   | Type_application (head, arguments) ->
-      T.apply (convert g env head) (List.map (convert g env) arguments)
-  | Function_type (argument, result) ->
-      T.Arrow (convert g env argument, convert g env result)
-  | Unit_type -> T.unit
-  | Tuple_type types -> T.Tuple (List.map (convert g env) types)
-
-and named g env names arguments span =
-  match Check.lookup_type env names with
-  | Found { kind = Check.Type_kind | Check.Capability_kind; id; _ } ->
-      let expected =
-        match Hashtbl.find_opt g.types id with
-        | Some data -> List.length data.parameters
-        | None -> 0
+      let converted, kind = infer_kind g env variables head in
+      let owner = Some (Formatter.type_text 2 head) in
+      let rec apply converted kind = function
+        | [] -> (converted, kind)
+        | argument :: rest -> (
+            let kind =
+              match krepr kind with
+              | Kvar cell ->
+                  let arrow = Karrow (fresh_kind (), fresh_kind ()) in
+                  cell := Some arrow;
+                  arrow
+              | kind -> kind
+            in
+            match kind with
+            | Karrow (parameter, result) ->
+                let argument =
+                  check_kind g env variables parameter owner argument
+                in
+                apply (T.App (converted, argument)) result rest
+            | _ ->
+                kind_error env type_.span
+                  (too_many g env head (List.length arguments));
+                (T.Error, fresh_kind ()))
       in
-      let found = List.length arguments in
-      if found <> expected then (
-        report env span
-          (sprintf "%s takes %s, found %d" (dotted names)
-             (plural expected "type argument")
-             found);
-        T.Error)
-      else T.apply (T.Con id) arguments
-  | _ -> T.Error
+      apply converted kind arguments
+  | Function_type (argument, result) ->
+      let argument = star argument in
+      (T.Arrow (argument, star result), Star)
+  | Unit_type -> (T.unit, Star)
+  | Tuple_type types -> (T.Tuple (List.map star types), Star)
 
-let context env (signature : signature) type_ =
+let convert g env variables type_ = check_kind g env variables Star None type_
+
+let context g env kinds (signature : signature) type_ =
   let variables = rigids [] type_ in
   List.filter_map
     (fun (constraint_ : type_) ->
@@ -148,8 +274,21 @@ let context env (signature : signature) type_ =
           | Found { kind = Class_kind; id; _ } -> (
               match arguments with
               | [ { value = Type_variable variable; span } ] ->
-                  if List.mem variable variables then
-                    Some (Class (id, variable))
+                  if List.mem variable variables then (
+                    (match Hashtbl.find_opt g.classes id with
+                    | Some { kind = Some class_kind; _ } ->
+                        let kind =
+                          default_kind (variable_kind kinds variable)
+                        in
+                        if not (unify_kinds kind class_kind) then
+                          report env constraint_.span
+                            (sprintf
+                               "%s applies to types that take %s, but %s takes \
+                                %s"
+                               (dotted names) (takes class_kind) variable
+                               (takes kind))
+                    | _ -> ());
+                    Some (Class (id, variable)))
                   else (
                     report env span
                       (sprintf "type variable %s does not occur in the type"
@@ -165,95 +304,70 @@ let context env (signature : signature) type_ =
     signature.value.context
 
 let scheme_of g env (signature : signature) =
-  let type_ = convert g env signature.value.signature_type in
-  { variables = rigids [] type_; context = context env signature type_; type_ }
+  let kinds = Hashtbl.create 8 in
+  let type_ = convert g env kinds signature.value.signature_type in
+  {
+    variables = rigids [] type_;
+    context = context g env kinds signature type_;
+    type_;
+  }
 
 let no_context env what (signature : signature) =
   if signature.value.context <> [] then
     report env signature.value.subject.span
       (sprintf "%s cannot have a context" what)
 
-(* Every use of a type variable in [type_], with the number of type arguments
-   it takes there: [f] in [f a] takes 1, and so does [f] given to a
-   parameter of kind 1. *)
-let rec uses g expected found type_ =
-  match T.repr type_ with
-  | T.Arrow (argument, result) -> uses g 0 (uses g 0 found argument) result
-  | T.Tuple types -> List.fold_left (uses g 0) found types
-  | _ ->
-      let head, arguments = T.spine type_ in
-      let found =
-        match head with
-        | T.Rigid name -> (name, List.length arguments + expected) :: found
-        | _ -> found
-      in
-      let kinds =
-        match head with
-        | T.Con id -> (
-            match Hashtbl.find_opt g.types id with
-            | Some data -> data.kinds
-            | None -> [])
-        | _ -> []
-      in
-      fst
-        (List.fold_left
-           (fun (found, index) argument ->
-             let kind = Option.value (List.nth_opt kinds index) ~default:0 in
-             (uses g kind found argument, index + 1))
-           (found, 0) arguments)
-
-(* The kind of each variable in [found], after reporting at [span] a variable
-   used with two different numbers of type arguments. *)
-let kinds_of env span found =
-  List.fold_left
-    (fun kinds (name, kind) ->
-      match List.assoc_opt name kinds with
-      | None -> kinds @ [ (name, kind) ]
-      | Some known ->
-          if known <> kind then
-            report env span
-              (sprintf "type variable %s is used with %d and %d type arguments"
-                 (T.rigid_name name) (min known kind) (max known kind));
-          kinds)
-    [] (List.rev found)
-
 let qualify (env : Check.env) name = env.module_.name ^ "." ^ name
+
+let first table key value =
+  if not (Hashtbl.mem table key) then Hashtbl.add table key value
 
 let register_types g (env : Check.env) =
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
-      | Type { name; parameters; _ } ->
+      | Type { name; parameters; definition } ->
+          (* A primitive has no definition to infer from, and its parameters
+             must not take the kinds of its first uses. *)
+          let parameter_kind () =
+            match definition with Primitive -> Star | _ -> fresh_kind ()
+          in
           Hashtbl.replace g.types (qualify env name.value)
             {
               parameters = List.map (fun (p : name) -> p.value) parameters;
-              kinds = List.map (fun _ -> 0) parameters;
+              kind =
+                List.fold_right
+                  (fun _ kind -> Karrow (parameter_kind (), kind))
+                  parameters Star;
               definition = Primitive_type;
             }
       | Capability { name; _ } ->
           Hashtbl.replace g.types (qualify env name.value)
-            { parameters = []; kinds = []; definition = Handler_type }
+            { parameters = []; kind = Star; definition = Handler_type }
       | _ -> ())
     env.module_.file.declarations
 
-let register g (env : Check.env) =
-  let first table key value =
-    if not (Hashtbl.mem table key) then Hashtbl.add table key value
-  in
+(* Runs for every module before any kind is defaulted, so the kinds of all
+   type declarations are inferred together, in any order and with
+   recursion. *)
+let register_definitions g (env : Check.env) =
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
       | Type { name; parameters; definition } -> (
           let parameters = List.map (fun (p : name) -> p.value) parameters in
           let type_id = qualify env name.value in
-          let kinds types =
-            let found = List.fold_left (uses g 0) [] types in
-            let kinds = kinds_of env name.span found in
-            List.map
-              (fun parameter ->
-                Option.value (List.assoc_opt parameter kinds) ~default:0)
-              parameters
+          let data = Hashtbl.find g.types type_id in
+          let kinds = Hashtbl.create 8 in
+          let rec bind parameters kind =
+            match (parameters, kind) with
+            | parameter :: parameters, Karrow (parameter_kind, result) ->
+                Hashtbl.replace kinds parameter parameter_kind;
+                bind parameters result
+            | _ -> ()
           in
+          bind parameters data.kind;
+          let convert = convert g env kinds in
           let add_constructors variants fields =
             let siblings =
               List.map
@@ -273,54 +387,57 @@ let register g (env : Check.env) =
               let variants =
                 List.map
                   (fun ((variant : name), arguments) ->
-                    (variant.value, List.map (convert g env) arguments))
+                    (variant.value, List.map convert arguments))
                   variants
               in
               Hashtbl.replace g.types type_id
-                {
-                  parameters;
-                  kinds = kinds (List.concat_map snd variants);
-                  definition = Sum variants;
-                };
+                { data with definition = Sum variants };
               add_constructors variants []
           | Fields fields ->
               let fields =
                 List.map
-                  (fun ((field : name), type_) ->
-                    (field.value, convert g env type_))
+                  (fun ((field : name), type_) -> (field.value, convert type_))
                   fields
               in
               Hashtbl.replace g.types type_id
-                {
-                  parameters;
-                  kinds = kinds (List.map snd fields);
-                  definition = Record fields;
-                };
+                { data with definition = Record fields };
               add_constructors
                 [ (name.value, List.map snd fields) ]
                 (List.map fst fields)
           | Primitive -> ())
+      | _ -> ())
+    env.module_.file.declarations
+
+let register g (env : Check.env) =
+  List.iter
+    (fun (declaration : declaration) ->
+      match declaration.value with
       | Capability { name; operations } ->
           Hashtbl.replace g.capabilities (qualify env name.value)
             (List.map
                (fun (operation : signature) ->
                  no_context env "an operation" operation;
-                 let type_ = convert g env operation.value.signature_type in
-                 ignore
-                   (kinds_of env operation.value.subject.span
-                      (uses g 0 [] type_));
+                 let type_ =
+                   convert g env (Hashtbl.create 8)
+                     operation.value.signature_type
+                 in
                  ( operation.value.subject.value,
                    { variables = rigids [] type_; context = []; type_ } ))
                operations)
       | Class { name; parameter; methods } ->
           let class_ = qualify env name.value in
-          let declared = methods in
+          let parameter_kind = fresh_kind () in
+          kind_failed := false;
           let methods, defaults =
             List.split
               (List.map
                  (fun ((signature : signature), defaults) ->
                    no_context env "a method" signature;
-                   let type_ = convert g env signature.value.signature_type in
+                   let kinds = Hashtbl.create 8 in
+                   Hashtbl.add kinds parameter.value parameter_kind;
+                   let type_ =
+                     convert g env kinds signature.value.signature_type
+                   in
                    let method_ = signature.value.subject.value in
                    ( ( method_,
                        {
@@ -331,36 +448,12 @@ let register g (env : Check.env) =
                      if defaults = [] then None else Some method_ ))
                  methods)
           in
-          let parameter_uses =
-            List.concat
-              (List.map2
-                 (fun ((signature : signature), _) (_, scheme) ->
-                   let uses = uses g 0 [] scheme.type_ in
-                   let own, others =
-                     List.partition
-                       (fun (name, _) -> name = parameter.value)
-                       uses
-                   in
-                   ignore (kinds_of env signature.value.subject.span others);
-                   List.map snd own)
-                 declared methods)
-          in
-          let arity =
-            match List.sort_uniq compare parameter_uses with
-            | [] -> 0
-            | [ kind ] -> kind
-            | kinds ->
-                report env parameter.span
-                  (sprintf
-                     "class parameter %s is used with %d and %d type arguments"
-                     parameter.value (List.hd kinds)
-                     (List.nth kinds (List.length kinds - 1)));
-                -1
-          in
           Hashtbl.replace g.classes class_
             {
               parameter = parameter.value;
-              arity;
+              kind =
+                (if !kind_failed then None
+                 else Some (default_kind parameter_kind));
               methods;
               defaults = List.filter_map Fun.id defaults;
             };
@@ -369,52 +462,19 @@ let register g (env : Check.env) =
               first g.values (qualify env method_)
                 (Method { class_; parameter = parameter.value; scheme }))
             methods
-      | Signature signature ->
-          first g.values
-            (qualify env signature.value.subject.value)
-            (Function (scheme_of g env signature))
-      | Instance _ | Equation _ | Test _ -> ())
+      | _ -> ())
     env.module_.file.declarations
 
 (* Runs once every class is registered, since a constraint compares the kind
    of its variable with the kind of the class parameter. *)
-let check_signature_kinds g (env : Check.env) =
+let register_signatures g (env : Check.env) =
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
-      | Signature signature -> (
-          let { subject; context; _ } = signature.value in
-          match Hashtbl.find_opt g.values (qualify env subject.value) with
-          | Some (Function scheme) ->
-              let kinds =
-                kinds_of env subject.span (uses g 0 [] scheme.type_)
-              in
-              List.iter
-                (fun (constraint_ : type_) ->
-                  match constraint_.value with
-                  | Type_application
-                      ( { value = Type_name names; _ },
-                        [ { value = Type_variable variable; _ } ] ) -> (
-                      match
-                        ( Check.lookup_type env names,
-                          List.assoc_opt variable kinds )
-                      with
-                      | Found { kind = Class_kind; id; _ }, Some kind -> (
-                          match Hashtbl.find_opt g.classes id with
-                          | Some info when info.arity >= 0 && info.arity <> kind
-                            ->
-                              report env constraint_.span
-                                (sprintf
-                                   "%s applies to types that take %s, but %s \
-                                    takes %d"
-                                   (T.short id)
-                                   (plural info.arity "type argument")
-                                   variable kind)
-                          | _ -> ())
-                      | _ -> ())
-                  | _ -> ())
-                context
-          | _ -> ())
+      | Signature signature ->
+          first g.values
+            (qualify env signature.value.subject.value)
+            (Function (scheme_of g env signature))
       | _ -> ())
     env.module_.file.declarations
 
@@ -458,24 +518,34 @@ let register_instances g (env : Check.env) =
               | None -> ()
               | Some (type_id, variables) ->
                   let info = Hashtbl.find g.classes class_ in
-                  let parameters =
-                    match Hashtbl.find_opt g.types type_id with
-                    | Some data -> List.length data.parameters
-                    | None -> 0
+                  let rec drop count kind =
+                    match krepr kind with
+                    | _ when count = 0 -> Some kind
+                    | Karrow (_, result) -> drop (count - 1) result
+                    | _ -> None
+                  in
+                  let misfit =
+                    match info.kind with
+                    | Some class_kind -> (
+                        match
+                          drop (List.length variables) (type_kind g type_id)
+                        with
+                        | Some kind when unify_kinds kind class_kind -> None
+                        | _ -> Some class_kind)
+                    | None -> None
                   in
                   let shown = T.short class_ ^ " " ^ T.short type_id in
                   if class_ = eq_class then
                     report env class_name.span
                       "instance Eq is not allowed: every type without \
                        functions or handlers has Eq"
-                  else if
-                    info.arity >= 0
-                    && parameters - List.length variables <> info.arity
-                  then
+                  else if Option.is_some misfit then
                     report env instance_type.span
                       (sprintf "%s needs a type that takes %s, found %s"
                          (T.short class_)
-                         (plural info.arity "more type argument")
+                         (plural
+                            (Option.fold ~none:0 ~some:kind_arity misfit)
+                            "more type argument")
                          (T.short type_id))
                   else if module_of class_ <> here && module_of type_id <> here
                   then
@@ -833,83 +903,130 @@ let group_equations env (equations : equation list) =
        []
   |> List.rev
 
-let components st type_ =
-  let head, arguments = T.spine type_ in
-  match head with
-  | T.Tuple types ->
-      List.mapi
-        (fun index type_ -> (sprintf "element %d" (index + 1), type_))
-        types
-  | T.Rigid _ -> List.map (fun argument -> ("an argument", argument)) arguments
-  | T.Con id -> (
-      match Hashtbl.find_opt st.g.types id with
-      | Some { parameters; definition; _ }
-        when List.length parameters = List.length arguments -> (
-          let substitute = T.substitute (List.combine parameters arguments) in
-          match definition with
-          | Record fields ->
-              List.map
-                (fun (name, type_) -> ("field " ^ name, substitute type_))
-                fields
-          | Sum variants ->
-              List.concat_map
-                (fun (name, types) ->
-                  List.map
-                    (fun type_ -> ("variant " ^ name, substitute type_))
-                    types)
-                variants
-          | Primitive_type ->
-              List.map (fun argument -> ("an element", argument)) arguments
-          | Handler_type -> [])
-      | _ -> List.map (fun argument -> ("an argument", argument)) arguments)
-  | _ -> []
+(* How an Eq error names the [index]th type argument of [id]: by the first
+   field or variant that holds the parameter. *)
+let argument_label (g : globals) id index =
+  let fallback = sprintf "type argument %d" (index + 1) in
+  match Hashtbl.find_opt g.types id with
+  | Some { parameters; definition; _ } when index < List.length parameters -> (
+      let parameter = List.nth parameters index in
+      let holds type_ = List.mem parameter (rigids [] type_) in
+      match definition with
+      | Record fields -> (
+          match List.find_opt (fun (_, type_) -> holds type_) fields with
+          | Some (field, _) -> "field " ^ field
+          | None -> fallback)
+      | Sum variants -> (
+          match
+            List.find_opt (fun (_, types) -> List.exists holds types) variants
+          with
+          | Some (variant, _) -> "variant " ^ variant
+          | None -> fallback)
+      | Primitive_type -> "an element"
+      | Handler_type -> fallback)
+  | _ -> fallback
 
-(* What keeps a type from having Eq, as a noun, if anything does. [visiting]
-   holds the whole types already on the path, so [List (List a)] still looks
-   at [a]; past a depth of 64 a type that keeps growing, such as
-   [type T a = T (T (List a))], is taken to have Eq. *)
-let rec lacking_eq st visiting type_ =
-  let type_ = T.zonk type_ in
-  match T.spine type_ with
-  | T.Arrow _, _ -> Some "a function"
-  | T.Con id, _ when Hashtbl.mem st.g.capabilities id -> Some "a handler"
-  | T.Rigid name, [] when not (List.mem (eq_class, name) st.context) ->
-      Some ("the type variable " ^ T.rigid_name name)
-  (* [Eq f] on a constructor variable is a kind error, reported at its
-     signature. *)
-  | T.Rigid name, _ :: _ when List.mem (eq_class, name) st.context -> None
-  | _ when List.mem type_ visiting || List.length visiting > 64 -> None
-  | _ ->
-      List.find_map
-        (fun (_, part) -> lacking_eq st (type_ :: visiting) part)
-        (components st type_)
+let within label failure =
+  let verb =
+    if failure.reason = None && not (String.starts_with ~prefix:"variant" label)
+    then "is"
+    else "holds"
+  in
+  { failure with reason = Some (sprintf "%s %s %s" label verb failure.noun) }
 
-let eq_message st type_ noun =
-  let shown = T.show type_ in
+(* What keeps [type_] from having Eq. A type variable [a], or one applied to
+   arguments, is up to [rigid]. A named type looks up its definition in [g.no_eq] and never
+   unfolds it, so nested and growing types take one step per argument. *)
+let rec eq_failure (g : globals) ~rigid type_ =
   match T.spine type_ with
-  | T.Rigid name, [] ->
-      let name = T.rigid_name name in
-      sprintf "%s has no Eq instance; add Eq %s to the context" name name
-  | (T.Arrow _ | T.Con _), _ when components st type_ = [] ->
-      sprintf "%s has no Eq: it is %s" shown noun
-  | _ -> (
-      match
-        List.find_opt
-          (fun (_, part) -> lacking_eq st [ type_ ] part <> None)
-          (components st type_)
-      with
-      | Some (label, part) ->
-          let direct =
-            match T.spine part with
-            | T.Arrow _, _ | T.Rigid _, [] -> true
-            | T.Con id, _ -> Hashtbl.mem st.g.capabilities id
-            | _ -> false
+  | T.Arrow _, _ -> Some { reason = None; noun = "a function" }
+  | T.Con id, _ when Hashtbl.mem g.capabilities id ->
+      Some { reason = None; noun = "a handler" }
+  | T.Rigid name, arguments -> (
+      match rigid name arguments with
+      | `Fails failure -> Some failure
+      | `Holds -> None
+      | `Arguments ->
+          first_eq_failure g ~rigid
+            (List.mapi
+               (fun index argument ->
+                 (sprintf "type argument %d" (index + 1), argument))
+               arguments))
+  | T.Tuple types, _ ->
+      first_eq_failure g ~rigid
+        (List.mapi
+           (fun index type_ -> (sprintf "element %d" (index + 1), type_))
+           types)
+  | T.Con id, arguments -> (
+      match Hashtbl.find_opt g.no_eq id with
+      | Some failure -> Some failure
+      | None ->
+          first_eq_failure g ~rigid
+            (List.mapi
+               (fun index argument -> (argument_label g id index, argument))
+               arguments))
+  | _ -> None
+
+and first_eq_failure g ~rigid labelled =
+  List.find_map
+    (fun (label, part) -> Option.map (within label) (eq_failure g ~rigid part))
+    labelled
+
+(* A type is in [g.no_eq] when a field or variant holds a function or a
+   handler anywhere other than through the type's own parameters. Repeats
+   until no type is added, since one type failing can make another fail. *)
+let find_no_eq (g : globals) =
+  let changed = ref true in
+  while !changed do
+    changed := false;
+    Hashtbl.iter
+      (fun id data ->
+        if not (Hashtbl.mem g.no_eq id) then
+          let components =
+            match data.definition with
+            | Record fields ->
+                List.map
+                  (fun (field, type_) -> ("field " ^ field, type_))
+                  fields
+            | Sum variants ->
+                List.concat_map
+                  (fun (variant, types) ->
+                    List.map (fun type_ -> ("variant " ^ variant, type_)) types)
+                  variants
+            | Primitive_type | Handler_type -> []
           in
-          let variant = String.starts_with ~prefix:"variant" label in
-          sprintf "%s has no Eq: %s %s %s" shown label
-            (if direct && not variant then "is" else "holds")
-            noun
-      | None -> sprintf "%s has no Eq: it holds %s" shown noun)
+          match
+            first_eq_failure g ~rigid:(fun _ _ -> `Arguments) components
+          with
+          | Some failure ->
+              Hashtbl.replace g.no_eq id failure;
+              changed := true
+          | None -> ())
+      g.types
+  done
+
+let eq_problem st type_ =
+  let rigid name arguments =
+    let shown = T.rigid_name name in
+    match arguments with
+    (* [Eq f] on a variable that takes type arguments is a kind error,
+       already reported at its signature. *)
+    | _ when List.mem (eq_class, name) st.context -> `Holds
+    | [] -> `Fails { reason = None; noun = "the type variable " ^ shown }
+    | _ ->
+        `Fails
+          { reason = None; noun = "an application of type variable " ^ shown }
+  in
+  match T.spine type_ with
+  | T.Rigid name, [] when not (List.mem (eq_class, name) st.context) ->
+      let name = T.rigid_name name in
+      Some (sprintf "%s has no Eq instance; add Eq %s to the context" name name)
+  | _ ->
+      Option.map
+        (fun failure ->
+          sprintf "%s has no Eq: %s" (T.show type_)
+            (Option.value failure.reason ~default:("it is " ^ failure.noun)))
+        (eq_failure st.g ~rigid type_)
 
 (* Why [type_] has no instance of [class_], when its type is known enough to
    tell. *)
@@ -919,8 +1036,7 @@ let instance_problem st class_ type_ =
   match fst (T.spine type_) with
   | _ when T.erroneous type_ -> None
   | T.Var _ -> None
-  | _ when class_ = eq_class ->
-      Option.map (eq_message st type_) (lacking_eq st [] type_)
+  | _ when class_ = eq_class -> eq_problem st type_
   | T.Rigid variable ->
       if List.mem (class_, variable) st.context then None
       else
@@ -1709,12 +1825,16 @@ let program ?std root_path root_source =
       classes = Hashtbl.create 16;
       instances = Hashtbl.create 16;
       heads = Hashtbl.create 16;
+      no_eq = Hashtbl.create 16;
     }
   in
   List.iter (register_types g) envs;
+  List.iter (register_definitions g) envs;
+  Hashtbl.iter (fun _ (data : data) -> ignore (default_kind data.kind)) g.types;
   List.iter (register g) envs;
+  List.iter (register_signatures g) envs;
   List.iter (register_instances g) envs;
-  List.iter (check_signature_kinds g) envs;
+  find_no_eq g;
   let modules = List.map (check_module g) envs in
   let std_modules =
     List.filter_map

@@ -1,0 +1,18 @@
+type Outer f = Outer (Wrap f)
+
+type Wrap f = Wrap (f Int)
+
+type Inner f = Inner (f Int)
+
+type Around f = Around (Inner f)
+
+type Rose f = Rose Int (f (Rose f))
+
+unwrap : Outer f -> f Int
+unwrap (Outer (Wrap x)) = x
+
+unwrap2 : Around f -> f Int
+unwrap2 (Around (Inner x)) = x
+
+size : Rose List -> Int
+size (Rose n _) = n

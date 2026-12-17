@@ -1,0 +1,10 @@
+type S = S
+
+class Sz a
+  sz : a -> Int
+  nm : a -> Int
+
+instance Sz S
+  sz _ = 1
+  nm _ = 2
+  sz _ = 3

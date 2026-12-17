@@ -123,8 +123,8 @@ A test body is a `Bool`.
   tests.voxi:2:3: expected Bool, found Int
   [1]
 
-`Eq` looks at every part of a type, at any depth, so a function or a handler
-inside a list, a `Maybe`, a tuple or a record is found.
+`Eq` looks at every part of a type, so a function or a handler inside a
+list, a `Maybe`, a tuple or a record is found.
 
   $ voxi check eq.voxi
   eq.voxi:12:20: List (List (Int -> Int)) has no Eq: an element holds a function
@@ -140,11 +140,49 @@ used, and a class constraint needs a variable of the kind of the class
 parameter.
 
   $ voxi check kinds.voxi
-  kinds.voxi:3:6: type variable a is used with 0 and 1 type arguments
-  kinds.voxi:5:8: Eq applies to types that take 0 type arguments, but f takes 1
-  kinds.voxi:8:1: type variable f is used with 0 and 1 type arguments
-  kinds.voxi:11:9: Show applies to types that take 0 type arguments, but f takes 1
-  kinds.voxi:14:11: class parameter f is used with 0 and 1 type arguments
+  kinds.voxi:3:25: type variable a is used with different numbers of type arguments
+  kinds.voxi:5:8: Eq applies to types that take no type arguments, but f takes 1 type argument
+  kinds.voxi:8:14: type variable f is used with different numbers of type arguments
+  kinds.voxi:11:9: Show applies to types that take no type arguments, but f takes 1 type argument
+  kinds.voxi:16:10: type variable f is used with different numbers of type arguments
+  [1]
+
+A named type has `Eq` when its own definition holds no function or handler
+and its type arguments have `Eq`; the definition is never unfolded, so a
+nested type such as `B` is checked at once and a deep `Maybe` is not cut
+short. A type variable applied to arguments never has `Eq`.
+
+  $ voxi check eq_rules.voxi 2>&1 | cut -c 1-80
+  eq_rules.voxi:11:17: f Int has no Eq: it is an application of type variable f
+  eq_rules.voxi:14:21: f a has no Eq: it is an application of type variable f
+  eq_rules.voxi:20:15: Fn Int has no Eq: variant Fn holds a function
+  eq_rules.voxi:26:504: Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Ma
+
+  $ voxi check eq_rules.voxi 2>&1 | grep -o 'has no Eq: variant Just.*'
+  has no Eq: variant Just holds a function
+
+Kinds are inferred for all type declarations together, so a type may use one
+declared after it, recursion works, and a type constructor may be given
+without its arguments where one is expected.
+
+  $ voxi check kind_order.voxi
+
+A type of the wrong kind is rejected wherever it is written.
+
+  $ voxi check kind_mismatch.voxi
+  kind_mismatch.voxi:3:22: Wrap expects a type that takes 1 type argument, found Int
+  kind_mismatch.voxi:5:18: Maybe takes 1 type argument, found 0
+  kind_mismatch.voxi:7:18: Int takes no type arguments, found 1
+  kind_mismatch.voxi:9:10: Wrap expects a type that takes 1 type argument, found Int
+  kind_mismatch.voxi:12:10: Wrap expects a type that takes 1 type argument, found List Int
+  kind_mismatch.voxi:18:38: type variable a is used with different numbers of type arguments
+  kind_mismatch.voxi:20:14: type variable f is used with different numbers of type arguments
+  [1]
+
+An instance that defines a method twice is a duplicate declaration.
+
+  $ voxi check duplicate_method.voxi
+  duplicate_method.voxi:10:3: duplicate declaration of sz
   [1]
 
 `try` and `with` on a local whose type is not known yet wait until the end of
