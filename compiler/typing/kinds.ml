@@ -117,7 +117,8 @@ and infer_kind g env variables (type_ : type_) =
   match type_.value with
   | Type_name names -> (
       match Resolve.lookup_type env names with
-      | Found { kind = Resolve.Type_kind | Resolve.Capability_kind; id; _ } ->
+      | Found { kind = Interface.Type_kind | Interface.Capability_kind; id; _ }
+        ->
           (T.Con id, type_kind g id)
       | _ -> (T.Error, fresh_kind ()))
   | Type_variable name -> (T.Rigid name, variable_kind variables name)
