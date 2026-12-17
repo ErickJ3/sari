@@ -28,6 +28,8 @@ type program = {
   tags : (string, int) Hashtbl.t;
   statics : Buffer.t;
   static_names : (string, string) Hashtbl.t;
+  (* The class and type of each static dictionary, by its atom. *)
+  instances : (string, string * string) Hashtbl.t;
   mutable fns : fn list;
   mutable constants : (string * string) list;
   mutable widest : int;
@@ -240,7 +242,11 @@ let dictionary p class_ type_ =
           (fun name -> impl_closure p (method_impl p class_ type_ name))
           methods
       in
-      static_object p (Printf.sprintf "dictionary %s %s" class_ type_) fields)
+      let atom =
+        static_object p (Printf.sprintf "dictionary %s %s" class_ type_) fields
+      in
+      Hashtbl.replace p.instances atom (class_, type_);
+      atom)
 
 let real_handler p capability =
   static p ("handler:" ^ capability) (fun () ->

@@ -1,0 +1,18 @@
+use Console
+
+class Size a
+  size : a -> Int
+  double : a -> Int
+  double x = 2 * size x
+
+type Box
+  = Box Int
+
+instance Size Box
+  size (Box n) = n
+
+total : Size a => a -> Int
+total x = size x + double x
+
+main : Console => List Text -> ()
+main _ = Console.print "{size (Box 3)} {double (Box 4)} {total (Box 5)}"
