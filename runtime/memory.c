@@ -1,3 +1,18 @@
+static size_t vx_cell_size(vx_header *h) {
+  switch (h->kind) {
+  case VX_CON:
+    return sizeof(vx_obj) + h->count * sizeof(V);
+  case VX_CLOSURE:
+    return sizeof(vx_closure) + h->count * sizeof(V);
+  case VX_BOXED_INT:
+    return sizeof(vx_boxed_int);
+  case VX_FLOAT:
+    return sizeof(vx_float);
+  default:
+    return sizeof(vx_text) + (size_t)((vx_text *)h)->len + 1;
+  }
+}
+
 #ifdef VX_DEBUG
 static int64_t vx_live, vx_allocated, vx_reused, vx_dups, vx_drops;
 #define VX_IN_DEBUG(statement) statement
@@ -20,21 +35,6 @@ static inline void vx_check_live(vx_header *h, const char *operation) {
   if (h->rc < 0) vx_freed_use(operation);
 }
 
-static size_t vx_cell_size(vx_header *h) {
-  switch (h->kind) {
-  case VX_CON:
-    return sizeof(vx_obj) + h->count * sizeof(V);
-  case VX_CLOSURE:
-    return sizeof(vx_closure) + h->count * sizeof(V);
-  case VX_BOXED_INT:
-    return sizeof(vx_boxed_int);
-  case VX_FLOAT:
-    return sizeof(vx_float);
-  default:
-    return sizeof(vx_text) + (size_t)((vx_text *)h)->len + 1;
-  }
-}
-
 static void vx_poison(vx_header *h) {
   memset(h, 0xDB, vx_cell_size(h));
   h->rc = VX_FREED_RC;
@@ -43,7 +43,37 @@ static void vx_poison(vx_header *h) {
 #define VX_IN_DEBUG(statement)
 #endif
 
-static void *vx_malloc(size_t size) {
+#if defined(__SANITIZE_ADDRESS__)
+#define VX_ASAN
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define VX_ASAN
+#endif
+#endif
+
+/* Outside debug builds, a freed cell of up to VX_POOL_WORDS words goes to
+   the free list of its size, the next allocation of that size takes it,
+   and it never goes back to malloc. Debug builds poison freed cells
+   instead, and under AddressSanitizer a recycled cell would hide a use
+   after free. Text cells grow with realloc, so they stay with malloc. */
+#if !defined(VX_DEBUG) && !defined(VX_ASAN)
+#define VX_POOL_WORDS 16
+/* A free cell links to the next one through its first word. The link is
+   read with memcpy so that alias analysis cannot move the header writes of
+   the new cell above the read; a plain store writes it, because a memcpy
+   there hides the type and costs 7% on floatmath. */
+static void *vx_pool[VX_POOL_WORDS + 1];
+#endif
+
+static void *vx_malloc(size_t size, int kind) {
+#ifdef VX_POOL_WORDS
+  size_t words = size / sizeof(V);
+  if (kind != VX_TEXT && words <= VX_POOL_WORDS && vx_pool[words]) {
+    void *p = vx_pool[words];
+    memcpy(&vx_pool[words], p, sizeof(void *));
+    return p;
+  }
+#endif
   void *p = malloc(size);
   if (!p) vx_abort("voxi: out of memory\n");
   VX_IN_DEBUG(vx_live++; vx_allocated++);
@@ -52,11 +82,22 @@ static void *vx_malloc(size_t size) {
 
 static void vx_release(void *p) {
   VX_IN_DEBUG(vx_live--; vx_poison(p); return);
+#ifdef VX_POOL_WORDS
+  vx_header *h = p;
+  if (h->kind != VX_TEXT) {
+    size_t words = vx_cell_size(h) / sizeof(V);
+    if (words <= VX_POOL_WORDS) {
+      *(void **)p = vx_pool[words];
+      vx_pool[words] = p;
+      return;
+    }
+  }
+#endif
   free(p);
 }
 
 static void *vx_alloc(size_t size, int kind, int count, int tag) {
-  vx_header *h = vx_malloc(size);
+  vx_header *h = vx_malloc(size, kind);
   h->rc = 1;
   h->kind = (uint8_t)kind;
   h->count = (uint32_t)count;
