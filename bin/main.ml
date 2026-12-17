@@ -107,7 +107,7 @@ let default_output path =
 
 let build options path source =
   let modules = checked path source in
-  match Native.main_of modules with
+  match Emit.main_of modules with
   | None ->
       prerr_endline (path ^ ": no main to build");
       1
@@ -117,7 +117,7 @@ let build options path source =
         Printf.eprintf "voxi: %s is a directory; use -o\n" output;
         1)
       else
-        match Native.unwritable output with
+        match Cc.unwritable output with
         | Some reason ->
             Printf.eprintf "voxi: cannot write %s: %s\n" output reason;
             1
@@ -133,8 +133,8 @@ let build options path source =
                 (fun () ->
                   Out_channel.with_open_bin c_file (fun channel ->
                       Out_channel.output_string channel
-                        (Native.c_program ~debug:options.debug modules ~main));
-                  Native.compile ~c_file ~output)
+                        (Emit.c_program ~debug:options.debug modules ~main));
+                  Cc.compile ~c_file ~output)
             in
             match result with
             | Ok () -> 0
