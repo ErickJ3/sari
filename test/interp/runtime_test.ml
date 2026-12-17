@@ -16,7 +16,7 @@ let () =
       (Printf.eprintf "FAIL no %s implementation for %s\n" backend)
       missing
   in
-  let interpreted = Interp.missing modules and native = Lower.missing modules in
+  let interpreted = Eval.missing modules and native = Lower.missing modules in
   report "interpreter" interpreted;
   report "native" native;
   if interpreted <> [] || native <> [] then exit 1
