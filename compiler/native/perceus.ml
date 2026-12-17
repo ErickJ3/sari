@@ -40,7 +40,8 @@ let split borrows atoms =
 let uses st = function
   | Known (name, Direct, args) when Hashtbl.mem st.borrows name ->
       split (Hashtbl.find st.borrows name) args
-  | Prim { borrows = true; args; _ } -> ([], atom_vars args)
+  | Prim { borrows = true; args; _ } | Unboxed { args; _ } ->
+      ([], atom_vars args)
   | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) -> ([], [ v ])
   | rhs -> (rhs_vars rhs, [])
 
@@ -135,8 +136,8 @@ and step st owned borrowed shapes = function
         | Field { path = v, _ :: _; count; _ } -> IMap.add v count shapes
         | _ -> shapes
       in
-      wrap_dups dups
-        (Let (x, rhs, go st (Vars.add x owned) borrowed shapes body))
+      let owned = match rhs with Unboxed _ -> owned | _ -> Vars.add x owned in
+      wrap_dups dups (Let (x, rhs, go st owned borrowed shapes body))
   | If (tests, yes, no) ->
       If (tests, go st owned borrowed shapes yes, go st owned borrowed shapes no)
   | Join (x, e, rest) ->

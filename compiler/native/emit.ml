@@ -71,7 +71,7 @@ let rhs ~settled out x = function
   | Known (name, form, args) ->
       Printf.bprintf out "  %s = %s;\n" x
         (run ~settled name (known name form args))
-  | Prim { name; args; array = false; _ } ->
+  | Prim { name; args; array = false; _ } | Unboxed { name; args } ->
       Printf.bprintf out "  %s = %s(%s);\n" x name (atoms args)
   | Prim { name; args; array = true; _ } ->
       Printf.bprintf out "  %s = %s(%d, %s);\n" x name (List.length args)
@@ -170,10 +170,18 @@ let rec expr out ~settled ~lent ~params ~join e =
       continue e
 
 let rec locals acc = function
+  | Let (_, Unboxed _, body) -> locals acc body
   | Let (x, _, body) -> locals (x :: acc) body
   | If (_, yes, no) -> locals (locals acc yes) no
   | Join (x, e, rest) -> locals (locals (x :: acc) e) rest
   | Dup (_, e) | Drop (_, e) | Free_token (_, e) -> locals acc e
+  | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
+
+let rec doubles acc = function
+  | Let (x, Unboxed _, body) -> doubles (x :: acc) body
+  | Let (_, _, e) | Dup (_, e) | Drop (_, e) | Free_token (_, e) ->
+      doubles acc e
+  | If (_, a, b) | Join (_, a, b) -> doubles (doubles acc a) b
   | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
 
 let signature (f : fn) =
@@ -198,6 +206,10 @@ let fn ~settled ~lent out (f : fn) =
   let declared = List.sort_uniq compare (locals [] f.body) in
   if declared <> [] then
     Printf.bprintf out "  V %s;\n" (String.concat ", " (List.map var declared));
+  let unboxed = doubles [] f.body in
+  if unboxed <> [] then
+    Printf.bprintf out "  double %s;\n"
+      (String.concat ", " (List.map var unboxed));
   Buffer.add_string out "  VX_CHECK_STACK();\ntop:\n";
   expr out ~settled ~lent ~params:f.params ~join:None f.body;
   Buffer.add_string out "}\n\n"

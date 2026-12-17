@@ -30,6 +30,8 @@ type program = {
   static_names : (string, string) Hashtbl.t;
   (* The class and type of each static dictionary, by its atom. *)
   instances : (string, string * string) Hashtbl.t;
+  (* The C literal of each static Float, by its atom. *)
+  floats : (string, string) Hashtbl.t;
   mutable fns : fn list;
   mutable constants : (string * string) list;
   mutable widest : int;
@@ -154,6 +156,7 @@ let float_atom p x =
          in
          define p "static vx_float %s = {VX_STATIC(VX_FLOAT), %s};\n" name
            literal;
+         Hashtbl.replace p.floats ("(V)&" ^ name) literal;
          "(V)&" ^ name))
 
 let text_atom p s =
