@@ -109,11 +109,11 @@ let path_of_uri uri =
 let open_buffers state =
   Hashtbl.fold
     (fun _ document buffers ->
-      (Resolve.canonical document.path, document) :: buffers)
+      (Loader.canonical document.path, document) :: buffers)
     state.documents []
 
 let uri_of_path state path =
-  let path = Resolve.canonical path in
+  let path = Loader.canonical path in
   match
     Option.map
       (fun document -> document.uri)
@@ -213,7 +213,7 @@ let analysis state document =
       let buffer path =
         Option.map
           (fun other -> other.source.text)
-          (List.assoc_opt (Resolve.canonical path) buffers)
+          (List.assoc_opt (Loader.canonical path) buffers)
       in
       let analysis =
         match packages state (Filename.dirname document.path) with

@@ -178,8 +178,8 @@ let constructor_id st (path : path) =
         (fun owner -> owner ^ "." ^ name)
         (Resolve.owner_of st.env (fun i -> i.constructors) name)
   | names -> (
-      let member = Resolve.last names in
-      match Resolve.lookup_member st.env (Resolve.init names) member with
+      let member = Interface.last names in
+      match Resolve.lookup_member st.env (Interface.init names) member with
       | Found (Member owner) -> Some (owner ^ "." ^ member)
       | _ -> None)
 

@@ -1,0 +1,142 @@
+open Ast
+
+type kind = Type_kind | Capability_kind | Class_kind
+type type_level = { kind : kind; members : string list; id : string }
+
+type interface = {
+  owner : string;
+  values : (string, Span.t) Hashtbl.t;
+  constructors : (string, Span.t) Hashtbl.t;
+  types : (string, type_level) Hashtbl.t;
+  fields : (string, unit) Hashtbl.t;
+}
+
+type module_ = {
+  name : string;
+  path : string;
+  source : string;
+  file : file;
+  std : bool;
+  errors : (Span.t * string) list ref;
+  (* Each use of a local name, with the span of the binding it resolves to. *)
+  local_uses : (Span.t * Span.t) list ref;
+  interface : interface;
+  mutable imports : (import * module_ option) list;
+}
+
+let error (module_ : module_) span message =
+  module_.errors := (span, message) :: !(module_.errors)
+
+let last names = List.nth names (List.length names - 1)
+
+let init names =
+  List.filteri (fun index _ -> index < List.length names - 1) names
+
+let declare module_ table name (span : Span.t) value =
+  if Hashtbl.mem table name then
+    error module_ span ("duplicate declaration of " ^ name)
+  else Hashtbl.add table name value
+
+let distinct module_ (names : name list) =
+  ignore
+    (List.fold_left
+       (fun seen (name : name) ->
+         if List.mem name.value seen then (
+           error module_ name.span ("duplicate declaration of " ^ name.value);
+           seen)
+         else name.value :: seen)
+       [] names)
+
+let rec equations_named name = function
+  | { value = Equation equation; _ } :: rest
+    when equation.value.name.value = name ->
+      equations_named name rest
+  | rest -> rest
+
+let rec pair_signatures module_ declarations =
+  let values = module_.interface.values in
+  match declarations with
+  | { value = Signature signature; _ } :: rest ->
+      let subject = signature.value.subject in
+      let after = equations_named subject.value rest in
+      if Hashtbl.mem values subject.value then
+        error module_ subject.span ("duplicate declaration of " ^ subject.value)
+      else (
+        Hashtbl.add values subject.value subject.span;
+        if after == rest && not module_.std then
+          error module_ subject.span
+            ("signature of " ^ subject.value ^ " has no equations"));
+      pair_signatures module_ after
+  | { value = Equation equation; _ } :: rest ->
+      let name = equation.value.name in
+      if Hashtbl.mem values name.value then
+        error module_ name.span ("duplicate declaration of " ^ name.value)
+      else (
+        Hashtbl.add values name.value name.span;
+        error module_ name.span
+          ("equations of " ^ name.value ^ " have no signature"));
+      pair_signatures module_ (equations_named name.value rest)
+  | _ :: rest -> pair_signatures module_ rest
+  | [] -> ()
+
+let build_interface module_ =
+  let { values; constructors; types; fields; _ } = module_.interface in
+  let declare_type (name : name) kind members =
+    declare module_ types name.value name.span
+      { kind; members; id = module_.name ^ "." ^ name.value }
+  in
+  List.iter
+    (fun declaration ->
+      match declaration.value with
+      | Type { name; definition; _ } -> (
+          declare_type name Type_kind [];
+          match definition with
+          | Variants variants ->
+              List.iter
+                (fun ((variant : name), _) ->
+                  declare module_ constructors variant.value variant.span
+                    variant.span)
+                variants
+          | Fields record ->
+              declare module_ constructors name.value name.span name.span;
+              distinct module_ (List.map fst record);
+              List.iter
+                (fun ((field : name), _) ->
+                  Hashtbl.replace fields field.value ())
+                record
+          | Primitive -> ())
+      | Capability { name; operations } ->
+          let operations =
+            List.map
+              (fun (operation : signature) -> operation.value.subject)
+              operations
+          in
+          distinct module_ operations;
+          declare_type name Capability_kind
+            (List.map (fun (operation : name) -> operation.value) operations)
+      | Class { name; methods; _ } ->
+          let methods =
+            List.map
+              (fun ((signature : signature), _) -> signature.value.subject)
+              methods
+          in
+          declare_type name Class_kind
+            (List.map (fun (method_ : name) -> method_.value) methods);
+          List.iter
+            (fun (method_ : name) ->
+              declare module_ values method_.value method_.span method_.span)
+            methods
+      | Instance _ | Signature _ | Equation _ | Test _ -> ())
+    module_.file.declarations;
+  pair_signatures module_ module_.file.declarations;
+  let own_name = last (String.split_on_char '.' module_.name) in
+  match Hashtbl.find_opt types own_name with
+  | Some { kind = Capability_kind; members; _ } ->
+      List.iter
+        (fun operation ->
+          Option.iter
+            (fun span ->
+              error module_ span ("duplicate declaration of " ^ operation))
+            (Hashtbl.find_opt values operation))
+        members
+  | _ -> ()
