@@ -1,8 +1,8 @@
 Each benchmark prints the same checksum at its test size when built with
 `voxi build`, run by the interpreter, and written in C.
 
-  $ for dir in */; do
-  >   name=${dir%/}
+  $ for dir in */test-size; do
+  >   name=${dir%/test-size}
   >   size=$(cat $name/test-size)
   >   voxi build $name/$name.voxi -o $name.native
   >   cc -O2 -o $name.c.out $name/$name.c

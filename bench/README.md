@@ -11,6 +11,31 @@ The C version is plain C11 with only the standard library, built with `cc -O2`. 
 
 At the test size, `bench.t` runs each benchmark built with `voxi build`, under `voxi run` and in C, and checks that the three checksums agree.
 
+## Running
+
+After `dune build`, from the repository root:
+
+```sh
+sh bench/run.sh
+```
+
+For each benchmark, the runner builds the Voxi program with `voxi build` and with `voxi build --debug`, and the C program with `cc -O2`. It runs the native build, the interpreter (`voxi run`) and the C program at the size in `size`, and stops if their checksums differ. A full run takes about 10 minutes on an M1 Pro, mostly in the interpreter.
+
+It writes `bench/results/COMMIT.txt`, where `COMMIT` is the short hash of the checked-out commit, with the machine, OS, C compiler and date at the top. For each benchmark and implementation, the file has the best wall time of 3 runs in seconds and the smallest peak resident set size of the 3 runs in KiB, both measured with `/usr/bin/time` (`-l` on macOS, `-v` on Linux). Below that come the counts that `VOXI_RC_STATS=1` makes the `--debug` build print: objects allocated, cells reused, dups and drops. The `--debug` build runs at the test size, because it never frees memory and would run out of it at the full size.
+
+The runner then compares the file with the results of the most recent earlier commit in `bench/results/` and prints, for each benchmark and implementation, the new time and memory divided by the old.
+
+The options are:
+
+- `--results DIR` writes and compares results in `DIR` instead of `bench/results/`.
+- `--test-size` runs each benchmark at its test size.
+- `--sanitize` builds each benchmark at its test size with `CC` set to AddressSanitizer and UndefinedBehaviorSanitizer, the flags of `dune build @sanitize`. It runs the native build, the `--debug` build and the C program, fails on any sanitizer report, and writes no results.
+- Names after the options, such as `sh bench/run.sh rbtree deriv`, run only those benchmarks.
+
+`VOXI` names the compiler. It defaults to `_build/default/bin/main.exe`.
+
+`run.t` runs the runner on `nqueens` at its test size with a stand-in `git`, and checks the results file and the comparison table.
+
 | Benchmark     | Measures          | Checksum                                                                                                                                                 |
 | ------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `binarytrees` | Allocation        | Node count over every tree in the classic benchmark: bottom-up trees, a stretch tree, a long-lived tree and many short-lived ones                        |
