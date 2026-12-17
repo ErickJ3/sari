@@ -109,6 +109,45 @@ let () =
 
   check_output "a primitive type has no definition" "type   List  a\n"
     "type List a\n";
+  check_output "comments stay in the then and else blocks they were in"
+    "f x =\n\
+    \  if c then\n\
+    \    -- why a\n\
+    \    a\n\
+    \    -- end of then\n\
+    \  else\n\
+    \    -- why b\n\
+    \    b\n"
+    "f x =\n\
+    \  if c then\n\
+    \    -- why a\n\
+    \    a\n\
+    \    -- end of then\n\
+    \  else\n\
+    \    -- why b\n\
+    \    b\n";
+  check_output "a comment in the subject of a when goes before the statement"
+    "f x =\n  when [x, -- subject\n    y] is\n    A -> 1\n"
+    "f x =\n  -- subject\n  when [x, y] is\n    A -> 1\n";
+  check_output "a handler in a with list ends its block before the comma"
+    "test \"t\" =\n\
+    \  with Net where\n\
+    \      get _ = Err Net.Timeout\n\
+    \  , Clock.fixed 0\n\
+    \  1 == 1\n"
+    "test \"t\" =\n\
+    \  with Net where\n\
+    \    get _ = Err Net.Timeout\n\
+    \  , Clock.fixed 0\n\
+    \  1 == 1\n";
+  (let attachments source =
+     Formatter.attachments source (fst (Parser.parse source))
+   in
+   let source = "f x =\n  if c then\n    -- a\n    a\n  else\n    b\n" in
+   let moved = "f x =\n  if c then\n    a\n  else\n    -- a\n    b\n" in
+   if attachments moved = attachments source then
+     fail "a comment moved to another statement is detected" "");
+
   (match Formatter.format "f = )\n" with
   | Error [ (_, "expected an expression, found ')'") ] -> ()
   | _ -> fail "a file that does not parse is refused" "");

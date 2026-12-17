@@ -74,6 +74,7 @@ type state = {
   token_starts : int array;
   mutable comments : Span.t list;
   mutable last : int;
+  mutable hoisted : Span.t list;
 }
 
 let slice state (span : Span.t) =
@@ -108,10 +109,20 @@ let blank_between state start stop =
   in
   scan start false false
 
+let first_at_least array position =
+  let rec search low high =
+    if low >= high then low
+    else
+      let middle = (low + high) / 2 in
+      if array.(middle) >= position then search low middle
+      else search (middle + 1) high
+  in
+  search 0 (Array.length array)
+
 let next_token_start state position =
-  Option.value
-    ~default:(String.length state.source)
-    (Array.find_opt (fun start -> start >= position) state.token_starts)
+  let index = first_at_least state.token_starts position in
+  if index < Array.length state.token_starts then state.token_starts.(index)
+  else String.length state.source
 
 let take state keep =
   let rec split taken = function
@@ -121,6 +132,12 @@ let take state keep =
         List.rev taken
   in
   split [] state.comments
+
+(* Comments before [stop] that the item being built cannot place itself, such
+   as one inside the subject of a "when", go before that item. *)
+let hoist state stop =
+  state.hoisted <-
+    state.hoisted @ take state (fun comment -> comment.start < stop)
 
 (* Prints the items of a block, one per line, with the comments around them:
 
@@ -148,12 +165,16 @@ let sequence ?(final = false) state items =
     (fun ((span : Span.t), build) ->
       List.iter comment (take state (fun comment -> comment.start < span.start));
       separate span.start;
+      let outer = state.hoisted in
+      state.hoisted <- [];
       let item = build () in
+      hoist state span.stop;
       List.iter
         (fun inner ->
           add (Text (comment_text state inner));
           add Hard)
-        (take state (fun comment -> comment.start < span.stop));
+        state.hoisted;
+      state.hoisted <- outer;
       add item;
       state.last <- max state.last span.stop;
       let next = next_token_start state span.stop in
@@ -335,7 +356,8 @@ and expression_doc state position nested (node : expression) =
       bracket "[" "]" (List.map (expression state ~nested:true 0) items)
   | Access (target, member) -> Cat [ sub 13 target; Text ("." ^ member.value) ]
   | Application (callee, arguments) ->
-      let callee = sub 13 callee and arguments = List.map (sub 13) arguments in
+      let callee = sub 13 callee in
+      let arguments = List.map (sub 13) arguments in
       (* Outside brackets a line that starts with an argument would open a
          block, so only bracketed applications break between arguments. *)
       if nested then
@@ -373,13 +395,10 @@ and expression_doc state position nested (node : expression) =
                      (List.tl fields)));
            ])
   | When (subject, branches) ->
-      Cat
-        [
-          Text "when ";
-          sub 0 subject;
-          Text " is";
-          block state (List.map (branch_item state) branches);
-        ]
+      let subject_doc = sub 0 subject in
+      hoist state subject.span.stop;
+      let branches = block state (List.map (branch_item state) branches) in
+      Cat [ Text "when "; subject_doc; Text " is"; branches ]
   | If (condition, then_branch, else_branch)
     when has_block then_branch || has_block else_branch ->
       let branch (body : expression) =
@@ -388,20 +407,26 @@ and expression_doc state position nested (node : expression) =
             block state (List.map (statement_item state) statements)
         | _ -> Cat [ Text " "; sub 0 body ]
       in
+      let condition_doc = sub 0 condition in
+      hoist state condition.span.stop;
+      let then_doc = branch then_branch in
+      hoist state then_branch.span.stop;
+      let else_doc = branch else_branch in
       Cat
         [
           Text "if ";
-          sub 0 condition;
+          condition_doc;
           Text " then";
-          branch then_branch;
+          then_doc;
           Hard;
           Text "else";
-          branch else_branch;
+          else_doc;
         ]
   | If (condition, then_branch, else_branch) ->
-      let head =
-        Cat [ Text "if "; sub 0 condition; Text " then "; sub 0 then_branch ]
-      and else_part = Cat [ Text "else "; sub 0 else_branch ] in
+      let condition = sub 0 condition in
+      let then_branch = sub 0 then_branch in
+      let head = Cat [ Text "if "; condition; Text " then "; then_branch ] in
+      let else_part = Cat [ Text "else "; sub 0 else_branch ] in
       if position = Statement then Cat [ head; Hard; else_part ]
       else Group (Cat [ head; Nest (Cat [ Line " "; else_part ]) ])
   | Lambda (parameters, result) ->
@@ -477,9 +502,19 @@ and statement_item state (statement : statement) =
 and statement_doc state (statement : statement) =
   match statement.value with
   | With handlers ->
-      Cat
-        (Text "with "
-        :: joined ", " (List.map (expression state ~nested:false 0) handlers))
+      (* After a handler's block the comma must start a new line. *)
+      let separator (previous : expression) =
+        if has_block previous then [ Hard; Text ", " ] else [ Text ", " ]
+      in
+      let rec docs previous = function
+        | [] -> []
+        | handler :: rest ->
+            let doc = expression state ~nested:false 0 handler in
+            separator previous @ (doc :: docs handler rest)
+      in
+      let first = List.hd handlers in
+      let first_doc = expression state ~nested:false 0 first in
+      Cat (Text "with " :: first_doc :: docs first (List.tl handlers))
   | Binding (pattern, value) ->
       Cat [ Text (pattern_text state 0 pattern ^ " ="); body state value ]
   | Local_equation equation -> equation_doc state equation
@@ -635,6 +670,7 @@ let print source (file : file) =
         Array.of_list (List.map (fun (_, (span : Span.t)) -> span.start) tokens);
       comments;
       last = 0;
+      hoisted = [];
     }
   in
   let declaration_item (declaration : declaration) =
@@ -645,19 +681,141 @@ let print source (file : file) =
        (use_items state file.imports
        @ List.map declaration_item file.declarations))
 
-(* The output must parse to the same tree and keep every comment. A failure
+(* Pairs each comment with the item it belongs to: the innermost declaration,
+   statement, branch, equation, signature or field whose region holds it. An
+   item's region runs from the end of the previous item of its block, or of the
+   token before it for the first one, to its own end:
+
+     f x =          [ f ...........................................)
+       y = 1 -- a       [ y = 1)[ -- a ... z)
+       z                                     [ ... )
+
+   A formatted file must pair the same comments with the same items. *)
+let attachments source (file : file) =
+  let { Lexer.tokens; comments; _ } = Lexer.tokenize source in
+  let stops =
+    tokens
+    |> List.filter_map (fun (_, (span : Span.t)) ->
+        if span.stop > span.start then Some span.stop else None)
+    |> Array.of_list
+  in
+  let previous_stop position =
+    let index = first_at_least stops (position + 1) - 1 in
+    if index < 0 then 0 else stops.(index)
+  in
+  let regions = ref [] and count = ref 0 in
+  let items spans =
+    ignore
+      (List.fold_left
+         (fun previous ((span : Span.t), children) ->
+           let start =
+             Option.value previous ~default:(previous_stop span.start)
+           in
+           regions := (!count, start, span.stop) :: !regions;
+           incr count;
+           children ();
+           Some span.stop)
+         None spans)
+  in
+  let rec expression (node : expression) =
+    match node.value with
+    | When (subject, branches) ->
+        expression subject;
+        items
+          (List.map
+             (fun ((pattern : pattern), (result : expression)) ->
+               ( { Span.start = pattern.span.start; stop = result.span.stop },
+                 fun () -> expression result ))
+             branches)
+    | Handler (_, equations) -> items (List.map equation equations)
+    | Block statements -> items (List.map statement statements)
+    | If (condition, then_branch, else_branch) ->
+        List.iter expression [ condition; then_branch; else_branch ]
+    | Lambda (_, result) | Access (result, _) | Try result | Not result ->
+        expression result
+    | Update (target, fields) ->
+        expression target;
+        List.iter (fun (_, value) -> expression value) fields
+    | Binary (_, left, right) -> List.iter expression [ left; right ]
+    | Application (callee, arguments) ->
+        List.iter expression (callee :: arguments)
+    | Tuple items | List_literal items -> List.iter expression items
+    | Variable _ | Constructor _ | Int _ | Float _ | Text _ | Field_function _
+    | Unit ->
+        ()
+  and statement (node : statement) =
+    ( node.span,
+      fun () ->
+        match node.value with
+        | With handlers -> List.iter expression handlers
+        | Binding (_, value) | Expression value -> expression value
+        | Local_equation equation -> expression equation.value.body )
+  and equation (node : equation) =
+    (node.span, fun () -> expression node.value.body)
+  in
+  let leaf (span : Span.t) = (span, ignore) in
+  let signature (node : signature) = leaf node.span in
+  let declaration (node : declaration) =
+    ( node.span,
+      fun () ->
+        match node.value with
+        | Type { definition = Fields fields; _ } ->
+            items
+              (List.map
+                 (fun ((field : name), (type_ : type_)) ->
+                   leaf
+                     { Span.start = field.span.start; stop = type_.span.stop })
+                 fields)
+        | Type _ | Signature _ -> ()
+        | Capability { operations; _ } -> items (List.map signature operations)
+        | Class { methods; _ } ->
+            items
+              (List.concat_map
+                 (fun (method_, defaults) ->
+                   signature method_ :: List.map equation defaults)
+                 methods)
+        | Instance { equations; _ } -> items (List.map equation equations)
+        | Equation node -> expression node.value.body
+        | Test { body; _ } -> expression body )
+  in
+  items (List.map declaration file.declarations);
+  let regions =
+    List.sort
+      (fun (index, start, _) (other, other_start, _) ->
+        compare (start, index) (other_start, other))
+      !regions
+  in
+  let rec sweep open_ regions comments paired =
+    match (comments, regions) with
+    | [], _ -> paired
+    | (comment : Span.t) :: _, (index, start, stop) :: rest
+      when start <= comment.start ->
+        let open_ = List.filter (fun (_, stop) -> stop > start) open_ in
+        sweep ((index, stop) :: open_) rest comments paired
+    | comment :: rest, _ ->
+        let open_ = List.filter (fun (_, stop) -> stop > comment.start) open_ in
+        let owner = match open_ with (index, _) :: _ -> index | [] -> -1 in
+        let text =
+          String.trim
+            (String.sub source comment.start (comment.stop - comment.start))
+        in
+        sweep open_ regions rest ((owner, text) :: paired)
+  in
+  List.sort compare (sweep [] regions comments [])
+
+(* The output must parse to the same tree and keep every comment with its
+   item. A failure
    here is a formatter bug, so the file is refused instead of changed. *)
 let format source =
   match Parser.parse source with
   | _, (_ :: _ as errors) -> Error errors
   | file, [] ->
       let output = print source file in
-      let sorted text = List.sort compare (comments text) in
       let reparsed, errors = Parser.parse output in
       if
         errors = []
         && Ast.show reparsed = Ast.show file
-        && sorted output = sorted source
+        && attachments output reparsed = attachments source file
       then Ok output
       else
         Error
