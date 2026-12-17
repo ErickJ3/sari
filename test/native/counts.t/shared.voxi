@@ -1,0 +1,13 @@
+use Console
+
+type Pair =
+  left : Text
+  right : Text
+
+show : Pair -> Text
+show pair = "{pair.left} {pair.right}"
+
+main : Console => List Text -> ()
+main _ =
+  word = "{6 * 7}"
+  Console.print (show (Pair word word))

@@ -1,5 +1,5 @@
 #ifdef VX_DEBUG
-static int64_t vx_live, vx_allocated, vx_reused;
+static int64_t vx_live, vx_allocated, vx_reused, vx_dups, vx_drops;
 #define VX_COUNT(statement) statement
 #else
 #define VX_COUNT(statement)
@@ -43,6 +43,7 @@ static void vx_push_dead(V v) {
 static void vx_drop_child(V v) {
   if (!vx_is_ptr(v)) return;
   vx_header *h = (vx_header *)v;
+  VX_COUNT(if (h->rc > 0) vx_drops++);
   if (h->rc > 1)
     h->rc--;
   else if (h->rc == 1)
@@ -66,6 +67,7 @@ static void vx_free(V v) {
 static inline void vx_dup(V v) {
   if (vx_is_ptr(v)) {
     vx_header *h = (vx_header *)v;
+    VX_COUNT(if (h->rc > 0) vx_dups++);
     if (h->rc > 0) h->rc++;
   }
 }
@@ -73,6 +75,7 @@ static inline void vx_dup(V v) {
 static inline void vx_drop(V v) {
   if (vx_is_ptr(v)) {
     vx_header *h = (vx_header *)v;
+    VX_COUNT(if (h->rc > 0) vx_drops++);
     if (h->rc > 1)
       h->rc--;
     else if (h->rc == 1)
