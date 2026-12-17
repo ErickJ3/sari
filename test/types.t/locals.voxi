@@ -1,0 +1,30 @@
+twice : Int -> Int
+twice n =
+  id x = x
+  id n + id "x"
+
+shadow : Int -> Text
+shadow n =
+  n = "{n}"
+  n
+
+counted : List Int -> Int
+counted items =
+  go n rest =
+    when rest is
+      [] -> n
+      [_] -> n + 1
+      _ -> go (n + 2) []
+  go 0 items
+
+discarded : Int -> Int
+discarded n =
+  n + 1
+  n
+
+parameters : Int -> Int
+parameters a b = a + b
+
+cases : Int -> Int
+cases 0 = 0
+cases a b = a + b

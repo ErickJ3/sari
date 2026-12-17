@@ -1,7 +1,7 @@
 use Console, Shop.Audit, Shop.Cart as Cart, Shop.Money
 
-main : Console, Shop.Audit => List Text -> ()
-main _arguments =
+root : Console, Shop.Audit => List Text -> ()
+root _arguments =
   price = Shop.Money.Money 3
   cart = Cart.add (Cart.Item "tea" price) Cart.empty
   Shop.Audit.log "added tea"

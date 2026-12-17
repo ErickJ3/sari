@@ -27,8 +27,7 @@ let check path source =
   List.fold_left
     (fun status (path, source, errors) ->
       max status (report path source errors))
-    0
-    (Check.program path source)
+    0 (Infer.program path source).files
 
 let format ~check path source =
   match Formatter.format source with

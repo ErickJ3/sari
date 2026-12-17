@@ -794,7 +794,9 @@ let declaration state =
       advance state;
       let class_name = path state "a class name" in
       let instance_type = type_atom state in
-      let equations = block state equation in
+      let equations =
+        if peek state = Token.Indent then block state equation else []
+      in
       finish state start (Instance { class_name; instance_type; equations })
   | Keyword "test" -> (
       advance state;

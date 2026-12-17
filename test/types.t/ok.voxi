@@ -1,0 +1,105 @@
+use List, Clock, Console
+
+type Shape
+  = Circle Float
+  | Rectangle Float Float
+
+type Point =
+  x : Int
+  y : Int
+
+type Tree a
+  = Leaf
+  | Node (Tree a) a (Tree a)
+
+class Size a
+  size : a -> Int
+  empty : a -> Bool
+  empty value = size value == 0
+
+instance Size Shape
+  size _ = 1
+
+instance Size (Tree a)
+  size Leaf = 0
+  size (Node left _ right) = size left + 1 + size right
+
+class Map f
+  map : (a -> b) -> f a -> f b
+
+instance Map Tree
+  map _ Leaf = Leaf
+  map f (Node left value right) = Node (map f left) (f value) (map f right)
+
+instance Show Shape
+  show (Circle radius) = "circle {radius}"
+  show (Rectangle width height) = "{width} by {height}"
+
+area : Shape -> Float
+area shape =
+  when shape is
+    Circle radius -> 3.14 * radius * radius
+    Rectangle width height -> width * height
+
+moved : Int -> Point -> Point
+moved by point = point with x = point.x + by
+
+xs : List Point -> List Int
+xs points = List.map .x points
+
+swap : (a, b) -> (b, a)
+swap (left, right) = (right, left)
+
+first : List a -> Maybe a
+first [] = Nothing
+first [item] = Just item
+first _ = Nothing
+
+halve : Int -> Result Int Text
+halve n = if n % 2 == 0 then Ok (n / 2) else Err "odd {n}"
+
+quarter : Int -> Result Int Text
+quarter n =
+  half = try halve n
+  halve half
+
+head_twice : List Int -> Maybe Int
+head_twice items =
+  item = try first items
+  Just (item + item)
+
+largest : Ord a => List a -> Maybe a
+largest items =
+  pick best item =
+    when best is
+      Nothing -> Just item
+      Just current -> if item > current then Just item else best
+  List.fold pick Nothing items
+
+labels : Show a => List a -> Text
+labels items = List.fold (\text item -> text ++ "{item} ") "" items
+
+elapsed : Clock => Clock.Duration -> Clock.Duration
+elapsed started = Clock.now () - started
+
+report : Console => Shape -> ()
+report shape = Console.print "{shape}: {area shape}"
+
+doubled : Tree Int -> Tree Int
+doubled tree = map (\n -> n * 2) tree
+
+main : Console, Clock => List Text -> ()
+main arguments =
+  started = Clock.now ()
+  arguments |> List.each Console.print
+  [Circle 1.0, Rectangle 2.0 3.0] |> List.each report
+  shout = Console.print >> (\_ -> Console.print "!")
+  shout "done"
+  Console.print "{(elapsed started).millis} ms"
+
+test "areas add up" =
+  area (Circle 1.0) + area (Rectangle 2.0 3.0) > 9.0
+
+test "a fixed clock reads the same time" =
+  with Clock.fixed 5
+  (elapsed (Clock.Duration 2)).millis == 3 and not (empty (Circle 1.0))

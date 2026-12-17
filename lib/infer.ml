@@ -1,0 +1,1456 @@
+open Ast
+module T = Types
+
+let sprintf = Printf.sprintf
+let eq_class = "Prelude.Eq"
+let ord_class = "Prelude.Ord"
+let num_class = "Prelude.Num"
+let append_class = "Prelude.Append"
+let show_class = "Prelude.Show"
+
+type entry = Capability of string | Class of string * string
+type scheme = { variables : string list; context : entry list; type_ : T.t }
+
+type definition =
+  | Sum of (string * T.t list) list
+  | Record of (string * T.t) list
+  | Primitive_type
+  | Handler_type
+
+type data = { parameters : string list; definition : definition }
+
+type constructor = {
+  id : string;
+  type_id : string;
+  tag : int;
+  arguments : T.t list;
+  parameters : string list;
+  fields : string list;
+  siblings : (Patterns.shape * int) list;
+}
+
+type value =
+  | Function of scheme
+  | Method of { class_ : string; parameter : string; scheme : scheme }
+
+(* [arity] is how many type arguments the class parameter takes: 1 for
+   [class Map f], whose methods mention [f a]. *)
+type class_info = {
+  parameter : string;
+  arity : int;
+  methods : (string * scheme) list;
+  defaults : string list;
+}
+
+type globals = {
+  types : (string, data) Hashtbl.t;
+  constructors : (string, constructor) Hashtbl.t;
+  values : (string, value) Hashtbl.t;
+  capabilities : (string, (string * scheme) list) Hashtbl.t;
+  classes : (string, class_info) Hashtbl.t;
+  instances : (string * string, unit) Hashtbl.t;
+  (* The class, type and type variables of each well-formed instance, by
+     module and declaration offset. *)
+  heads : (string * int, string * string * string list) Hashtbl.t;
+}
+
+let module_of id =
+  match String.rindex_opt id '.' with
+  | Some index -> String.sub id 0 index
+  | None -> ""
+
+let plural count word =
+  sprintf "%d %s%s" count word (if count = 1 then "" else "s")
+
+let report = Check.report
+
+let rec rigids found type_ =
+  match T.repr type_ with
+  | T.Rigid name -> if List.mem name found then found else found @ [ name ]
+  | App (left, right) | Arrow (left, right) -> rigids (rigids found left) right
+  | Tuple types -> List.fold_left rigids found types
+  | Var _ | Con _ | Error -> found
+
+let rec has_error type_ =
+  match T.repr type_ with
+  | T.Error -> true
+  | App (left, right) | Arrow (left, right) -> has_error left || has_error right
+  | Tuple types -> List.exists has_error types
+  | Var _ | Con _ | Rigid _ -> false
+
+let arrows arguments result =
+  List.fold_right
+    (fun argument result -> T.Arrow (argument, result))
+    arguments result
+
+let unique_counter = ref 0
+
+let unique name =
+  incr unique_counter;
+  T.Rigid (sprintf "%s#%d" name !unique_counter)
+
+let rec convert g env (type_ : type_) =
+  match type_.value with
+  | Type_name names -> named g env names [] type_.span
+  | Type_variable name -> T.Rigid name
+  | Type_application ({ value = Type_name names; _ }, arguments) ->
+      named g env names (List.map (convert g env) arguments) type_.span
+  | Type_application (head, arguments) ->
+      T.apply (convert g env head) (List.map (convert g env) arguments)
+  | Function_type (argument, result) ->
+      T.Arrow (convert g env argument, convert g env result)
+  | Unit_type -> T.unit
+  | Tuple_type types -> T.Tuple (List.map (convert g env) types)
+
+and named g env names arguments span =
+  match Check.lookup_type env names with
+  | Found { kind = Check.Type_kind | Check.Capability_kind; id; _ } ->
+      let expected =
+        match Hashtbl.find_opt g.types id with
+        | Some data -> List.length data.parameters
+        | None -> 0
+      in
+      let found = List.length arguments in
+      if found <> expected then (
+        report env span
+          (sprintf "%s takes %s, found %d" (dotted names)
+             (plural expected "type argument")
+             found);
+        T.Error)
+      else T.apply (T.Con id) arguments
+  | _ -> T.Error
+
+let context env (signature : signature) type_ =
+  let variables = rigids [] type_ in
+  List.filter_map
+    (fun (constraint_ : type_) ->
+      let head, arguments =
+        match constraint_.value with
+        | Type_application (head, arguments) -> (head, arguments)
+        | _ -> (constraint_, [])
+      in
+      match head.value with
+      | Type_name names -> (
+          match Check.lookup_type env names with
+          | Found { kind = Capability_kind; id; _ } ->
+              if arguments = [] then Some (Capability id)
+              else (
+                report env constraint_.span
+                  (sprintf "capability %s takes no type arguments"
+                     (dotted names));
+                None)
+          | Found { kind = Class_kind; id; _ } -> (
+              match arguments with
+              | [ { value = Type_variable variable; span } ] ->
+                  if List.mem variable variables then
+                    Some (Class (id, variable))
+                  else (
+                    report env span
+                      (sprintf "type variable %s does not occur in the type"
+                         variable);
+                    None)
+              | _ ->
+                  report env constraint_.span
+                    (sprintf "class %s applies to one type variable"
+                       (dotted names));
+                  None)
+          | _ -> None)
+      | _ ->
+          report env constraint_.span "a context names capabilities and classes";
+          None)
+    signature.value.context
+
+let scheme_of g env (signature : signature) =
+  let type_ = convert g env signature.value.signature_type in
+  { variables = rigids [] type_; context = context env signature type_; type_ }
+
+let no_context env what (signature : signature) =
+  if signature.value.context <> [] then
+    report env signature.value.subject.span
+      (sprintf "%s cannot have a context" what)
+
+let rec applied parameter type_ =
+  match T.repr type_ with
+  | T.App _ ->
+      let head, arguments = T.spine type_ in
+      let own =
+        match T.repr head with
+        | Rigid name when name = parameter -> List.length arguments
+        | _ -> 0
+      in
+      List.fold_left max own (List.map (applied parameter) arguments)
+  | Arrow (left, right) ->
+      max (applied parameter left) (applied parameter right)
+  | Tuple types -> List.fold_left max 0 (List.map (applied parameter) types)
+  | _ -> 0
+
+let qualify (env : Check.env) name = env.module_.name ^ "." ^ name
+
+let register_types g (env : Check.env) =
+  List.iter
+    (fun (declaration : declaration) ->
+      match declaration.value with
+      | Type { name; parameters; _ } ->
+          Hashtbl.replace g.types (qualify env name.value)
+            {
+              parameters = List.map (fun (p : name) -> p.value) parameters;
+              definition = Primitive_type;
+            }
+      | Capability { name; _ } ->
+          Hashtbl.replace g.types (qualify env name.value)
+            { parameters = []; definition = Handler_type }
+      | _ -> ())
+    env.module_.file.declarations
+
+let register g (env : Check.env) =
+  let first table key value =
+    if not (Hashtbl.mem table key) then Hashtbl.add table key value
+  in
+  List.iter
+    (fun (declaration : declaration) ->
+      match declaration.value with
+      | Type { name; parameters; definition } -> (
+          let parameters = List.map (fun (p : name) -> p.value) parameters in
+          let type_id = qualify env name.value in
+          let add_constructors variants fields =
+            let siblings =
+              List.map
+                (fun (variant, arguments) ->
+                  (Patterns.Variant variant, List.length arguments))
+                variants
+            in
+            List.iteri
+              (fun tag (variant, arguments) ->
+                let id = qualify env variant in
+                first g.constructors id
+                  { id; type_id; tag; arguments; parameters; fields; siblings })
+              variants
+          in
+          match definition with
+          | Variants variants ->
+              let variants =
+                List.map
+                  (fun ((variant : name), arguments) ->
+                    (variant.value, List.map (convert g env) arguments))
+                  variants
+              in
+              Hashtbl.replace g.types type_id
+                { parameters; definition = Sum variants };
+              add_constructors variants []
+          | Fields fields ->
+              let fields =
+                List.map
+                  (fun ((field : name), type_) ->
+                    (field.value, convert g env type_))
+                  fields
+              in
+              Hashtbl.replace g.types type_id
+                { parameters; definition = Record fields };
+              add_constructors
+                [ (name.value, List.map snd fields) ]
+                (List.map fst fields)
+          | Primitive -> ())
+      | Capability { name; operations } ->
+          Hashtbl.replace g.capabilities (qualify env name.value)
+            (List.map
+               (fun (operation : signature) ->
+                 no_context env "an operation" operation;
+                 let type_ = convert g env operation.value.signature_type in
+                 ( operation.value.subject.value,
+                   { variables = rigids [] type_; context = []; type_ } ))
+               operations)
+      | Class { name; parameter; methods } ->
+          let class_ = qualify env name.value in
+          let methods, defaults =
+            List.split
+              (List.map
+                 (fun ((signature : signature), defaults) ->
+                   no_context env "a method" signature;
+                   let type_ = convert g env signature.value.signature_type in
+                   let method_ = signature.value.subject.value in
+                   ( ( method_,
+                       {
+                         variables = rigids [ parameter.value ] type_;
+                         context = [];
+                         type_;
+                       } ),
+                     if defaults = [] then None else Some method_ ))
+                 methods)
+          in
+          Hashtbl.replace g.classes class_
+            {
+              parameter = parameter.value;
+              arity =
+                List.fold_left max 0
+                  (List.map
+                     (fun (_, scheme) -> applied parameter.value scheme.type_)
+                     methods);
+              methods;
+              defaults = List.filter_map Fun.id defaults;
+            };
+          List.iter
+            (fun (method_, scheme) ->
+              first g.values (qualify env method_)
+                (Method { class_; parameter = parameter.value; scheme }))
+            methods
+      | Signature signature ->
+          first g.values
+            (qualify env signature.value.subject.value)
+            (Function (scheme_of g env signature))
+      | Instance _ | Equation _ | Test _ -> ())
+    env.module_.file.declarations
+
+let instance_head env (type_ : type_) =
+  let named names =
+    match Check.lookup_type env names with
+    | Found { kind = Type_kind | Capability_kind; id; _ } -> Some id
+    | _ -> None
+  in
+  let malformed () =
+    report env type_.span
+      "an instance is for a named type applied to distinct type variables";
+    None
+  in
+  match type_.value with
+  | Type_name names -> Option.map (fun id -> (id, [])) (named names)
+  | Type_application ({ value = Type_name names; _ }, arguments) ->
+      let variables =
+        List.filter_map
+          (function
+            | { value = Type_variable name; _ } -> Some name | _ -> None)
+          arguments
+      in
+      if
+        List.length variables <> List.length arguments
+        || List.length (List.sort_uniq compare variables)
+           <> List.length variables
+      then malformed ()
+      else Option.map (fun id -> (id, variables)) (named names)
+  | _ -> malformed ()
+
+let register_instances g (env : Check.env) =
+  let here = env.module_.name in
+  List.iter
+    (fun (declaration : declaration) ->
+      match declaration.value with
+      | Instance { class_name; instance_type; _ } -> (
+          match Check.lookup_type env class_name.value with
+          | Found { kind = Class_kind; id = class_; _ } -> (
+              match instance_head env instance_type with
+              | None -> ()
+              | Some (type_id, variables) ->
+                  let info = Hashtbl.find g.classes class_ in
+                  let parameters =
+                    match Hashtbl.find_opt g.types type_id with
+                    | Some data -> List.length data.parameters
+                    | None -> 0
+                  in
+                  let shown = T.short class_ ^ " " ^ T.short type_id in
+                  if class_ = eq_class then
+                    report env class_name.span
+                      "instance Eq is not allowed: every type without \
+                       functions or handlers has Eq"
+                  else if parameters - List.length variables <> info.arity then
+                    report env instance_type.span
+                      (sprintf "%s needs a type that takes %s, found %s"
+                         (T.short class_)
+                         (plural info.arity "more type argument")
+                         (T.short type_id))
+                  else if module_of class_ <> here && module_of type_id <> here
+                  then
+                    report env class_name.span
+                      (sprintf
+                         "instance %s must be declared in the module of %s or \
+                          of %s"
+                         shown (T.short class_) (T.short type_id))
+                  else if Hashtbl.mem g.instances (class_, type_id) then
+                    report env class_name.span ("duplicate instance " ^ shown)
+                  else (
+                    Hashtbl.add g.instances (class_, type_id) ();
+                    Hashtbl.add g.heads
+                      (here, declaration.span.start)
+                      (class_, type_id, variables)))
+          | _ -> ())
+      | _ -> ())
+    env.module_.file.declarations
+
+type pending_field = {
+  record : T.t;
+  field : string;
+  result : T.t;
+  field_span : Span.t;
+}
+
+type pending_class = {
+  class_ : string;
+  subject : T.t;
+  class_span : Span.t;
+  evidence : Typed.evidence ref;
+}
+
+(* [context] holds the class constraints of the declaration being checked,
+   as (class, type variable). Fields and class constraints wait until the end
+   of the declaration, when more types are known. *)
+type state = {
+  g : globals;
+  env : Check.env;
+  context : (string * string) list;
+  mutable fields : pending_field list;
+  mutable classes : pending_class list;
+}
+
+(* [return] is the result type of the innermost function, for [try]. *)
+type scope = {
+  locals : (string * T.t) list;
+  capabilities : string list;
+  return : T.t option;
+}
+
+type bound = { mutable bindings : (string * T.t) list; mutable complete : bool }
+
+let node kind type_ span = { Typed.kind; type_; span }
+let invalid span = node Typed.Invalid T.Error span
+
+(* The types are printed before unifying, which may link part of them before
+   it fails. *)
+let expect st span ~expected found =
+  let show = T.printer () in
+  let expected_text = show expected in
+  let found_text = show found in
+  try T.unify expected found
+  with T.Mismatch ->
+    report st.env span
+      (sprintf "expected %s, found %s" expected_text found_text)
+
+let constrain st class_ subject class_span =
+  let evidence = ref Typed.Unresolved in
+  st.classes <- { class_; subject; class_span; evidence } :: st.classes;
+  evidence
+
+let require st scope capability span what =
+  if not (List.mem capability scope.capabilities) then
+    report st.env span
+      (sprintf "%s needs capability %s, which is not in scope" what
+         (T.short capability))
+
+let instantiate scheme =
+  let mapping = List.map (fun name -> (name, T.fresh ())) scheme.variables in
+  (T.substitute mapping scheme.type_, mapping)
+
+let global st scope id span what =
+  match Hashtbl.find_opt st.g.values id with
+  | Some (Function scheme) ->
+      let type_, mapping = instantiate scheme in
+      let evidence =
+        List.map
+          (function
+            | Capability capability ->
+                require st scope capability span what;
+                ref (Typed.Implicit capability)
+            | Class (class_, variable) ->
+                constrain st class_ (List.assoc variable mapping) span)
+          scheme.context
+      in
+      node (Typed.Global { name = id; evidence }) type_ span
+  | Some (Method { class_; parameter; scheme }) ->
+      let type_, mapping = instantiate scheme in
+      let evidence = constrain st class_ (List.assoc parameter mapping) span in
+      node (Typed.Method { class_; name = T.short id; evidence }) type_ span
+  | None -> invalid span
+
+let constructor_type (c : constructor) =
+  let mapping = List.map (fun name -> (name, T.fresh ())) c.parameters in
+  let result =
+    T.apply (T.Con c.type_id) (List.map (fun name -> T.Rigid name) c.parameters)
+  in
+  (List.map (T.substitute mapping) c.arguments, T.substitute mapping result)
+
+let constructor_value st id span =
+  match Hashtbl.find_opt st.g.constructors id with
+  | Some c ->
+      let arguments, result = constructor_type c in
+      node
+        (Typed.Constructor
+           {
+             name = id;
+             tag = c.tag;
+             arity = List.length arguments;
+             fields = c.fields;
+           })
+        (arrows arguments result) span
+  | None -> invalid span
+
+let operation_value st scope capability name span =
+  match
+    Option.bind
+      (Hashtbl.find_opt st.g.capabilities capability)
+      (List.assoc_opt name)
+  with
+  | Some scheme ->
+      require st scope capability span (T.short capability ^ "." ^ name);
+      node
+        (Typed.Operation { capability; name })
+        (fst (instantiate scheme))
+        span
+  | None -> invalid span
+
+let constructor_id st (path : path) =
+  match path.value with
+  | [ name ] ->
+      Option.map
+        (fun owner -> owner ^ "." ^ name)
+        (Check.owner_of st.env (fun i -> i.constructors) name)
+  | names -> (
+      let member = Check.last names in
+      match Check.lookup_member st.env (Check.init names) member with
+      | Found (Member owner) -> Some (owner ^ "." ^ member)
+      | _ -> None)
+
+let int_literal st span text =
+  match
+    Int64.of_string_opt (String.concat "" (String.split_on_char '_' text))
+  with
+  | Some value -> value
+  | None ->
+      report st.env span "integer literal out of range";
+      0L
+
+let literal shape arity = { Patterns.shape; arity; siblings = None }
+
+let tuple arity =
+  { Patterns.shape = Tuple; arity; siblings = Some [ (Patterns.Tuple, arity) ] }
+
+let rec pattern st b (p : pattern) expected : Typed.pattern * Patterns.t =
+  match p.value with
+  | Wildcard -> (Typed.Wildcard, Patterns.Any)
+  | Variable_pattern name ->
+      b.bindings <- (name, expected) :: b.bindings;
+      (Typed.Bind name, Any)
+  | Int_pattern text ->
+      expect st p.span ~expected T.int;
+      ( Typed.Int (int_literal st p.span text),
+        Constructor (literal (Literal text) 0, []) )
+  | Text_pattern text ->
+      expect st p.span ~expected T.text;
+      (Typed.Text text, Constructor (literal (Literal (quote text)) 0, []))
+  | Unit_pattern ->
+      expect st p.span ~expected T.unit;
+      (Typed.Unit, Constructor (tuple 0, []))
+  | Tuple_pattern patterns ->
+      let types = List.map (fun _ -> T.fresh ()) patterns in
+      expect st p.span ~expected (T.Tuple types);
+      let typed, analysed =
+        List.split (List.map2 (pattern st b) patterns types)
+      in
+      (Typed.Tuple typed, Constructor (tuple (List.length patterns), analysed))
+  | List_pattern patterns ->
+      let element = T.fresh () in
+      expect st p.span ~expected (T.list element);
+      let typed, analysed =
+        List.split (List.map (fun p -> pattern st b p element) patterns)
+      in
+      ( Typed.List typed,
+        Constructor (literal List (List.length patterns), analysed) )
+  | Constructor_pattern (path, arguments) -> (
+      let ignore_arguments () =
+        b.complete <- false;
+        List.iter (fun a -> ignore (pattern st b a (T.fresh ()))) arguments;
+        (Typed.Wildcard, Patterns.Any)
+      in
+      match
+        Option.bind (constructor_id st path)
+          (Hashtbl.find_opt st.g.constructors)
+      with
+      | None -> ignore_arguments ()
+      | Some c ->
+          let types, result = constructor_type c in
+          expect st p.span ~expected result;
+          let arity = List.length types in
+          if arity <> List.length arguments then (
+            report st.env p.span
+              (sprintf "%s takes %s, found %d" (dotted path.value)
+                 (plural arity "argument") (List.length arguments));
+            ignore_arguments ())
+          else
+            let typed, analysed =
+              List.split (List.map2 (pattern st b) arguments types)
+            in
+            ( Typed.Constructor { name = c.id; tag = c.tag; arguments = typed },
+              Constructor
+                ( {
+                    shape = Variant (T.short c.id);
+                    arity;
+                    siblings = Some c.siblings;
+                  },
+                  analysed ) ))
+
+let new_bound () = { bindings = []; complete = true }
+
+(* Every row is a case, with its span for "unreachable case"; [incomplete] is
+   called with the cases no row matches. *)
+let coverage st rows incomplete =
+  ignore
+    (List.fold_left
+       (fun previous (span, row) ->
+         if not (Patterns.useful previous row) then
+           report st.env span "unreachable case";
+         previous @ [ row ])
+       [] rows);
+  let width = match rows with (_, row) :: _ -> List.length row | [] -> 0 in
+  match Patterns.missing (List.map snd rows) width with
+  | [] -> ()
+  | missing ->
+      incomplete
+        (String.concat ", "
+           (List.map Patterns.show_row
+              (List.filteri (fun index _ -> index < 3) missing)))
+
+let resolve_field st p =
+  let no_field () =
+    if Hashtbl.mem st.env.all_fields p.field then
+      report st.env p.field_span
+        (sprintf "%s has no field %s" (T.show p.record) p.field);
+    T.unify p.result T.Error
+  in
+  match T.spine p.record with
+  | T.Var _, _ -> false
+  | T.Error, _ ->
+      T.unify p.result T.Error;
+      true
+  | T.Con id, arguments ->
+      (match Hashtbl.find_opt st.g.types id with
+      | Some { parameters; definition = Record fields }
+        when List.length parameters = List.length arguments -> (
+          match List.assoc_opt p.field fields with
+          | Some type_ ->
+              expect st p.field_span ~expected:p.result
+                (T.substitute (List.combine parameters arguments) type_)
+          | None -> no_field ())
+      | _ -> no_field ());
+      true
+  | _ ->
+      no_field ();
+      true
+
+let field st record field result field_span =
+  let pending = { record; field; result; field_span } in
+  if not (resolve_field st pending) then st.fields <- pending :: st.fields
+
+let group_equations (equations : equation list) =
+  List.fold_right
+    (fun (equation : equation) groups ->
+      match groups with
+      | (name, group) :: rest when name = equation.value.name.value ->
+          (name, equation :: group) :: rest
+      | _ -> (equation.value.name.value, [ equation ]) :: groups)
+    equations []
+
+let rec infer st scope (e : expression) : Typed.expression =
+  let span = e.span in
+  match e.value with
+  | Variable name -> (
+      match List.assoc_opt name scope.locals with
+      | Some type_ -> node (Typed.Local name) type_ span
+      | None -> (
+          match Check.owner_of st.env (fun i -> i.values) name with
+          | Some owner -> global st scope (owner ^ "." ^ name) span name
+          | None -> invalid span))
+  | Constructor name -> (
+      match Check.owner_of st.env (fun i -> i.constructors) name with
+      | Some owner -> constructor_value st (owner ^ "." ^ name) span
+      | None -> invalid span)
+  | Int text -> node (Typed.Int (int_literal st span text)) T.int span
+  | Float text ->
+      node
+        (Typed.Float
+           (float_of_string (String.concat "" (String.split_on_char '_' text))))
+        T.float span
+  | Text parts ->
+      node
+        (Typed.Text
+           (List.map
+              (function
+                | Literal literal -> Typed.Literal literal.value
+                | Interpolation part -> Typed.Part (show_call st scope part))
+              parts))
+        T.text span
+  | Field_function name ->
+      let record = T.fresh () and result = T.fresh () in
+      field st record name result span;
+      node (Typed.Field_function name) (T.Arrow (record, result)) span
+  | Unit -> node Typed.Unit T.unit span
+  | Tuple items ->
+      let items = List.map (infer st scope) items in
+      node (Typed.Tuple items)
+        (T.Tuple (List.map (fun (item : Typed.expression) -> item.type_) items))
+        span
+  | List_literal items ->
+      let element = T.fresh () in
+      let items = List.map (fun item -> check st scope item element) items in
+      node (Typed.List items) (T.list element) span
+  | Access (target, member) -> (
+      match Check.qualifiers_of target with
+      | Some qualifiers -> (
+          match Check.lookup_member st.env qualifiers member.value with
+          | Found (Member owner) ->
+              let id = owner ^ "." ^ member.value in
+              if Check.is_upper member.value then constructor_value st id span
+              else
+                global st scope id span (dotted (qualifiers @ [ member.value ]))
+          | Found (Operation { capability; operation }) ->
+              operation_value st scope capability operation span
+          | _ -> invalid span)
+      | None ->
+          let target = infer st scope target in
+          let result = T.fresh () in
+          field st target.type_ member.value result member.span;
+          node (Typed.Field (target, member.value)) result span)
+  | Application (callee, arguments) ->
+      apply st scope (infer st scope callee) arguments span
+  | Try operand -> try_ st scope operand span
+  | Not operand -> node (Typed.Not (check st scope operand T.bool)) T.bool span
+  | Binary (operator, left, right) -> binary st scope operator left right span
+  | Update (target, updates) ->
+      let target = infer st scope target in
+      let updates =
+        List.map
+          (fun ((name : name), value) ->
+            let type_ = T.fresh () in
+            field st target.type_ name.value type_ name.span;
+            (name.value, check st scope value type_))
+          updates
+      in
+      node (Typed.Update (target, updates)) target.type_ span
+  | When _ | If _ | Lambda _ | Block _ -> check st scope e (T.fresh ())
+  | Handler (path, equations) -> handler st scope path equations span
+
+and check st scope (e : expression) expected : Typed.expression =
+  let span = e.span in
+  match e.value with
+  | If (condition, then_branch, else_branch) ->
+      let condition = check st scope condition T.bool in
+      let then_branch = check st scope then_branch expected in
+      let else_branch = check st scope else_branch expected in
+      node (Typed.If (condition, then_branch, else_branch)) expected span
+  | When (subject, branches) ->
+      let subject = infer st scope subject in
+      let complete = ref true in
+      let branches =
+        List.map
+          (fun ((p : pattern), body) ->
+            let b = new_bound () in
+            let typed, analysed = pattern st b p subject.type_ in
+            if not b.complete then complete := false;
+            let body =
+              check st
+                { scope with locals = b.bindings @ scope.locals }
+                body expected
+            in
+            ((p.span, [ analysed ]), (typed, body)))
+          branches
+      in
+      if !complete then
+        coverage st (List.map fst branches) (fun missing ->
+            report st.env span ("when does not cover " ^ missing));
+      node (Typed.When (subject, List.map snd branches)) expected span
+  | Lambda (parameters, body) ->
+      let arguments = List.map (fun _ -> T.fresh ()) parameters in
+      let result = T.fresh () in
+      let type_ = arrows arguments result in
+      expect st span ~expected type_;
+      let b = new_bound () in
+      let patterns = List.map2 (pattern st b) parameters arguments in
+      let body =
+        check st
+          {
+            scope with
+            locals = b.bindings @ scope.locals;
+            return = Some result;
+          }
+          body result
+      in
+      if b.complete then
+        coverage st
+          [ (span, List.map snd patterns) ]
+          (fun missing ->
+            report st.env span ("lambda does not cover " ^ missing));
+      node (Typed.Lambda (List.map fst patterns, body)) type_ span
+  | Block statements -> block st scope statements expected span
+  | Binary (operator, left, right) ->
+      let typed = binary st scope ~expected operator left right span in
+      expect st span ~expected typed.type_;
+      typed
+  | _ ->
+      let typed = infer st scope e in
+      expect st span ~expected typed.type_;
+      typed
+
+and apply st scope callee arguments span =
+  let rec go type_ typed = function
+    | [] -> (type_, List.rev typed)
+    | (argument : expression) :: rest -> (
+        match T.repr type_ with
+        | T.Arrow (parameter, result) ->
+            go result (check st scope argument parameter :: typed) rest
+        | T.Var _ ->
+            let parameter = T.fresh () and result = T.fresh () in
+            T.unify type_ (T.Arrow (parameter, result));
+            go result (check st scope argument parameter :: typed) rest
+        | T.Error -> go T.Error (infer st scope argument :: typed) rest
+        | other ->
+            report st.env argument.span
+              (sprintf "too many arguments: %s is not a function" (T.show other));
+            go T.Error (infer st scope argument :: typed) rest)
+  in
+  let type_, arguments = go callee.type_ [] arguments in
+  node (Typed.Apply (callee, arguments)) type_ span
+
+and try_ st scope operand span =
+  let operand = infer st scope operand in
+  let shape type_ =
+    match T.spine type_ with
+    | T.Con "Prelude.Result", [ _; _ ] -> `Result
+    | T.Con "Prelude.Maybe", [ _ ] -> `Maybe
+    | T.Error, _ -> `Error
+    | T.Var _, _ -> `Unknown
+    | _ -> `Other
+  in
+  let type_ =
+    match scope.return with
+    | None ->
+        report st.env span "try outside a function";
+        T.Error
+    | Some return -> (
+        let value = T.fresh () in
+        let wrong_return expected =
+          let show = T.printer () in
+          let message =
+            let operand_type = show operand.type_ in
+            let expected = show expected in
+            sprintf "try on %s needs the function to return %s, found %s"
+              operand_type expected (show return)
+          in
+          try T.unify return expected
+          with T.Mismatch -> report st.env span message
+        in
+        match
+          match shape operand.type_ with
+          | `Unknown -> shape return
+          | known -> known
+        with
+        | `Result ->
+            let error = T.fresh () in
+            expect st operand.span ~expected:(T.result value error)
+              operand.type_;
+            wrong_return (T.result (T.fresh ()) error);
+            value
+        | `Maybe ->
+            expect st operand.span ~expected:(T.maybe value) operand.type_;
+            wrong_return (T.maybe (T.fresh ()));
+            value
+        | `Error -> T.Error
+        | `Unknown | `Other ->
+            report st.env operand.span
+              (sprintf "try needs a Result or a Maybe, found %s"
+                 (T.show operand.type_));
+            T.Error)
+  in
+  node (Typed.Try operand) type_ span
+
+(* Both operands share one type. When they disagree, or disagree with the
+   [expected] type of an arithmetic result, one error goes to the operand
+   that is out of line: [items + 1] against [Int] reports [items] only. *)
+and binary st scope ?expected (operator : name) left right span =
+  let same ?expected () =
+    let left = infer st scope left and right = infer st scope right in
+    let fits type_ (operand : Typed.expression) =
+      try
+        T.unify type_ operand.type_;
+        true
+      with T.Mismatch -> false
+    in
+    let type_ =
+      if fits left.type_ right then (
+        Option.iter
+          (fun expected -> expect st span ~expected left.type_)
+          expected;
+        left.type_)
+      else
+        match expected with
+        | Some expected when fits expected left ->
+            expect st right.span ~expected right.type_;
+            expected
+        | Some expected when fits expected right ->
+            expect st left.span ~expected left.type_;
+            expected
+        | _ ->
+            expect st right.span ~expected:left.type_ right.type_;
+            left.type_
+    in
+    (left, right, type_)
+  in
+  let method_ class_ name operand type_ =
+    let evidence = constrain st class_ operand operator.span in
+    node (Typed.Method { class_; name; evidence }) type_ operator.span
+  in
+  let arithmetic class_ name =
+    let left, right, type_ = same ?expected () in
+    let callee = method_ class_ name type_ (arrows [ type_; type_ ] type_) in
+    node
+      (Typed.Apply (callee, [ left; right ]))
+      (Option.value expected ~default:type_)
+      span
+  in
+  match operator.value with
+  | "+" -> arithmetic num_class "add"
+  | "-" -> arithmetic num_class "subtract"
+  | "*" -> arithmetic num_class "multiply"
+  | "/" -> arithmetic num_class "divide"
+  | "%" -> arithmetic num_class "remainder"
+  | "++" -> arithmetic append_class "append"
+  | ("==" | "!=") as equality ->
+      let left, right, type_ = same () in
+      ignore (constrain st eq_class type_ operator.span);
+      node
+        (if equality = "==" then Typed.Equal (left, right)
+         else Typed.Not_equal (left, right))
+        T.bool span
+  | "<" | "<=" | ">" | ">=" ->
+      let left, right, type_ = same () in
+      let compare =
+        method_ ord_class "compare" type_ (arrows [ type_; type_ ] T.int)
+      in
+      node
+        (Typed.Compare { operator = operator.value; compare; left; right })
+        T.bool span
+  | ("and" | "or") as connective ->
+      let left = check st scope left T.bool in
+      let right = check st scope right T.bool in
+      node
+        (if connective = "and" then Typed.And (left, right)
+         else Typed.Or (left, right))
+        T.bool span
+  | "|>" ->
+      let left = infer st scope left in
+      let result = T.fresh () in
+      let right = check st scope right (T.Arrow (left.type_, result)) in
+      node (Typed.Pipe (left, right)) result span
+  | (">>" | "<<") as composition ->
+      let a = T.fresh () and b = T.fresh () and c = T.fresh () in
+      let forward = composition = ">>" in
+      let first = T.Arrow (a, b) and second = T.Arrow (b, c) in
+      let left = check st scope left (if forward then first else second) in
+      let right = check st scope right (if forward then second else first) in
+      node (Typed.Compose { forward; left; right }) (T.Arrow (a, c)) span
+  | _ -> invalid span
+
+and show_call st scope part =
+  let part = infer st scope part in
+  let evidence = constrain st show_class part.type_ part.span in
+  let callee =
+    node
+      (Typed.Method { class_ = show_class; name = "show"; evidence })
+      (T.Arrow (part.type_, T.text))
+      part.span
+  in
+  node (Typed.Apply (callee, [ part ])) T.text part.span
+
+and handler st scope (path : path) equations span =
+  match Check.lookup_type st.env path.value with
+  | Found { kind = Capability_kind; id; _ } ->
+      let operations =
+        Option.value ~default:[] (Hashtbl.find_opt st.g.capabilities id)
+      in
+      let groups = group_equations equations in
+      let defined =
+        List.filter_map
+          (fun (name, equations) ->
+            Option.map
+              (fun scheme ->
+                let mapping =
+                  List.map (fun v -> (v, unique v)) scheme.variables
+                in
+                ( name,
+                  clauses st scope equations
+                    (T.substitute mapping scheme.type_)
+                    name ))
+              (List.assoc_opt name operations))
+          groups
+      in
+      List.iter
+        (fun (name, _) ->
+          if not (List.mem_assoc name groups) then
+            report st.env path.span
+              (sprintf "handler for %s does not define %s" (T.short id) name))
+        operations;
+      node
+        (Typed.Handler { capability = id; operations = defined })
+        (T.Con id) span
+  | _ -> invalid span
+
+and clauses st scope (equations : equation list) type_ name : Typed.clause list
+    =
+  let first = List.hd equations in
+  let count = List.length first.value.parameters in
+  let rec peel type_ count =
+    if count = 0 then ([], type_)
+    else
+      match T.repr type_ with
+      | T.Arrow (argument, result) ->
+          let arguments, result = peel result (count - 1) in
+          (argument :: arguments, result)
+      | T.Var _ ->
+          let argument = T.fresh () and result = T.fresh () in
+          T.unify type_ (T.Arrow (argument, result));
+          peel type_ count
+      | T.Error -> (List.init count (fun _ -> T.Error), T.Error)
+      | _ -> raise Exit
+  in
+  let arguments, result =
+    try peel type_ count
+    with Exit ->
+      let rec takes type_ =
+        match T.repr type_ with
+        | T.Arrow (_, result) -> 1 + takes result
+        | _ -> 0
+      in
+      report st.env first.value.name.span
+        (sprintf "%s has %s, but its type %s takes %d" name
+           (plural count "parameter") (T.show type_) (takes type_));
+      (List.init count (fun _ -> T.Error), T.Error)
+  in
+  let complete = ref true in
+  let checked =
+    List.map
+      (fun (equation : equation) ->
+        let { name = equation_name; parameters; body } = equation.value in
+        if List.length parameters <> count then (
+          report st.env equation_name.span
+            (sprintf "equations of %s have different numbers of parameters" name);
+          complete := false;
+          (None, { Typed.parameters = []; body = invalid body.span }))
+        else
+          let b = new_bound () in
+          let patterns = List.map2 (pattern st b) parameters arguments in
+          if not b.complete then complete := false;
+          let body =
+            check st
+              {
+                scope with
+                locals = b.bindings @ scope.locals;
+                return = Some result;
+              }
+              body result
+          in
+          ( Some (equation.span, List.map snd patterns),
+            { Typed.parameters = List.map fst patterns; body } ))
+      equations
+  in
+  if !complete then
+    coverage st (List.filter_map fst checked) (fun missing ->
+        report st.env first.value.name.span
+          (sprintf "equations of %s do not cover %s" name missing));
+  List.map snd checked
+
+and block st scope statements expected span =
+  let rec go scope (statements : statement list) =
+    match statements with
+    | [] -> ([], invalid span)
+    | [ { value = Expression last; _ } ] -> ([], check st scope last expected)
+    | statement :: rest -> (
+        let continue scope typed =
+          let statements, last = go scope rest in
+          (typed :: statements, last)
+        in
+        match statement.value with
+        | With handlers ->
+            let handlers =
+              List.filter_map
+                (fun handler ->
+                  let handler = infer st scope handler in
+                  match T.spine handler.type_ with
+                  | T.Con id, [] when Hashtbl.mem st.g.capabilities id ->
+                      Some (id, handler)
+                  | T.Error, _ -> None
+                  | _ ->
+                      report st.env handler.span
+                        (sprintf "with needs a handler, found %s"
+                           (T.show handler.type_));
+                      None)
+                handlers
+            in
+            continue
+              {
+                scope with
+                capabilities = List.map fst handlers @ scope.capabilities;
+              }
+              (Typed.With handlers)
+        | Binding (p, value) ->
+            let value = infer st scope value in
+            let b = new_bound () in
+            let typed, analysed = pattern st b p value.type_ in
+            if b.complete then
+              coverage st
+                [ (p.span, [ analysed ]) ]
+                (fun missing ->
+                  report st.env p.span
+                    (sprintf "binding does not cover %s; use when or try"
+                       missing));
+            continue
+              { scope with locals = b.bindings @ scope.locals }
+              (Typed.Binding (typed, value))
+        | Local_equation first ->
+            let name = first.value.name.value in
+            let rec take equations = function
+              | { value = Local_equation equation; _ } :: rest
+                when equation.value.name.value = name ->
+                  take (equation :: equations) rest
+              | rest -> (List.rev equations, rest)
+            in
+            let equations, rest = take [ first ] rest in
+            let type_ = T.fresh () in
+            let scope = { scope with locals = (name, type_) :: scope.locals } in
+            let typed =
+              Typed.Local_function (name, clauses st scope equations type_ name)
+            in
+            let statements, last = go scope rest in
+            (typed :: statements, last)
+        | Expression value ->
+            continue scope (Typed.Expression (check st scope value T.unit)))
+  in
+  let statements, last = go scope statements in
+  node (Typed.Block (statements @ [ Typed.Expression last ])) expected span
+
+let components st type_ =
+  let head, arguments = T.spine type_ in
+  match head with
+  | T.Tuple types ->
+      List.mapi
+        (fun index type_ -> (sprintf "element %d" (index + 1), type_))
+        types
+  | T.Con id -> (
+      match Hashtbl.find_opt st.g.types id with
+      | Some { parameters; definition }
+        when List.length parameters = List.length arguments -> (
+          let substitute = T.substitute (List.combine parameters arguments) in
+          match definition with
+          | Record fields ->
+              List.map
+                (fun (name, type_) -> ("field " ^ name, substitute type_))
+                fields
+          | Sum variants ->
+              List.concat_map
+                (fun (name, types) ->
+                  List.map
+                    (fun type_ -> ("variant " ^ name, substitute type_))
+                    types)
+                variants
+          | Primitive_type ->
+              List.map (fun argument -> ("an element", argument)) arguments
+          | Handler_type -> [])
+      | _ -> [])
+  | _ -> []
+
+(* What keeps a type from having Eq, as a noun, if anything does. *)
+let rec lacking_eq st visiting type_ =
+  match T.spine type_ with
+  | T.Arrow _, _ -> Some "a function"
+  | T.Con id, _ when Hashtbl.mem st.g.capabilities id -> Some "a handler"
+  | T.Rigid name, _ when not (List.mem (eq_class, name) st.context) ->
+      Some ("the type variable " ^ T.rigid_name name)
+  | T.Con id, _ when List.mem id visiting -> None
+  | head, _ ->
+      let visiting =
+        match head with T.Con id -> id :: visiting | _ -> visiting
+      in
+      List.find_map
+        (fun (_, part) -> lacking_eq st visiting part)
+        (components st type_)
+
+let eq_message st type_ noun =
+  let shown = T.show type_ in
+  match T.spine type_ with
+  | T.Rigid name, _ ->
+      let name = T.rigid_name name in
+      sprintf "%s has no Eq instance; add Eq %s to the context" name name
+  | (T.Arrow _ | T.Con _), _ when components st type_ = [] ->
+      sprintf "%s has no Eq: it is %s" shown noun
+  | head, _ -> (
+      let visiting = match head with T.Con id -> [ id ] | _ -> [] in
+      match
+        List.find_opt
+          (fun (_, part) -> lacking_eq st visiting part <> None)
+          (components st type_)
+      with
+      | Some (label, part) ->
+          let direct =
+            match T.spine part with
+            | (T.Arrow _ | T.Rigid _), _ -> true
+            | T.Con id, _ -> Hashtbl.mem st.g.capabilities id
+            | _ -> false
+          in
+          sprintf "%s has no Eq: %s %s %s" shown label
+            (if direct then "is" else "holds")
+            noun
+      | None -> sprintf "%s has no Eq: it holds %s" shown noun)
+
+let solve st c =
+  let type_ = T.zonk c.subject in
+  let name = T.short c.class_ in
+  match fst (T.spine type_) with
+  | T.Error -> ()
+  | T.Var _ ->
+      report st.env c.class_span
+        (sprintf "cannot tell which %s instance to use" name)
+  | _ when c.class_ = eq_class -> (
+      match lacking_eq st [] type_ with
+      | None -> (
+          c.evidence :=
+            match type_ with
+            | T.Rigid variable -> Typed.Implicit (eq_class ^ " " ^ variable)
+            | _ -> Structural)
+      | Some noun -> report st.env c.class_span (eq_message st type_ noun))
+  | T.Rigid variable ->
+      if List.mem (c.class_, variable) st.context then
+        c.evidence := Implicit (c.class_ ^ " " ^ variable)
+      else
+        let shown = T.rigid_name variable in
+        report st.env c.class_span
+          (if String.contains variable '#' then
+             sprintf "%s has no %s instance" shown name
+           else
+             sprintf "%s has no %s instance; add %s %s to the context" shown
+               name name shown)
+  | T.Con id when Hashtbl.mem st.g.instances (c.class_, id) ->
+      c.evidence := Instance { class_ = c.class_; type_ = id }
+  | _ ->
+      report st.env c.class_span
+        (sprintf "%s has no %s instance" (T.show type_) name)
+
+let finish st =
+  let rec settle () =
+    let before = List.length st.fields in
+    st.fields <- List.filter (fun p -> not (resolve_field st p)) st.fields;
+    if List.length st.fields < before then settle ()
+  in
+  settle ();
+  List.iter
+    (fun p ->
+      report st.env p.field_span
+        (sprintf "cannot tell which record has field %s" p.field);
+      T.unify p.result T.Error)
+    (List.rev st.fields);
+  st.fields <- [];
+  List.iter (solve st) (List.rev st.classes);
+  st.classes <- []
+
+let entry_name = function
+  | Capability capability -> capability
+  | Class (class_, variable) -> class_ ^ " " ^ variable
+
+let checked g env context check =
+  let st = { g; env; context; fields = []; classes = [] } in
+  let result = check st in
+  finish st;
+  result
+
+let no_scope = { locals = []; capabilities = []; return = None }
+
+let check_module g (env : Check.env) : Typed.module_ =
+  let here = env.module_.name in
+  let rec walk declarations =
+    match declarations with
+    | [] -> []
+    | (declaration : declaration) :: rest -> (
+        let keep typed rest = typed :: walk rest in
+        match declaration.value with
+        | Signature signature -> (
+            let name = signature.value.subject.value in
+            let rec take equations = function
+              | { value = Equation equation; _ } :: rest
+                when equation.value.name.value = name ->
+                  take (equation :: equations) rest
+              | rest -> (List.rev equations, rest)
+            in
+            let equations, rest = take [] rest in
+            match Hashtbl.find_opt g.values (qualify env name) with
+            | Some (Function scheme) ->
+                let classes, capabilities =
+                  List.partition_map
+                    (function
+                      | Class (class_, variable) -> Left (class_, variable)
+                      | Capability capability -> Right capability)
+                    scheme.context
+                in
+                let clauses =
+                  if equations = [] then []
+                  else
+                    checked g env classes (fun st ->
+                        clauses st
+                          { no_scope with capabilities }
+                          equations scheme.type_ name)
+                in
+                keep
+                  (Typed.Function
+                     {
+                       name = qualify env name;
+                       implicits = List.map entry_name scheme.context;
+                       clauses;
+                     })
+                  rest
+            | _ -> walk rest)
+        | Test { description; body } ->
+            keep
+              (Typed.Test
+                 {
+                   description = description.value;
+                   body =
+                     checked g env [] (fun st -> check st no_scope body T.bool);
+                 })
+              rest
+        | Class { name; parameter; methods } ->
+            let class_ = qualify env name.value in
+            let defaults =
+              List.filter_map
+                (fun ((signature : signature), equations) ->
+                  let method_ = signature.value.subject.value in
+                  match Hashtbl.find_opt g.values (qualify env method_) with
+                  | Some (Method { scheme; _ }) when equations <> [] ->
+                      Some
+                        ( method_,
+                          checked g env
+                            [ (class_, parameter.value) ]
+                            (fun st ->
+                              clauses st no_scope equations scheme.type_ method_)
+                        )
+                  | _ -> None)
+                methods
+            in
+            keep
+              (Typed.Class
+                 {
+                   name = class_;
+                   methods =
+                     List.map
+                       (fun ((signature : signature), _) ->
+                         signature.value.subject.value)
+                       methods;
+                   defaults;
+                   implicit = class_ ^ " " ^ parameter.value;
+                 })
+              rest
+        | Instance { class_name; equations; _ } -> (
+            match Hashtbl.find_opt g.heads (here, declaration.span.start) with
+            | None -> walk rest
+            | Some (class_, type_id, variables) ->
+                let info = Hashtbl.find g.classes class_ in
+                let head =
+                  T.apply (T.Con type_id) (List.map unique variables)
+                in
+                let groups = group_equations equations in
+                let methods =
+                  List.filter_map
+                    (fun (method_, equations) ->
+                      Option.map
+                        (fun scheme ->
+                          let mapping =
+                            List.map
+                              (fun variable ->
+                                ( variable,
+                                  if variable = info.parameter then head
+                                  else unique variable ))
+                              scheme.variables
+                          in
+                          ( method_,
+                            checked g env [] (fun st ->
+                                clauses st no_scope equations
+                                  (T.substitute mapping scheme.type_)
+                                  method_) ))
+                        (List.assoc_opt method_ info.methods))
+                    groups
+                in
+                if not env.module_.std then
+                  List.iter
+                    (fun (method_, _) ->
+                      if
+                        not
+                          (List.mem_assoc method_ groups
+                          || List.mem method_ info.defaults)
+                      then
+                        report env class_name.span
+                          (sprintf "instance %s %s has no method %s"
+                             (T.short class_) (T.show head) method_))
+                    info.methods;
+                keep (Typed.Instance { class_; type_ = type_id; methods }) rest)
+        | Type _ | Capability _ | Equation _ -> walk rest)
+  in
+  { name = here; declarations = walk env.module_.file.declarations }
+
+let check_main g (env : Check.env) std_modules =
+  List.iter
+    (fun (declaration : declaration) ->
+      match declaration.value with
+      | Signature
+          ({ value = { subject = { value = "main"; span }; _ }; _ } as signature)
+        ->
+          (match Hashtbl.find_opt g.values (qualify env "main") with
+          | Some (Function { type_; _ })
+            when (not (has_error type_))
+                 && type_ <> T.Arrow (T.list T.text, T.unit) ->
+              report env span "main must have type List Text -> ()"
+          | _ -> ());
+          List.iter
+            (fun (constraint_ : type_) ->
+              let names =
+                match constraint_.value with
+                | Type_name names
+                | Type_application ({ value = Type_name names; _ }, _) ->
+                    Some names
+                | _ -> None
+              in
+              match Option.map (Check.lookup_type env) names with
+              | Some (Found { kind = Capability_kind; id; _ })
+                when List.mem (module_of id) std_modules ->
+                  ()
+              | Some (Found { kind = Capability_kind | Class_kind; _ }) ->
+                  report env constraint_.span
+                    (sprintf
+                       "main may only require standard capabilities, not %s"
+                       (match names with
+                       | Some names -> dotted names
+                       | None -> ""))
+              | _ -> ())
+            signature.value.context
+      | _ -> ())
+    env.module_.file.declarations
+
+type result = {
+  files : (string * string * (Span.t * string) list) list;
+  modules : Typed.module_ list;
+}
+
+let program ?std root_path root_source =
+  let envs = Check.program ?std root_path root_source in
+  let g =
+    {
+      types = Hashtbl.create 64;
+      constructors = Hashtbl.create 64;
+      values = Hashtbl.create 64;
+      capabilities = Hashtbl.create 16;
+      classes = Hashtbl.create 16;
+      instances = Hashtbl.create 16;
+      heads = Hashtbl.create 16;
+    }
+  in
+  List.iter (register_types g) envs;
+  List.iter (register g) envs;
+  List.iter (register_instances g) envs;
+  let modules = List.map (check_module g) envs in
+  let std_modules =
+    List.filter_map
+      (fun (env : Check.env) ->
+        if env.module_.std then Some env.module_.name else None)
+      envs
+  in
+  check_main g (List.hd envs) std_modules;
+  { files = Check.errors envs; modules }

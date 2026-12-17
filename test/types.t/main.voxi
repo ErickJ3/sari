@@ -1,0 +1,7 @@
+use Console
+
+capability Audit
+  record : Text -> ()
+
+main : Console, Audit, Ord a => List a -> Int
+main _ = 0

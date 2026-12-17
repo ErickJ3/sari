@@ -1,4 +1,4 @@
 use A
 
-main : Int
-main = A.a
+root : Int
+root = A.a

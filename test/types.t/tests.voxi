@@ -1,0 +1,5 @@
+test "a number is not a test" =
+  1 + 2
+
+test "a comparison is" =
+  1 + 2 == 3

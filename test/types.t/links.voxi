@@ -1,0 +1,52 @@
+use Net, Clock, Console, List
+
+type Status
+  = Alive Int Clock.Duration
+  | Dead Text
+
+type Report =
+  url : Text
+  status : Status
+
+type Tally =
+  alive : Int
+  dead : Int
+
+check : Net, Clock => Text -> Report
+check url =
+  started = Clock.now ()
+  status =
+    when Net.get url is
+      Ok response -> Alive response.code (Clock.now () - started)
+      Err problem -> Dead (Net.describe problem)
+  Report url status
+
+line : Report -> Text
+line report =
+  Console.print "checking {report.url}"
+  when report.status is
+    Alive code took -> "{report.url}  {code}  {took.millis} ms"
+    Dead reason -> "{report.url}  DEAD  {reason}"
+
+count : Tally -> Status -> Tally
+count tally (Alive _ _) = tally with alive = tally.alive + 1
+count tally (Dead _) = tally with dead = tally.dead + 1
+
+main : Net, Clock, Console => List Text -> ()
+main urls =
+  reports = urls |> List.map_together check
+  reports |> List.each (line >> Console.print)
+  tally =
+    reports
+      |> List.map .status
+      |> List.fold count (Tally 0 0)
+  Console.print "{tally.alive} alive, {tally.dead} dead"
+
+offline : Net
+offline =
+  Net where
+    get _ = Err Net.Timeout
+
+test "a timeout is reported as dead" =
+  with offline, Clock.fixed 0
+  (check "https://example.org").status == Dead "timeout"

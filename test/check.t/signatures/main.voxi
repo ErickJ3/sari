@@ -6,5 +6,5 @@ helper x = x
 
 waiting : Int -> Int
 
-main : Int
-main = Lib.ready
+root : Int
+root = Lib.ready
