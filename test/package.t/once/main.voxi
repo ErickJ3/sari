@@ -1,4 +1,4 @@
 use Faulty, Faulty.Inner
 
-main : Int
-main = Faulty.value + Faulty.Inner.x
+value : Int
+value = Faulty.value + Faulty.Inner.x

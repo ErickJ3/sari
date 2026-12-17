@@ -1,4 +1,4 @@
 use Json
 
-main : Int
-main = 1
+value : Int
+value = 1

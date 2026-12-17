@@ -31,9 +31,17 @@ let std_prefixes =
 
 let file_urls_allowed () = Sys.getenv_opt "VOXI_ALLOW_FILE_URLS" = Some "1"
 
+(* No whitespace, quotes, ; $ ` or control characters: a URL is copied into
+   voxi.lock and error messages, and must never read as shell text. *)
 let valid_url url =
-  String.starts_with ~prefix:"https://" url
-  || (file_urls_allowed () && String.starts_with ~prefix:"file://" url)
+  (String.starts_with ~prefix:"https://" url
+  || (file_urls_allowed () && String.starts_with ~prefix:"file://" url))
+  && String.for_all
+       (function
+         | 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' -> true
+         | '-' | '.' | '_' | '~' | ':' | '/' | '@' | '%' | '+' -> true
+         | _ -> false)
+       url
 
 let rec contains_dot_dot text =
   String.length text >= 2
@@ -56,6 +64,10 @@ let valid_ref ref_ =
      require Json path "../json"
      require Http git "https://example.com/http.git" "v1.2.0" *)
 let parse_manifest path =
+  (match Unix.lstat path with
+  | { st_kind = S_REG; _ } -> ()
+  | _ -> fail (path ^ " is not a regular file")
+  | exception Unix.Unix_error (Unix.ENOENT, _, _) -> ());
   let text = read path in
   let { Lexer.tokens; errors; _ } = Lexer.tokenize text in
   let at = at path text in
@@ -95,7 +107,9 @@ let parse_manifest path =
               let url_span = snd url and ref_span = snd ref_ in
               let url = literal url and ref_ = literal ref_ in
               if not (valid_url url) then
-                at url_span "a git URL must start with https://";
+                at url_span
+                  "a git URL starts with https:// and holds only letters, \
+                   digits and - . _ ~ : / @ % +";
               if not (valid_ref ref_) then
                 at ref_span
                   "a git ref is letters, digits, . _ / and -, without .. or a \
@@ -118,28 +132,41 @@ let parse_manifest path =
   | None -> fail (path ^ ": missing package line")
   | Some name -> { name; path; text; requires = List.rev !requires }
 
-let is_commit text =
-  String.length text = 40
+let is_hex length text =
+  String.length text = length
   && String.for_all
        (function '0' .. '9' | 'a' .. 'f' -> true | _ -> false)
        text
 
+let is_commit = is_hex 40
+
 let words line =
   String.split_on_char ' ' (String.trim line) |> List.filter (( <> ) "")
 
+let kind path =
+  try Some (Unix.lstat path).st_kind
+  with Unix.Unix_error (Unix.ENOENT, _, _) -> None
+
 let parse_lock path =
-  if not (Sys.file_exists path) then []
-  else
-    List.concat
-      (List.mapi
-         (fun index line ->
-           match words line with
-           | [] -> []
-           | [ package; url; ref_; commit ] when is_commit commit ->
-               [ { package; url; ref_; commit } ]
-           | _ ->
-               fail (Printf.sprintf "%s:%d: cannot read line" path (index + 1)))
-         (String.split_on_char '\n' (read path)))
+  match kind path with
+  | None -> []
+  | Some Unix.S_REG ->
+      List.fold_left
+        (fun entries (index, line) ->
+          match words line with
+          | [] -> entries
+          | [ package; url; ref_; commit ] when is_commit commit ->
+              if List.exists (fun (e : locked) -> e.package = package) entries
+              then
+                fail
+                  (Printf.sprintf "%s:%d: second line for %s" path index package);
+              { package; url; ref_; commit } :: entries
+          | _ -> fail (Printf.sprintf "%s:%d: cannot read line" path index))
+        []
+        (List.mapi
+           (fun index line -> (index + 1, line))
+           (String.split_on_char '\n' (read path)))
+  | Some _ -> fail (path ^ " is not a regular file")
 
 let cache () =
   match (Sys.getenv_opt "VOXI_CACHE", Sys.getenv_opt "XDG_CACHE_HOME") with
@@ -150,36 +177,89 @@ let cache () =
       | Some home -> Filename.concat (Filename.concat home ".cache") "voxi"
       | None -> fail "cannot find a cache directory: set VOXI_CACHE")
 
-let source_directory commit =
-  Filename.concat (Filename.concat (cache ()) "src") commit
+let url_key url = Digest.to_hex (Digest.string url)
+
+let repository_directory url =
+  Filename.concat (Filename.concat (cache ()) "git") (url_key url ^ ".git")
+
+(* Keyed by URL too, so a lock line cannot pick a tree fetched from another
+   repository. *)
+let source_directory url commit =
+  List.fold_left Filename.concat (cache ()) [ "src"; url_key url; commit ]
 
 let rec make_directory path =
   if not (Sys.file_exists path) then begin
     make_directory (Filename.dirname path);
-    Sys.mkdir path 0o755
+    try Unix.mkdir path 0o755 with Unix.Unix_error (Unix.EEXIST, _, _) -> ()
   end
 
-let git_environment () =
-  Array.append
-    (Array.of_list
-       (List.filter
-          (fun binding -> not (String.starts_with ~prefix:"GIT_" binding))
-          (Array.to_list (Unix.environment ()))))
-    [|
-      "GIT_CONFIG_GLOBAL=/dev/null";
-      "GIT_CONFIG_NOSYSTEM=1";
-      "GIT_TERMINAL_PROMPT=0";
-    |]
+let rec remove_tree path =
+  match kind path with
+  | None -> ()
+  | Some Unix.S_DIR ->
+      Array.iter
+        (fun name -> remove_tree (Filename.concat path name))
+        (Sys.readdir path);
+      Unix.rmdir path
+  | Some _ -> Unix.unlink path
 
-(* Fixed argv and no shell. No user configuration, hooks, symlinks, submodules
-   or transport other than https, so fetching never runs a package's code. *)
-let git arguments =
+(* Written to a new file next to the target, then renamed over it, so a
+   symbolic link at the target is never followed. O_EXCL refuses an existing
+   name, a dangling link included. *)
+let write_file path text =
+  (match kind path with
+  | None | Some Unix.S_REG -> ()
+  | Some _ -> fail (path ^ " is not a regular file"));
+  let rec create attempt =
+    let name = Printf.sprintf "%s.%d.%d.tmp" path (Unix.getpid ()) attempt in
+    try (name, Unix.openfile name [ O_WRONLY; O_CREAT; O_EXCL; O_CLOEXEC ] 0o644)
+    with Unix.Unix_error (Unix.EEXIST, _, _) when attempt < 100 ->
+      create (attempt + 1)
+  in
+  let name, descriptor = create 0 in
+  Fun.protect
+    ~finally:(fun () -> if Sys.file_exists name then Sys.remove name)
+    (fun () ->
+      let channel = Unix.out_channel_of_descr descriptor in
+      Out_channel.output_string channel text;
+      Out_channel.close channel;
+      Unix.rename name path)
+
+let git_environment extra =
+  let inherited =
+    List.filter
+      (fun binding ->
+        not
+          (String.starts_with ~prefix:"GIT_" binding
+          || String.starts_with ~prefix:"SSH_ASKPASS" binding))
+      (Array.to_list (Unix.environment ()))
+  in
+  Array.of_list
+    (inherited
+    @ [
+        "GIT_CONFIG_GLOBAL=/dev/null";
+        "GIT_CONFIG_NOSYSTEM=1";
+        "GIT_TERMINAL_PROMPT=0";
+        (* Set and empty: git then asks no program, not even SSH_ASKPASS. *)
+        "GIT_ASKPASS=";
+      ]
+    @ extra)
+
+(* Fixed argv and no shell. No user configuration, hooks, symlinks, submodules,
+   prompts, credential helpers, redirects or transport other than https, so
+   fetching never runs a package's code. *)
+let git ?(environment = []) ?(quiet = false) arguments =
   let settings =
     [
       "core.hooksPath=/dev/null";
       "core.symlinks=false";
       "core.protectHFS=true";
       "core.protectNTFS=true";
+      "core.askPass=";
+      "credential.helper=";
+      "credential.interactive=false";
+      "http.followRedirects=false";
+      "transfer.fsckObjects=true";
       "submodule.recurse=false";
       "protocol.allow=never";
       "protocol.https.allow=always";
@@ -192,59 +272,172 @@ let git arguments =
       @ arguments)
   in
   let output, input = Unix.pipe ~cloexec:true () in
+  let errors =
+    if quiet then Unix.openfile "/dev/null" [ O_WRONLY; O_CLOEXEC ] 0
+    else Unix.stderr
+  in
   let process =
-    Unix.create_process_env "git" argv (git_environment ()) Unix.stdin input
-      Unix.stderr
+    try
+      Unix.create_process_env "git" argv
+        (git_environment environment)
+        Unix.stdin input errors
+    with Unix.Unix_error (error, _, _) ->
+      Unix.close input;
+      Unix.close output;
+      if quiet then Unix.close errors;
+      fail ("cannot run git: " ^ Unix.error_message error)
   in
   Unix.close input;
+  if quiet then Unix.close errors;
   let channel = Unix.in_channel_of_descr output in
   let text = In_channel.input_all channel in
   In_channel.close channel;
   match Unix.waitpid [] process with
-  | _, Unix.WEXITED 0 -> Some (String.trim text)
+  | _, Unix.WEXITED 0 -> Some text
   | _ -> None
 
-let checkout ~package repository commit =
-  let target = source_directory commit in
-  if not (Sys.file_exists target) then begin
-    let staging = Printf.sprintf "%s.%d" target (Unix.getpid ()) in
-    make_directory staging;
-    (* Highest-priority attributes: no smudge filter or line ending conversion
-       from the fetched .gitattributes runs at checkout. *)
-    make_directory (Filename.concat repository "info");
-    Out_channel.with_open_bin
-      (Filename.concat (Filename.concat repository "info") "attributes")
-      (fun channel ->
-        output_string channel
-          "* -filter -text -eol -ident -working-tree-encoding\n");
+let reachable repository commit =
+  match
+    git ~quiet:true
+      [
+        "--git-dir";
+        repository;
+        "for-each-ref";
+        "--format=%(refname)";
+        "--contains";
+        commit;
+      ]
+  with
+  | Some refs -> String.trim refs <> ""
+  | None -> false
+
+(* The paths a tree may bring: voxi.pkg at the root and .voxi files, each a
+   regular blob, with no two paths that one case-insensitive file system
+   would merge. *)
+let module_name segment =
+  segment <> ""
+  && (match segment.[0] with 'A' .. 'Z' -> true | _ -> false)
+  && String.for_all
+       (function
+         | 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false)
+       segment
+
+(* Only ASCII module names reach the disk, so no Unicode case folding or
+   normalization of the file system can merge two paths. *)
+let module_path path =
+  let rec segments = function
+    | [] -> false
+    | [ file ] ->
+        Filename.check_suffix file ".voxi"
+        && module_name (Filename.chop_suffix file ".voxi")
+    | directory :: rest -> module_name directory && segments rest
+  in
+  segments (String.split_on_char '/' path)
+
+let tree_files ~package repository commit =
+  let listing =
     match
       git
         [
-          "--git-dir";
-          repository;
-          "--work-tree";
-          staging;
-          "-c";
-          "core.bare=false";
-          "checkout";
-          "--quiet";
-          "--force";
-          commit;
-          "--";
-          manifest_file;
-          "*.voxi";
+          "--git-dir"; repository; "ls-tree"; "-r"; "-z"; "--full-tree"; commit;
         ]
     with
-    | Some _ -> Sys.rename staging target
-    | None -> fail ("cannot check out " ^ package ^ " at " ^ commit)
+    | Some listing -> listing
+    | None -> fail ("cannot list " ^ package ^ " at " ^ commit)
+  in
+  let files =
+    List.filter_map
+      (fun entry ->
+        match String.index_opt entry '\t' with
+        | None -> None
+        | Some tab ->
+            let path =
+              String.sub entry (tab + 1) (String.length entry - tab - 1)
+            in
+            if path = manifest_file || module_path path then
+              match String.split_on_char ' ' (String.sub entry 0 tab) with
+              | [ ("100644" | "100755"); "blob"; _ ] -> Some path
+              | _ -> fail (package ^ ": " ^ path ^ " is not a regular file")
+            else None)
+      (String.split_on_char '\000' listing)
+  in
+  if not (List.mem manifest_file files) then
+    fail (package ^ " has no " ^ manifest_file ^ " at " ^ commit);
+  let seen = Hashtbl.create 64 in
+  List.iter
+    (fun path ->
+      let rec prefixes built = function
+        | [] -> ()
+        | segment :: rest ->
+            let prefix =
+              if built = "" then segment else built ^ "/" ^ segment
+            in
+            let folded = String.lowercase_ascii prefix in
+            (match Hashtbl.find_opt seen folded with
+            | Some other when other <> prefix ->
+                fail
+                  (Printf.sprintf "%s: %s and %s differ only in case" package
+                     other prefix)
+            | _ -> Hashtbl.replace seen folded prefix);
+            prefixes prefix rest
+      in
+      prefixes "" (String.split_on_char '/' path))
+    files;
+  files
+
+let checkout ~package ~url repository commit =
+  let target = source_directory url commit in
+  if not (Sys.file_exists target) then begin
+    let files = tree_files ~package repository commit in
+    let staging = Printf.sprintf "%s.%d" target (Unix.getpid ()) in
+    let index = staging ^ ".index" and pathspecs = staging ^ ".paths" in
+    let clean () = List.iter remove_tree [ staging; index; pathspecs ] in
+    clean ();
+    Fun.protect ~finally:clean (fun () ->
+        make_directory staging;
+        (* Highest-priority attributes: no smudge filter or line ending
+           conversion from the fetched .gitattributes runs at checkout. *)
+        make_directory (Filename.concat repository "info");
+        write_file
+          (Filename.concat (Filename.concat repository "info") "attributes")
+          "* -filter -text -eol -ident -working-tree-encoding\n";
+        write_file pathspecs
+          (String.concat ""
+             (List.map (fun path -> ":(literal)" ^ path ^ "\000") files));
+        if
+          git
+            ~environment:[ "GIT_INDEX_FILE=" ^ index ]
+            [
+              "--git-dir";
+              repository;
+              "--work-tree";
+              staging;
+              "-c";
+              "core.bare=false";
+              "checkout";
+              "--quiet";
+              "--force";
+              "--pathspec-from-file=" ^ pathspecs;
+              "--pathspec-file-nul";
+              commit;
+            ]
+          = None
+        then fail ("cannot check out " ^ package ^ " at " ^ commit);
+        List.iter
+          (fun path -> Unix.chmod (Filename.concat staging path) 0o644)
+          files;
+        ignore (parse_manifest (Filename.concat staging manifest_file));
+        try Unix.rename staging target
+        with Unix.Unix_error _ when Sys.file_exists target -> ())
   end
 
+let not_reachable ~package ~url commit =
+  fail
+    (Printf.sprintf "%s: commit %s of %s is on no branch or tag of %s" package
+       commit lock_file url)
+
 let fetch_commit ~lock ~package ~url ~ref_ =
-  let repository =
-    Filename.concat
-      (Filename.concat (cache ()) "git")
-      (Digest.to_hex (Digest.string url) ^ ".git")
-  in
+  let repository = repository_directory url in
   let pinned =
     List.find_map
       (fun (entry : locked) ->
@@ -254,7 +447,10 @@ let fetch_commit ~lock ~package ~url ~ref_ =
       lock
   in
   match pinned with
-  | Some commit when Sys.file_exists (source_directory commit) -> commit
+  | Some commit
+    when Sys.file_exists (source_directory url commit)
+         && reachable repository commit ->
+      commit
   | _ ->
       let downloaded =
         if Sys.file_exists repository then
@@ -272,28 +468,46 @@ let fetch_commit ~lock ~package ~url ~ref_ =
             ]
         else begin
           make_directory (Filename.dirname repository);
-          git [ "clone"; "--bare"; "--quiet"; "--"; url; repository ]
+          let staging = Printf.sprintf "%s.%d" repository (Unix.getpid ()) in
+          remove_tree staging;
+          Fun.protect
+            ~finally:(fun () -> remove_tree staging)
+            (fun () ->
+              let cloned =
+                git [ "clone"; "--bare"; "--quiet"; "--"; url; staging ]
+              in
+              (try Unix.rename staging repository
+               with Unix.Unix_error _ when Sys.file_exists repository -> ());
+              cloned)
         end
       in
       if downloaded = None then fail ("cannot fetch " ^ package ^ " from " ^ url);
-      let wanted = Option.value pinned ~default:ref_ in
       let commit =
-        match
-          git
-            [
-              "--git-dir";
-              repository;
-              "rev-parse";
-              "--verify";
-              "--quiet";
-              "--end-of-options";
-              wanted ^ "^{commit}";
-            ]
-        with
-        | Some commit -> commit
-        | None -> fail (package ^ ": no commit " ^ wanted ^ " in " ^ url)
+        match pinned with
+        | Some commit ->
+            if not (reachable repository commit) then
+              not_reachable ~package ~url commit;
+            commit
+        | None -> (
+            match
+              git
+                [
+                  "--git-dir";
+                  repository;
+                  "rev-parse";
+                  "--verify";
+                  "--quiet";
+                  "--end-of-options";
+                  ref_ ^ "^{commit}";
+                ]
+            with
+            | Some commit when is_commit (String.trim commit) ->
+                String.trim commit
+            | Some commit when is_hex 64 (String.trim commit) ->
+                fail (package ^ ": SHA-256 repositories are not supported")
+            | _ -> fail (package ^ ": no commit " ^ ref_ ^ " in " ^ url))
       in
-      checkout ~package repository commit;
+      checkout ~package ~url repository commit;
       commit
 
 let locked_commit ~lock ~package ~url ~ref_ =
@@ -303,7 +517,10 @@ let locked_commit ~lock ~package ~url ~ref_ =
         entry.package = package && entry.url = url && entry.ref_ = ref_)
       lock
   with
-  | Some { commit; _ } when Sys.file_exists (source_directory commit) -> commit
+  | Some { commit; _ } when Sys.file_exists (source_directory url commit) ->
+      if not (reachable (repository_directory url) commit) then
+        not_reachable ~package ~url commit;
+      commit
   | _ -> fail ("package " ^ package ^ " is not fetched, run voxi fetch")
 
 let real directory =
@@ -326,8 +543,11 @@ let resolve ~commit directory =
     if not (Hashtbl.mem visible directory) then begin
       Hashtbl.add visible directory [];
       let require ({ package; source; span } : requirement) =
-        if entry directory package || entry directory (package ^ ".voxi") then
-          at manifest.path manifest.text span (package ^ " is a package");
+        if
+          entry directory package
+          && kind (Filename.concat directory package) = Some Unix.S_DIR
+          || entry directory (package ^ ".voxi")
+        then at manifest.path manifest.text span (package ^ " is a package");
         let root, identity, described, git =
           match source with
           | Path path ->
@@ -340,7 +560,7 @@ let resolve ~commit directory =
           | Git { url; ref_ } ->
               let found = commit ~package ~url ~ref_ in
               pinned := { package; url; ref_; commit = found } :: !pinned;
-              ( source_directory found,
+              ( source_directory url found,
                 url ^ " " ^ ref_,
                 "git " ^ url ^ " " ^ ref_,
                 true )
@@ -374,22 +594,26 @@ let has_manifest directory =
 
 let lock_of directory = parse_lock (Filename.concat directory lock_file)
 
+let guarded run =
+  try Ok (run ()) with
+  | Failed message | Sys_error message -> Error message
+  | Unix.Unix_error (error, _, argument) ->
+      Error (argument ^ ": " ^ Unix.error_message error)
+
 let packages directory =
-  try
-    let lock = lock_of directory in
-    let visible, _ = resolve ~commit:(locked_commit ~lock) directory in
-    Ok (fun root -> Option.value (Hashtbl.find_opt visible root) ~default:[])
-  with Failed message -> Error message
+  guarded (fun () ->
+      let lock = lock_of directory in
+      let visible, _ = resolve ~commit:(locked_commit ~lock) directory in
+      fun root -> Option.value (Hashtbl.find_opt visible root) ~default:[])
 
 let fetch directory =
-  try
-    let lock = lock_of directory in
-    let _, pinned = resolve ~commit:(fetch_commit ~lock) directory in
-    Out_channel.with_open_bin (Filename.concat directory lock_file)
-      (fun channel ->
-        List.iter
-          (fun { package; url; ref_; commit } ->
-            Printf.fprintf channel "%s %s %s %s\n" package url ref_ commit)
-          pinned);
-    Ok ()
-  with Failed message -> Error message
+  guarded (fun () ->
+      let lock = lock_of directory in
+      let _, pinned = resolve ~commit:(fetch_commit ~lock) directory in
+      write_file
+        (Filename.concat directory lock_file)
+        (String.concat ""
+           (List.map
+              (fun { package; url; ref_; commit } ->
+                Printf.sprintf "%s %s %s %s\n" package url ref_ commit)
+              pinned)))

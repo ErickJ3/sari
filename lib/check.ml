@@ -45,6 +45,15 @@ let entry_of_kind stat kind directory name =
     try (stat (Filename.concat directory name)).Unix.st_kind = kind
     with Unix.Unix_error _ -> false
 
+(* A module file of a package may be a link, but not to a file outside the
+   package root. *)
+let inside root path =
+  try
+    String.starts_with
+      ~prefix:(Unix.realpath root ^ Filename.dir_sep)
+      (Unix.realpath path)
+  with Unix.Unix_error _ -> false
+
 let load ~std ~packages root_path root_source =
   let root_directory = Filename.dirname root_path in
   let under root relative =
@@ -102,7 +111,11 @@ let load ~std ~packages root_path root_source =
           (List.assoc_opt (List.hd module_name.value) (packages importer_root))
     in
     let user_path = under root relative in
-    let user_file = (not importer.std) && user_file root module_name.value in
+    let user_file =
+      (not importer.std)
+      && user_file root module_name.value
+      && (root = root_directory || inside root user_path)
+    in
     let target =
       match List.assoc_opt name std with
       | Some source ->
