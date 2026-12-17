@@ -23,6 +23,13 @@ let parse path source =
   flush stdout;
   report path source errors
 
+let check path source =
+  List.fold_left
+    (fun status (path, source, errors) ->
+      max status (report path source errors))
+    0
+    (Check.program path source)
+
 let () =
   let run command path =
     try exit (command path (In_channel.with_open_bin path In_channel.input_all))
@@ -33,6 +40,7 @@ let () =
   match List.tl (Array.to_list Sys.argv) with
   | [ "lex"; path ] -> run lex path
   | [ "parse"; path ] -> run parse path
+  | [ "check"; path ] -> run check path
   | _ ->
-      prerr_endline "usage: voxi (lex | parse) FILE";
+      prerr_endline "usage: voxi (lex | parse | check) FILE";
       exit 2

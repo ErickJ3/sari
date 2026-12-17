@@ -1,0 +1,5 @@
+type Money =
+  cents : Int
+
+add : Money -> Money -> Money
+add left right = Money (left.cents + right.cents)

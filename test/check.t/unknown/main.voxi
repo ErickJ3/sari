@@ -1,0 +1,7 @@
+use Lib, Nowhere
+
+run : Lib.Thing -> Lib.Missing
+run thing =
+  when thing is
+    Lib.Thing n -> Lib.helper n + Lib.nothing n.size
+    Lib.Other -> undefined

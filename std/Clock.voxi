@@ -1,0 +1,10 @@
+type Duration =
+  millis : Int
+
+capability Clock
+  now : () -> Duration
+
+fixed : Int -> Clock
+fixed millis =
+  Clock where
+    now () = Duration millis

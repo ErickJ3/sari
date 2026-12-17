@@ -1,0 +1,5 @@
+capability Client
+  get : Text -> Int
+
+capability Session
+  get : Text -> Int

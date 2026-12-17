@@ -1,0 +1,4 @@
+use B
+
+a : Int
+a = B.b

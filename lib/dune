@@ -1,2 +1,11 @@
 (library
  (name voxi))
+
+(rule
+ (target std_modules.ml)
+ (deps
+  (glob_files_rec ../std/*.voxi))
+ (action
+  (with-stdout-to
+   %{target}
+   (run ../std/embed.exe %{deps}))))

@@ -1,0 +1,2 @@
+capability Console
+  print : Text -> ()

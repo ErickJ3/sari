@@ -1,0 +1,20 @@
+use Lib, Text.Parse as Lib, Console
+
+type Console = Console Int
+
+f : Int -> Int
+f x = x
+
+g : Int -> Int
+g x = x
+
+f 0 = 0
+
+color : Lib.Color
+color = Lib.Green
+
+pair : (Int, Int) -> Int
+pair (a, a) =
+  b = 1
+  b = 2
+  a + b

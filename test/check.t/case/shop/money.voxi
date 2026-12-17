@@ -1,0 +1,2 @@
+cents : Int
+cents = 0

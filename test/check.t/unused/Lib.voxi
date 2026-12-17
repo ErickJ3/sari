@@ -1,0 +1,5 @@
+first : Maybe Int -> Int -> Int
+first value fallback =
+  when value is
+    Just n -> 0
+    Nothing -> fallback

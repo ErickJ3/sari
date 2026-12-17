@@ -95,6 +95,7 @@ and declaration_kind =
 and definition =
   | Variants of (name * type_ list) list
   | Fields of (name * type_) list
+  | Primitive
 
 type import = { module_name : path; alias : name option }
 type file = { imports : import list; declarations : declaration list }
@@ -252,6 +253,7 @@ let declaration_sexp (declaration : declaration) =
               (fun ((field : name), type_) ->
                 node "field" [ Atom field.value; type_sexp type_ ])
               fields
+        | Primitive -> []
       in
       node ~keep:2 "type" (head :: items)
   | Capability { name; operations } ->

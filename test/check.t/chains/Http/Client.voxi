@@ -1,0 +1,2 @@
+get : Text -> Int
+get _ = 0

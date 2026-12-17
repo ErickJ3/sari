@@ -1,0 +1,2 @@
+capability Audit
+  log : Text -> ()

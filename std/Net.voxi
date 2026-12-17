@@ -1,0 +1,14 @@
+type Response =
+  code : Int
+  body : Text
+
+type Problem
+  = Timeout
+  | Refused Text
+
+capability Net
+  get : Text -> Result Response Problem
+
+describe : Problem -> Text
+describe Timeout = "timeout"
+describe (Refused reason) = reason

@@ -1,0 +1,19 @@
+use List, Shop.Money as Money
+
+type Item =
+  label : Text
+  price : Money
+
+type Cart =
+  items : List Item
+
+empty : Cart
+empty = Cart []
+
+add : Item -> Cart -> Cart
+add item cart = cart with items = [item]
+
+total : Cart -> Money
+total cart =
+  sum paid item = Money.add paid item.price
+  List.fold sum (Money.Money 0) cart.items
