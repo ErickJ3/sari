@@ -1,0 +1,77 @@
+use Console, Text.Parse as Parse
+
+type Expr
+  = Val Int
+  | Var
+  | Add Expr Expr
+  | Mul Expr Expr
+  | Pow Expr Expr
+  | Ln Expr
+
+pown : Int -> Int -> Int
+pown _ 0 = 1
+pown a 1 = a
+pown a b =
+  c = pown a (b / 2)
+  if b % 2 == 0 then c * c
+  else c * c * a
+
+add : Expr -> Expr -> Expr
+add (Val 0) f = f
+add f (Val 0) = f
+add (Val a) (Val b) = Val (a + b)
+add f (Val b) = add (Val b) f
+add (Val a) (Add (Val b) f) = add (Val (a + b)) f
+add f (Add (Val b) g) = add (Val b) (add f g)
+add (Add f g) h = add f (add g h)
+add f g = Add f g
+
+mul : Expr -> Expr -> Expr
+mul (Val 0) _ = Val 0
+mul _ (Val 0) = Val 0
+mul (Val 1) f = f
+mul f (Val 1) = f
+mul (Val a) (Val b) = Val (a * b)
+mul f (Val b) = mul (Val b) f
+mul (Val a) (Mul (Val b) f) = mul (Val (a * b)) f
+mul f (Mul (Val b) g) = mul (Val b) (mul f g)
+mul (Mul f g) h = mul f (mul g h)
+mul f g = Mul f g
+
+powr : Expr -> Expr -> Expr
+powr (Val a) (Val b) = Val (pown a b)
+powr _ (Val 0) = Val 1
+powr f (Val 1) = f
+powr (Val 0) _ = Val 0
+powr f g = Pow f g
+
+ln : Expr -> Expr
+ln (Val 1) = Val 0
+ln f = Ln f
+
+d : Expr -> Expr
+d (Val _) = Val 0
+d Var = Val 1
+d (Add f g) = add (d f) (d g)
+d (Mul f g) = add (mul f (d g)) (mul g (d f))
+d (Pow f g) =
+  mul (powr f g) (add (mul (mul g (d f)) (powr f (Val -1))) (mul (ln f) (d g)))
+d (Ln f) = mul (d f) (powr f (Val -1))
+
+count : Expr -> Int
+count (Add f g) = count f + count g
+count (Mul f g) = count f + count g
+count (Pow f g) = count f + count g
+count (Ln f) = count f
+count _ = 1
+
+nest : Int -> Expr -> Expr
+nest 0 e = e
+nest n e = nest (n - 1) (d e)
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{count (nest n (powr Var Var))}"
+    Nothing -> Console.print "usage: deriv SIZE"
+main _ = Console.print "usage: deriv SIZE"

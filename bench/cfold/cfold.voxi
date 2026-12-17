@@ -1,0 +1,59 @@
+use Console, Text.Parse as Parse
+
+type Expr
+  = Var Int
+  | Val Int
+  | Add Expr Expr
+  | Mul Expr Expr
+
+make : Int -> Int -> Expr
+make 0 v = if v == 0 then Var 1 else Val v
+make n v =
+  lower = if v > 0 then v - 1 else 0
+  Add (make (n - 1) (v + 1)) (make (n - 1) lower)
+
+append_add : Expr -> Expr -> Expr
+append_add (Add e1 e2) e = Add e1 (append_add e2 e)
+append_add e1 e2 = Add e1 e2
+
+append_mul : Expr -> Expr -> Expr
+append_mul (Mul e1 e2) e = Mul e1 (append_mul e2 e)
+append_mul e1 e2 = Mul e1 e2
+
+reassoc : Expr -> Expr
+reassoc (Add e1 e2) = append_add (reassoc e1) (reassoc e2)
+reassoc (Mul e1 e2) = append_mul (reassoc e1) (reassoc e2)
+reassoc e = e
+
+fold_add : Expr -> Expr -> Expr
+fold_add (Val a) (Val b) = Val (a + b)
+fold_add (Val a) (Add e (Val b)) = Add (Val (a + b)) e
+fold_add (Val a) (Add (Val b) e) = Add (Val (a + b)) e
+fold_add e1 e2 = Add e1 e2
+
+fold_mul : Expr -> Expr -> Expr
+fold_mul (Val a) (Val b) = Val (a * b)
+fold_mul (Val a) (Mul e (Val b)) = Mul (Val (a * b)) e
+fold_mul (Val a) (Mul (Val b) e) = Mul (Val (a * b)) e
+fold_mul e1 e2 = Mul e1 e2
+
+const_fold : Expr -> Expr
+const_fold (Add e1 e2) = fold_add (const_fold e1) (const_fold e2)
+const_fold (Mul e1 e2) = fold_mul (const_fold e1) (const_fold e2)
+const_fold e = e
+
+count : Expr -> Int -> Int
+count (Add e1 e2) total = count e2 (count e1 total + 1)
+count (Mul e1 e2) total = count e2 (count e1 total + 1)
+count _ total = total + 1
+
+run : Int -> Int -> Int
+run 0 total = total
+run n total = run (n - 1) (count (const_fold (reassoc (make 16 1))) total)
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{run n 0}"
+    Nothing -> Console.print "usage: cfold SIZE"
+main _ = Console.print "usage: cfold SIZE"

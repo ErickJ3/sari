@@ -1,0 +1,39 @@
+use Console, Text.Parse as Parse
+
+type Stack a
+  = Empty
+  | Push a (Stack a)
+
+safe : Int -> Int -> Stack Int -> Bool
+safe _ _ Empty = True
+safe queen diag (Push q qs) =
+  queen != q
+    and queen != q + diag
+    and queen != q - diag
+    and safe queen (diag + 1) qs
+
+append_safe : Int -> Stack Int -> Stack (Stack Int) -> Stack (Stack Int)
+append_safe queen xs xss =
+  if queen <= 0 then xss
+  else
+    kept = if safe queen 1 xs then Push (Push queen xs) xss else xss
+    append_safe (queen - 1) xs kept
+
+extend : Int -> Stack (Stack Int) -> Stack (Stack Int) -> Stack (Stack Int)
+extend _ acc Empty = acc
+extend n acc (Push xs rest) = extend n (append_safe n xs acc) rest
+
+find_solutions : Int -> Int -> Stack (Stack Int)
+find_solutions _ 0 = Push Empty Empty
+find_solutions n queen = extend n Empty (find_solutions n (queen - 1))
+
+length : Stack a -> Int -> Int
+length Empty total = total
+length (Push _ rest) total = length rest (total + 1)
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{length (find_solutions n n) 0}"
+    Nothing -> Console.print "usage: nqueens SIZE"
+main _ = Console.print "usage: nqueens SIZE"
