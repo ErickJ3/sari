@@ -72,7 +72,7 @@ let module_of id =
 let plural count word =
   sprintf "%d %s%s" count word (if count = 1 then "" else "s")
 
-let report = Check.report
+let report = Resolve.report
 
 let rec rigids found type_ =
   match T.repr type_ with
@@ -177,7 +177,7 @@ let too_many g env (head : type_) count =
   match head.value with
   | Type_variable name -> variable_message name
   | Type_name names -> (
-      match Check.lookup_type env names with
+      match Resolve.lookup_type env names with
       | Found { id; _ } ->
           sprintf "%s takes %s, found %d" (dotted names)
             (takes (type_kind g id))
@@ -213,8 +213,8 @@ and infer_kind g env variables (type_ : type_) =
   let star = check_kind g env variables Star None in
   match type_.value with
   | Type_name names -> (
-      match Check.lookup_type env names with
-      | Found { kind = Check.Type_kind | Check.Capability_kind; id; _ } ->
+      match Resolve.lookup_type env names with
+      | Found { kind = Resolve.Type_kind | Resolve.Capability_kind; id; _ } ->
           (T.Con id, type_kind g id)
       | _ -> (T.Error, fresh_kind ()))
   | Type_variable name -> (T.Rigid name, variable_kind variables name)
@@ -263,7 +263,7 @@ let context g env kinds (signature : signature) type_ =
       in
       match head.value with
       | Type_name names -> (
-          match Check.lookup_type env names with
+          match Resolve.lookup_type env names with
           | Found { kind = Capability_kind; id; _ } ->
               if arguments = [] then Some (Capability id)
               else (
@@ -317,12 +317,12 @@ let no_context env what (signature : signature) =
     report env signature.value.subject.span
       (sprintf "%s cannot have a context" what)
 
-let qualify (env : Check.env) name = env.module_.name ^ "." ^ name
+let qualify (env : Resolve.env) name = env.module_.name ^ "." ^ name
 
 let first table key value =
   if not (Hashtbl.mem table key) then Hashtbl.add table key value
 
-let register_types g (env : Check.env) =
+let register_types g (env : Resolve.env) =
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
@@ -350,7 +350,7 @@ let register_types g (env : Check.env) =
 (* Runs for every module before any kind is defaulted, so the kinds of all
    type declarations are inferred together, in any order and with
    recursion. *)
-let register_definitions g (env : Check.env) =
+let register_definitions g (env : Resolve.env) =
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
@@ -408,7 +408,7 @@ let register_definitions g (env : Check.env) =
       | _ -> ())
     env.module_.file.declarations
 
-let register g (env : Check.env) =
+let register g (env : Resolve.env) =
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
@@ -467,7 +467,7 @@ let register g (env : Check.env) =
 
 (* Runs once every class is registered, since a constraint compares the kind
    of its variable with the kind of the class parameter. *)
-let register_signatures g (env : Check.env) =
+let register_signatures g (env : Resolve.env) =
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
@@ -480,7 +480,7 @@ let register_signatures g (env : Check.env) =
 
 let instance_head env (type_ : type_) =
   let named names =
-    match Check.lookup_type env names with
+    match Resolve.lookup_type env names with
     | Found { kind = Type_kind | Capability_kind; id; _ } -> Some id
     | _ -> None
   in
@@ -506,13 +506,13 @@ let instance_head env (type_ : type_) =
       else Option.map (fun id -> (id, variables)) (named names)
   | _ -> malformed ()
 
-let register_instances g (env : Check.env) =
+let register_instances g (env : Resolve.env) =
   let here = env.module_.name in
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
       | Instance { class_name; instance_type; _ } -> (
-          match Check.lookup_type env class_name.value with
+          match Resolve.lookup_type env class_name.value with
           | Found { kind = Class_kind; id = class_; _ } -> (
               match instance_head env instance_type with
               | None -> ()
@@ -608,7 +608,7 @@ type pending_capability = {
    yet waits until the end of the declaration. *)
 type state = {
   g : globals;
-  env : Check.env;
+  env : Resolve.env;
   context : (string * string) list;
   mutable fields : pending_field list;
   mutable classes : pending_class list;
@@ -738,10 +738,10 @@ let constructor_id st (path : path) =
   | [ name ] ->
       Option.map
         (fun owner -> owner ^ "." ^ name)
-        (Check.owner_of st.env (fun i -> i.constructors) name)
+        (Resolve.owner_of st.env (fun i -> i.constructors) name)
   | names -> (
-      let member = Check.last names in
-      match Check.lookup_member st.env (Check.init names) member with
+      let member = Resolve.last names in
+      match Resolve.lookup_member st.env (Resolve.init names) member with
       | Found (Member owner) -> Some (owner ^ "." ^ member)
       | _ -> None)
 
@@ -1125,11 +1125,11 @@ let rec infer st scope (e : expression) : Typed.expression =
       match List.assoc_opt name scope.locals with
       | Some type_ -> node (Typed.Local name) type_ span
       | None -> (
-          match Check.owner_of st.env (fun i -> i.values) name with
+          match Resolve.owner_of st.env (fun i -> i.values) name with
           | Some owner -> global st scope (owner ^ "." ^ name) span name
           | None -> invalid span))
   | Constructor name -> (
-      match Check.owner_of st.env (fun i -> i.constructors) name with
+      match Resolve.owner_of st.env (fun i -> i.constructors) name with
       | Some owner -> constructor_value st (owner ^ "." ^ name) span
       | None -> invalid span)
   | Int text -> node (Typed.Int (int_literal st span text)) T.int span
@@ -1162,12 +1162,12 @@ let rec infer st scope (e : expression) : Typed.expression =
       let items = List.map (fun item -> check st scope item element) items in
       node (Typed.List items) (T.list element) span
   | Access (target, member) -> (
-      match Check.qualifiers_of target with
+      match Resolve.qualifiers_of target with
       | Some qualifiers -> (
-          match Check.lookup_member st.env qualifiers member.value with
+          match Resolve.lookup_member st.env qualifiers member.value with
           | Found (Member owner) ->
               let id = owner ^ "." ^ member.value in
-              if Check.is_upper member.value then constructor_value st id span
+              if Resolve.is_upper member.value then constructor_value st id span
               else
                 global st scope id span (dotted (qualifiers @ [ member.value ]))
           | Found (Operation { capability; operation }) ->
@@ -1402,7 +1402,7 @@ and show_call st scope part =
   node (Typed.Apply (callee, [ part ])) T.text part.span
 
 and handler st scope (path : path) equations span =
-  match Check.lookup_type st.env path.value with
+  match Resolve.lookup_type st.env path.value with
   | Found { kind = Capability_kind; id; _ } ->
       let operations =
         Option.value ~default:[] (Hashtbl.find_opt st.g.capabilities id)
@@ -1637,7 +1637,7 @@ let checked g env context check =
 
 let no_scope = { locals = []; capabilities = []; return = None }
 
-let check_module g (env : Check.env) : Typed.module_ =
+let check_module g (env : Resolve.env) : Typed.module_ =
   let here = env.module_.name in
   let rec walk declarations =
     match declarations with
@@ -1808,7 +1808,7 @@ let check_module g (env : Check.env) : Typed.module_ =
   in
   { name = here; declarations = walk env.module_.file.declarations }
 
-let check_main g (env : Check.env) std_modules =
+let check_main g (env : Resolve.env) std_modules =
   List.iter
     (fun (declaration : declaration) ->
       match declaration.value with
@@ -1830,7 +1830,7 @@ let check_main g (env : Check.env) std_modules =
                     Some names
                 | _ -> None
               in
-              match Option.map (Check.lookup_type env) names with
+              match Option.map (Resolve.lookup_type env) names with
               | Some (Found { kind = Capability_kind; id; _ })
                 when List.mem (module_of id) std_modules ->
                   ()
@@ -1849,11 +1849,11 @@ let check_main g (env : Check.env) std_modules =
 type result = {
   files : (string * string * (Span.t * string) list) list;
   modules : Typed.module_ list;
-  envs : Check.env list;
+  envs : Resolve.env list;
 }
 
 let program ?std ?packages ?buffer root_path root_source =
-  let envs = Check.program ?std ?packages ?buffer root_path root_source in
+  let envs = Resolve.program ?std ?packages ?buffer root_path root_source in
   let g =
     {
       types = Hashtbl.create 64;
@@ -1876,9 +1876,9 @@ let program ?std ?packages ?buffer root_path root_source =
   let modules = List.map (check_module g) envs in
   let std_modules =
     List.filter_map
-      (fun (env : Check.env) ->
+      (fun (env : Resolve.env) ->
         if env.module_.std then Some env.module_.name else None)
       envs
   in
   check_main g (List.hd envs) std_modules;
-  { files = Check.errors envs; modules; envs }
+  { files = Resolve.errors envs; modules; envs }

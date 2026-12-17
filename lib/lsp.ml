@@ -109,11 +109,11 @@ let path_of_uri uri =
 let open_buffers state =
   Hashtbl.fold
     (fun _ document buffers ->
-      (Check.canonical document.path, document) :: buffers)
+      (Resolve.canonical document.path, document) :: buffers)
     state.documents []
 
 let uri_of_path state path =
-  let path = Check.canonical path in
+  let path = Resolve.canonical path in
   match
     Option.map
       (fun document -> document.uri)
@@ -213,7 +213,7 @@ let analysis state document =
       let buffer path =
         Option.map
           (fun other -> other.source.text)
-          (List.assoc_opt (Check.canonical path) buffers)
+          (List.assoc_opt (Resolve.canonical path) buffers)
       in
       let analysis =
         match packages state (Filename.dirname document.path) with
@@ -406,10 +406,10 @@ let target (expression : Typed.expression) =
   | _ -> None
 
 let module_named (result : Infer.result) name =
-  List.find_opt (fun (env : Check.env) -> env.module_.name = name) result.envs
+  List.find_opt (fun (env : Resolve.env) -> env.module_.name = name) result.envs
 
 let signature_text (result : Infer.result) (module_name, member) =
-  Option.bind (module_named result module_name) (fun (env : Check.env) ->
+  Option.bind (module_named result module_name) (fun (env : Resolve.env) ->
       match declaration_of env.module_.file member with
       | Some (_, Some { span = { start; stop }; _ }) ->
           Some (String.sub env.module_.source start (stop - start))
@@ -490,7 +490,7 @@ let definition state params =
             Option.bind (target expression) (fun (name, member) ->
                 Option.map (fun env -> (env, member)) (module_named result name))
           with
-          | Some ((env : Check.env), member) when not env.module_.std -> (
+          | Some ((env : Resolve.env), member) when not env.module_.std -> (
               match declaration_of env.module_.file member with
               | Some (span, _) ->
                   location
