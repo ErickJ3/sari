@@ -1,0 +1,66 @@
+use Console, Text.Parse as Parse
+
+type Color = Red | Black
+
+type Tree
+  = Leaf
+  | Node Color Tree Int Bool Tree
+
+is_red : Tree -> Bool
+is_red (Node Red _ _ _ _) = True
+is_red _ = False
+
+balance_left : Tree -> Int -> Bool -> Tree -> Tree
+balance_left (Node _ (Node Red lx kx vx rx) ky vy ry) k v r =
+  Node Red (Node Black lx kx vx rx) ky vy (Node Black ry k v r)
+balance_left (Node _ ly ky vy (Node Red lx kx vx rx)) k v r =
+  Node Red (Node Black ly ky vy lx) kx vx (Node Black rx k v r)
+balance_left (Node _ lx kx vx rx) k v r =
+  Node Black (Node Red lx kx vx rx) k v r
+balance_left Leaf _ _ _ = Leaf
+
+balance_right : Tree -> Int -> Bool -> Tree -> Tree
+balance_right l k v (Node _ (Node Red lx kx vx rx) ky vy ry) =
+  Node Red (Node Black l k v lx) kx vx (Node Black rx ky vy ry)
+balance_right l k v (Node _ lx kx vx (Node Red ly ky vy ry)) =
+  Node Red (Node Black l k v lx) kx vx (Node Black ly ky vy ry)
+balance_right l k v (Node _ lx kx vx rx) =
+  Node Black l k v (Node Red lx kx vx rx)
+balance_right _ _ _ Leaf = Leaf
+
+ins : Tree -> Int -> Bool -> Tree
+ins Leaf k v = Node Red Leaf k v Leaf
+ins (Node Red l kx vx r) k v =
+  if k < kx then Node Red (ins l k v) kx vx r
+  else if k == kx then Node Red l k v r else Node Red l kx vx (ins r k v)
+ins (Node Black l kx vx r) k v =
+  if k < kx then
+    if is_red l then balance_left (ins l k v) kx vx r
+    else Node Black (ins l k v) kx vx r
+  else if k == kx then Node Black l k v r
+    else if is_red r then balance_right l kx vx (ins r k v)
+      else Node Black l kx vx (ins r k v)
+
+set_black : Tree -> Tree
+set_black (Node _ l k v r) = Node Black l k v r
+set_black Leaf = Leaf
+
+insert : Tree -> Int -> Bool -> Tree
+insert t k v = if is_red t then set_black (ins t k v) else ins t k v
+
+make : Int -> Tree -> Tree
+make 0 t = t
+make n t = make (n - 1) (insert t (n - 1) ((n - 1) % 10 == 0))
+
+count : Tree -> Int -> Int
+count Leaf total = total
+count (Node _ l _ v r) total =
+  here = if v then 1 else 0
+  count r (count l total + here)
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{count (make n Leaf) 0}"
+    Nothing -> Console.print "usage: rbtree SIZE"
+main _ = Console.print "usage: rbtree SIZE"
