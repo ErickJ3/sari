@@ -1,0 +1,30 @@
+use Console, Text.Parse as Parse
+
+count : Int -> Int -> Int
+count 0 total = total
+count n total = count (n - 1) ((total + n % 7) % 1000003)
+
+ping : Int -> Int -> Int
+ping 0 total = total
+ping n total = pong (n - 1) ((total + 1) % 1000003)
+
+pong : Int -> Int -> Int
+pong 0 total = total
+pong n total = ping (n - 1) (total * 3 % 1000003)
+
+hop : (Int -> Int -> Int) -> Int -> Int -> Int
+hop _ 0 total = total
+hop next n total = next (n - 1) ((total + n) % 1000003)
+
+jump : Int -> Int -> Int
+jump n total = hop jump n (total * 2 % 1000003)
+
+run : Int -> Int
+run n = count n 0 + ping n 1 + jump n 1
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{run n}"
+    Nothing -> Console.print "usage: tailcalls SIZE"
+main _ = Console.print "usage: tailcalls SIZE"
