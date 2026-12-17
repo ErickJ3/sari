@@ -8,29 +8,6 @@ open Ir
 open Lower_state
 open Lower_expr
 
-let function_body p ~name ~implicits ~env (clauses : Typed.clause list) =
-  let ctx = { name; outer = None; captured = [] } in
-  let implicit_vars = List.map (fun _ -> fresh p) implicits in
-  let env =
-    List.fold_left2
-      (fun env implicit v ->
-        SMap.add implicit { atom = Var v; known = None } env)
-      env implicits implicit_vars
-  in
-  let params =
-    List.init (List.length (List.hd clauses).parameters) (fun _ -> fresh p)
-  in
-  let body = clauses_body p ctx env params clauses Tail in
-  p.fns <-
-    {
-      name;
-      form = Direct;
-      params = implicit_vars @ params;
-      borrowed = [];
-      body;
-    }
-    :: p.fns
-
 let arity (clauses : Typed.clause list) =
   List.length (List.hd clauses).parameters
 
@@ -102,6 +79,8 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       static_names = Hashtbl.create 64;
       instances = Hashtbl.create 16;
       floats = Hashtbl.create 16;
+      generics = Hashtbl.create 16;
+      specializations = Hashtbl.create 16;
       fns = [];
       constants = [];
       widest = 0;
@@ -144,9 +123,11 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
         if params = 0 && implicits = [] then (
           Hashtbl.replace p.globals name (Constant ("caf_" ^ c));
           p.constants <- (c, short name) :: p.constants)
-        else
+        else (
           Hashtbl.replace p.globals name
             (User { c; implicits = List.length implicits; params });
+          if implicits <> [] then
+            Hashtbl.replace p.generics c (name, implicits, clauses));
         bodies := (c, implicits, Fun.const SMap.empty, clauses) :: !bodies
     | Instance { class_; type_; methods } ->
         let defaults, implicit = Hashtbl.find class_defaults class_ in
@@ -187,7 +168,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
   let own = ref 0 in
   List.iteri
     (fun i (name, implicits, env, clauses) ->
-      function_body p ~name ~implicits ~env:(env ()) clauses;
+      function_body p ~name ~dynamic:implicits ~env:(env ()) clauses;
       if i + 1 = root_bodies then own := List.length p.fns)
     (List.rev !bodies);
   let arguments = fresh p in

@@ -135,6 +135,88 @@ and closure p ctx env ?self (clauses : Typed.clause list) k =
         (Closure { code; arity; captures })
         (fun atom -> k atom (code, arity))
 
+(* A top-level function: its implicits named in [dynamic] are parameters
+   before its own, the others are bound in [env]. *)
+and function_body p ~name ~dynamic ~env (clauses : Typed.clause list) =
+  let ctx = { name; outer = None; captured = [] } in
+  let implicit_vars = List.map (fun _ -> fresh p) dynamic in
+  let env =
+    List.fold_left2
+      (fun env implicit v ->
+        SMap.add implicit { atom = Var v; known = None } env)
+      env dynamic implicit_vars
+  in
+  let params =
+    List.init (List.length (List.hd clauses).parameters) (fun _ -> fresh p)
+  in
+  let body = clauses_body p ctx env params clauses Tail in
+  p.fns <-
+    {
+      name;
+      form = Direct;
+      params = implicit_vars @ params;
+      borrowed = [];
+      body;
+    }
+    :: p.fns
+
+(* A direct call of [c] with a static dictionary among [implicits] calls a
+   copy of [c] with those dictionaries bound, whose method calls on them are
+   known calls. The copies are made once per set of dictionaries, at most
+   [max_specializations] per function, and only of functions whose clauses
+   span at most [max_specialized_size] bytes of source, which bounds the code
+   they add. Returns the function to call and the implicits it still takes. *)
+and specialized p c implicits =
+  let max_specializations = 8 and max_specialized_size = 1000 in
+  let statics =
+    List.map
+      (function
+        | Static atom when Hashtbl.mem p.instances atom -> Some atom | _ -> None)
+      implicits
+  in
+  let dynamic =
+    List.filter_map Fun.id
+      (List.map2
+         (fun atom static -> if Option.is_none static then Some atom else None)
+         implicits statics)
+  in
+  match Hashtbl.find_opt p.generics c with
+  | Some (name, names, clauses) when List.exists Option.is_some statics -> (
+      let copies = Hashtbl.find_all p.specializations c in
+      let size =
+        List.fold_left
+          (fun size (clause : Typed.clause) ->
+            size + clause.body.span.stop - clause.body.span.start)
+          0 clauses
+      in
+      match List.assoc_opt statics copies with
+      | Some copy -> (copy, dynamic)
+      | None
+        when List.length copies >= max_specializations
+             || size > max_specialized_size ->
+          (c, implicits)
+      | None ->
+          let types =
+            List.filter_map
+              (Option.map (fun atom -> snd (Hashtbl.find p.instances atom)))
+              statics
+          in
+          let copy = new_name p "s" (String.concat "_" (name :: types)) in
+          Hashtbl.add p.specializations c (statics, copy);
+          let env, dynamic_names =
+            List.fold_right2
+              (fun implicit static (env, names) ->
+                match static with
+                | Some atom ->
+                    ( SMap.add implicit { atom = Static atom; known = None } env,
+                      names )
+                | None -> (env, implicit :: names))
+              names statics (SMap.empty, [])
+          in
+          function_body p ~name:copy ~dynamic:dynamic_names ~env clauses;
+          (copy, dynamic))
+  | _ -> (c, implicits)
+
 and evidence p ctx env refs =
   List.map
     (fun (r : Typed.evidence ref) ->
@@ -318,11 +400,11 @@ and value p ctx env (e : Typed.expression) k =
       in
       let direct =
         match compare.kind with
-        | Method { evidence = { contents = Instance { type_; _ } }; _ } -> (
-            match type_ with
-            | "Prelude.Int" -> Some "int"
-            | "Prelude.Float" -> Some "float"
-            | "Prelude.Text" -> Some "text"
+        | Method { evidence = r; _ } -> (
+            match resolved p ctx env r with
+            | Instance { type_ = "Prelude.Int"; _ } -> Some "int"
+            | Instance { type_ = "Prelude.Float"; _ } -> Some "float"
+            | Instance { type_ = "Prelude.Text"; _ } -> Some "text"
             | _ -> None)
         | _ -> None
       in
@@ -402,14 +484,17 @@ and call p ctx env (callee : Typed.expression) args k =
     | User { c; params; _ } when params > 0 ->
         with_args (fun atoms ->
             let given = List.length atoms in
-            if given = params then k (Known (c, Direct, implicits @ atoms))
-            else if given > params then
-              let now = List.filteri (fun i _ -> i < params) atoms in
-              let later = List.filteri (fun i _ -> i >= params) atoms in
-              bind p
-                (Known (c, Direct, implicits @ now))
-                (fun f -> k (Call (f, later)))
-            else k (Call (Static (closure_of c), implicits @ atoms)))
+            if given < params then
+              k (Call (Static (closure_of c), implicits @ atoms))
+            else
+              let c, implicits = specialized p c implicits in
+              if given = params then k (Known (c, Direct, implicits @ atoms))
+              else
+                let now = List.filteri (fun i _ -> i < params) atoms in
+                let later = List.filteri (fun i _ -> i >= params) atoms in
+                bind p
+                  (Known (c, Direct, implicits @ now))
+                  (fun f -> k (Call (f, later))))
     | _ -> generic ()
   in
   match callee.kind with

@@ -32,6 +32,12 @@ type program = {
   instances : (string, string * string) Hashtbl.t;
   (* The C literal of each static Float, by its atom. *)
   floats : (string, string) Hashtbl.t;
+  (* The Voxi name, implicits and clauses of each top-level function with a
+     context, by its C name. *)
+  generics : (string, string * string list * Typed.clause list) Hashtbl.t;
+  (* The copies of a generic function with some of its dictionaries static:
+     the static dictionary of each implicit, if any, and the copy's C name. *)
+  specializations : (string, string option list * string) Hashtbl.t;
   mutable fns : fn list;
   mutable constants : (string * string) list;
   mutable widest : int;
