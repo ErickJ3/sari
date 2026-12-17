@@ -198,7 +198,7 @@ let () =
   | [ "lsp" ] ->
       set_binary_mode_in stdin true;
       set_binary_mode_out stdout true;
-      exit (Lsp.serve stdin stdout)
+      exit (Server.serve stdin stdout)
   | _ ->
       prerr_endline
         "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
