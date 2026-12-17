@@ -1,0 +1,10 @@
+use Console
+
+join : Text -> Text -> Text -> Text
+join separator left right = left ++ separator ++ right
+
+main : Console => List Text -> ()
+main _ =
+  dash = join "{0 - 1}"
+  Console.print (dash "a" "b")
+  Console.print (dash "c" "d")

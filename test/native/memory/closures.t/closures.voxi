@@ -1,0 +1,8 @@
+use Console
+
+main : Console => List Text -> ()
+main _ =
+  suffix = "{6 * 7}"
+  label = \word -> word ++ suffix
+  Console.print (label "a")
+  Console.print (label "b")
