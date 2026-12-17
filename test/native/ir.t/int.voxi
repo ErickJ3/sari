@@ -1,0 +1,9 @@
+steps : Int -> Int -> Int
+steps 1 n = n
+steps k n =
+  when k % 4 is
+    0 -> steps (k / 4) (n + 1)
+    _ -> steps (3 * k + 1) (n + 1)
+
+main : List Text -> ()
+main _ = ()

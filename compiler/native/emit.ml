@@ -15,16 +15,19 @@ let array = function
 let path (v, indexes) =
   List.fold_left (fun e i -> Printf.sprintf "VX_F(%s, %d)" e i) (var v) indexes
 
-let test (where, test) =
+let test ~int64s (where, test) =
   let at = path where in
-  match test with
-  | Tag tag -> Printf.sprintf "vx_tag(%s) == %d" at tag
-  | Int n -> Printf.sprintf "vx_int(%s) == %s" at (Lower_state.int64_literal n)
-  | Text s ->
+  match (where, test) with
+  | _, Tag tag -> Printf.sprintf "vx_tag(%s) == %d" at tag
+  | (v, []), Int n when List.mem v int64s ->
+      Printf.sprintf "%s == %s" at (Lower_state.int64_literal n)
+  | _, Int n ->
+      Printf.sprintf "vx_int(%s) == %s" at (Lower_state.int64_literal n)
+  | _, Text s ->
       Printf.sprintf "vx_text_is(%s, %s, %d)" at (Lower_state.c_string s)
         (String.length s)
-  | Cons -> at ^ " != VX_NIL"
-  | Nil -> at ^ " == VX_NIL"
+  | _, Cons -> at ^ " != VX_NIL"
+  | _, Nil -> at ^ " == VX_NIL"
 
 (* The functions that never return VX_TAILCALL: each of their tail calls
    goes to such a function, which they call directly. The least fixpoint, so
@@ -86,7 +89,7 @@ let rhs ~settled out x = function
   | Known (name, form, args) ->
       Printf.bprintf out "  %s = %s;\n" x
         (run ~settled name (known name form args))
-  | Prim { name; args; array = false; _ } | Unboxed { name; args } ->
+  | Prim { name; args; array = false; _ } | Unboxed { name; args; _ } ->
       Printf.bprintf out "  %s = %s(%s);\n" x name (atoms args)
   | Prim { name; args; array = true; _ } ->
       Printf.bprintf out "  %s = %s(%d, %s);\n" x name (List.length args)
@@ -136,22 +139,23 @@ let tail out f args =
   Printf.bprintf out "  return vx_tail(%s, %d, %s);\n" (atom f)
     (List.length args) (array args)
 
-let rec expr out ~settled ~lent ~params ~join e =
-  let continue = expr out ~settled ~lent ~params ~join in
+let rec expr out ~settled ~lent ~int64s ~params ~join e =
+  let continue = expr out ~settled ~lent ~int64s ~params ~join in
   match e with
   | Let (x, r, body) ->
       rhs ~settled out (var x) r;
       continue body
   | If (tests, yes, no) ->
       Printf.bprintf out "  if (%s) {\n"
-        (if tests = [] then "1" else String.concat " && " (List.map test tests));
+        (if tests = [] then "1"
+         else String.concat " && " (List.map (test ~int64s) tests));
       continue yes;
       Buffer.add_string out "  } else {\n";
       continue no;
       Buffer.add_string out "  }\n"
   | Join (x, e, rest) ->
       Buffer.add_string out "  {\n";
-      expr out ~settled ~lent ~params ~join:(Some x) e;
+      expr out ~settled ~lent ~int64s ~params ~join:(Some x) e;
       Buffer.add_string out "  }\n";
       continue rest
   | Jump a -> (
@@ -205,15 +209,15 @@ let rec locals acc = function
       locals acc e
   | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
 
-let rec doubles acc = function
-  | Let (x, Unboxed _, body) -> doubles (x :: acc) body
+let rec scalars acc = function
+  | Let (x, Unboxed { scalar; _ }, body) -> scalars ((x, scalar) :: acc) body
   | Let (_, _, e)
   | Dup (_, e)
   | Drop (_, e)
   | Drop_taken (_, _, e)
   | Free_token (_, e) ->
-      doubles acc e
-  | If (_, a, b) | Join (_, a, b) -> doubles (doubles acc a) b
+      scalars acc e
+  | If (_, a, b) | Join (_, a, b) -> scalars (scalars acc a) b
   | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
 
 let signature (f : fn) =
@@ -238,12 +242,20 @@ let fn ~settled ~lent out (f : fn) =
   let declared = List.sort_uniq compare (locals [] f.body) in
   if declared <> [] then
     Printf.bprintf out "  V %s;\n" (String.concat ", " (List.map var declared));
-  let unboxed = doubles [] f.body in
-  if unboxed <> [] then
-    Printf.bprintf out "  double %s;\n"
-      (String.concat ", " (List.map var unboxed));
+  let scalars = scalars [] f.body in
+  let of_scalar scalar =
+    List.filter_map (fun (x, s) -> if s = scalar then Some x else None) scalars
+  in
+  let declare c_type vars =
+    if vars <> [] then
+      Printf.bprintf out "  %s %s;\n" c_type
+        (String.concat ", " (List.map var vars))
+  in
+  declare "double" (of_scalar Double);
+  let int64s = of_scalar Int64 in
+  declare "int64_t" int64s;
   Buffer.add_string out "  VX_CHECK_STACK();\ntop:\n";
-  expr out ~settled ~lent ~params:f.params ~join:None f.body;
+  expr out ~settled ~lent ~int64s ~params:f.params ~join:None f.body;
   Buffer.add_string out "}\n\n"
 
 let rec max_arguments acc = function

@@ -78,7 +78,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       statics = Buffer.create 4096;
       static_names = Hashtbl.create 64;
       instances = Hashtbl.create 16;
-      floats = Hashtbl.create 16;
+      literals = Hashtbl.create 16;
       generics = Hashtbl.create 16;
       specializations = Hashtbl.create 16;
       fns = [];
@@ -193,7 +193,9 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     :: p.fns;
   let fns =
     List.map
-      (Unbox.fn ~fresh:(fun () -> fresh p) ~literal:(Hashtbl.find_opt p.floats))
+      (Unbox.fn
+         ~fresh:(fun () -> fresh p)
+         ~literal:(Hashtbl.find_opt p.literals))
       (List.rev p.fns)
   in
   {

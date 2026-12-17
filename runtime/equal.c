@@ -32,9 +32,14 @@ static V vx_equal(V a, V b) { return VX_BOOL(vx_eq(a, b)); }
 static V vx_not_equal(V a, V b) { return VX_BOOL(!vx_eq(a, b)); }
 static V vx_int_equal(V a, V b) { return VX_BOOL(vx_int(a) == vx_int(b)); }
 static V vx_int_not_equal(V a, V b) { return VX_BOOL(vx_int(a) != vx_int(b)); }
+static V vx_int64_equal(int64_t a, int64_t b) { return VX_BOOL(a == b); }
+static V vx_int64_not_equal(int64_t a, int64_t b) { return VX_BOOL(a != b); }
 static V vx_not(V a) { return VX_BOOL(a != VX_TRUE); }
 
 static V vx_int_compare(V a, V b) { return VX_INT_IMM(vx_int_order(a, b)); }
+static V vx_int64_compare(int64_t a, int64_t b) {
+  return VX_INT_IMM(vx_int64_order(a, b));
+}
 static V vx_float_compare(V a, V b) { return VX_INT_IMM(vx_float_order(a, b)); }
 static V vx_double_compare(double a, double b) {
   return VX_INT_IMM(vx_double_order(a, b));
@@ -47,6 +52,7 @@ static V vx_text_compare(V a, V b) { return VX_INT_IMM(vx_text_order(a, b)); }
   static V vx_##type##_gt(T a, T b) { return VX_BOOL(vx_##type##_order(a, b) > 0); } \
   static V vx_##type##_ge(T a, T b) { return VX_BOOL(vx_##type##_order(a, b) >= 0); }
 VX_COMPARISONS(int, V)
+VX_COMPARISONS(int64, int64_t)
 VX_COMPARISONS(float, V)
 VX_COMPARISONS(double, double)
 VX_COMPARISONS(text, V)

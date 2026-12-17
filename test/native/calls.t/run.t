@@ -30,6 +30,6 @@ Mutual tail recursion stays on the trampoline, in constant stack, and so
 does a tail call of a function value.
 
   $ sed -n '/^static V g3_calls_even(V v[0-9]*) {/,/^}/p' calls.c | grep vx_tail
-    return vx_tail((V)&g4_calls_odd_clo, 1, (V[]){v14});
+    return vx_tail((V)&g4_calls_odd_clo, 1, (V[]){v40});
   $ sed -n '/^static V g5_calls_apply(V v[0-9]*, V v[0-9]*) {/,/^}/p' calls.c | grep vx_tail
     return vx_tail(v17, 1, (V[]){v18});

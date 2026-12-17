@@ -1,0 +1,48 @@
+use Console
+
+arithmetic : Int -> Int -> Text
+arithmetic a b = "{a + b} {a - b} {a * b} {a / b} {a % b} {a * b + a - b}"
+
+comparisons : Int -> Int -> Text
+comparisons a b =
+  "{a == b} {a != b} {a < b} {a <= b} {a > b} {a >= b} {compare a b}"
+
+parity : Int -> Text
+parity n =
+  when n % 3 is
+    0 -> "zero"
+    1 -> "one"
+    -1 -> "minus one"
+    _ -> "other"
+
+step : Int -> Int -> Text
+step 1 n = "one {n}"
+step k n = if (k + n) % 2 == 0 then "even {k * n}" else "odd {k - n}"
+
+joined : Int -> Int
+joined n =
+  m = if n > 0 then n * 2 else n - 1
+  m + 1
+
+main : Console => List Text -> ()
+main _ =
+  edge = 4611686018427387903
+  largest = 9223372036854775807
+  smallest = -9223372036854775808
+  Console.print (arithmetic edge 1)
+  Console.print (arithmetic (edge + 1) -1)
+  Console.print (arithmetic (0 - edge - 1) 1)
+  Console.print (arithmetic (0 - edge - 2) 2)
+  Console.print (arithmetic largest 1)
+  Console.print (arithmetic smallest -1)
+  Console.print (arithmetic smallest 0)
+  Console.print (arithmetic -7 3)
+  Console.print (arithmetic 7 -3)
+  Console.print (arithmetic -7 -3)
+  Console.print (arithmetic 6364136223846793005 1442695040888963407)
+  Console.print (comparisons (edge + 1) edge)
+  Console.print (comparisons smallest largest)
+  Console.print (comparisons (edge + 1) 4611686018427387904)
+  Console.print "{parity 9} {parity 10} {parity -10} {parity (edge + 1)} {parity smallest}"
+  Console.print "{step 1 5} {step 3 5} {step 4 5} {step largest 2}"
+  Console.print "{joined edge} {joined (0 - edge - 1)} {joined smallest}"
