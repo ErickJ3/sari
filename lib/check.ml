@@ -37,27 +37,41 @@ let std_directory = "<std>"
 let entry directory name =
   try Array.mem name (Sys.readdir directory) with Sys_error _ -> false
 
-let regular_entry directory name =
+(* lstat on directories, so a symbolic link never leads module lookup out of a
+   package root. A module file may be a link: build sandboxes link them. *)
+let entry_of_kind stat kind directory name =
   entry directory name
-  && not (Sys.is_directory (Filename.concat directory name))
+  &&
+    try (stat (Filename.concat directory name)).Unix.st_kind = kind
+    with Unix.Unix_error _ -> false
 
-let load ~std root_path root_source =
+(* A module file of a package may be a link, but not to a file outside the
+   package root. *)
+let inside root path =
+  try
+    String.starts_with
+      ~prefix:(Unix.realpath root ^ Filename.dir_sep)
+      (Unix.realpath path)
+  with Unix.Unix_error _ -> false
+
+let load ~std ~packages root_path root_source =
   let root_directory = Filename.dirname root_path in
-  let under relative =
-    if root_directory = Filename.current_dir_name then relative
-    else Filename.concat root_directory relative
+  let under root relative =
+    if root = Filename.current_dir_name then relative
+    else Filename.concat root relative
   in
   let rec user_file directory = function
     | [] -> false
-    | [ last ] -> regular_entry directory (last ^ ".voxi")
+    | [ last ] -> entry_of_kind Unix.stat Unix.S_REG directory (last ^ ".voxi")
     | segment :: rest ->
-        let subdirectory = Filename.concat directory segment in
-        entry directory segment
-        && Sys.is_directory subdirectory
-        && user_file subdirectory rest
+        entry_of_kind Unix.lstat Unix.S_DIR directory segment
+        && user_file (Filename.concat directory segment) rest
   in
   let loaded = Hashtbl.create 16 and order = ref [] in
-  let rec load_module ~key ~name ~path ~std ~stack source =
+  let package_roots = Hashtbl.create 16 in
+  let rec load_module ~key ~name ~path ~std ~stack ?(root = root_directory)
+      source =
+    Hashtbl.replace package_roots path root;
     let file, errors = Parser.parse source in
     let module_ =
       {
@@ -89,9 +103,18 @@ let load ~std root_path root_source =
   and resolve_import importer stack { module_name; _ } =
     let name = dotted module_name.value in
     let relative = String.concat "/" module_name.value ^ ".voxi" in
-    let user_path = under relative in
+    let importer_root = Hashtbl.find package_roots importer.path in
+    let root =
+      if importer.std then importer_root
+      else
+        Option.value ~default:importer_root
+          (List.assoc_opt (List.hd module_name.value) (packages importer_root))
+    in
+    let user_path = under root relative in
     let user_file =
-      (not importer.std) && user_file root_directory module_name.value
+      (not importer.std)
+      && user_file root module_name.value
+      && (root = root_directory || inside root user_path)
     in
     let target =
       match List.assoc_opt name std with
@@ -128,7 +151,7 @@ let load ~std root_path root_source =
         end;
         match Hashtbl.find_opt loaded key with
         | Some module_ -> Some module_
-        | None -> Some (load_module ~key ~name ~path ~std ~stack source))
+        | None -> Some (load_module ~key ~name ~path ~std ~stack ~root source))
   in
   let prelude =
     load_module ~key:"std:Prelude" ~name:"Prelude"
@@ -152,7 +175,7 @@ let load ~std root_path root_source =
   in
   let root =
     load_module
-      ~key:("file:" ^ under root_file)
+      ~key:("file:" ^ under root_directory root_file)
       ~name:root_name ~path:root_path ~std:false ~stack:[] root_source
   in
   let others = List.filter (fun m -> m != root) (List.rev !order) in
@@ -709,8 +732,9 @@ let resolve ~prelude ~all_fields module_ =
 
 (* Loads the program and resolves its names. The first module is the file
    given to the compiler, the others follow, the standard ones included. *)
-let program ?(std = Std_modules.modules) root_path root_source =
-  let prelude, modules = load ~std root_path root_source in
+let program ?(std = Std_modules.modules) ?(packages = fun _ -> []) root_path
+    root_source =
+  let prelude, modules = load ~std ~packages root_path root_source in
   List.iter build_interface modules;
   let all_fields = Hashtbl.create 64 in
   List.iter

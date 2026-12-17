@@ -1,0 +1,4 @@
+use Json
+
+value : Int
+value = 1

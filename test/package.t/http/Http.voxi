@@ -1,0 +1,4 @@
+use Http.Status
+
+get : Text -> Int
+get _url = Http.Status.ok

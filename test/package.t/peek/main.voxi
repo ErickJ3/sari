@@ -1,0 +1,4 @@
+use Json.Private, Private
+
+value : Int
+value = 1

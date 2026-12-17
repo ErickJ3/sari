@@ -1814,8 +1814,8 @@ type result = {
   modules : Typed.module_ list;
 }
 
-let program ?std root_path root_source =
-  let envs = Check.program ?std root_path root_source in
+let program ?std ?packages root_path root_source =
+  let envs = Check.program ?std ?packages root_path root_source in
   let g =
     {
       types = Hashtbl.create 64;

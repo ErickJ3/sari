@@ -1,0 +1,2 @@
+package Clash
+require Json path "../json"

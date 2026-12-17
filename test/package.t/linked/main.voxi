@@ -1,0 +1,4 @@
+use Link.Parse
+
+value : Int
+value = 1
