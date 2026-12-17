@@ -72,19 +72,25 @@ that reference.
         let v1 = field v0.0 of 2 borrowed
         let v2 = field v0.1 of 2 borrowed
         let v3 = g1_borrow_sum(v2)
-        let v4 = prim vx_int_add(v1, v3) borrows
+        let v4 = unboxed vx_int(v1)
+        let v5 = unboxed vx_int(v3)
         drop v3
-        return v4
+        let v6 = unboxed vx_int64_add(v4, v5)
+        let v7 = prim vx_mkint(v6) borrows
+        return v7
       else
         unreachable
   
   fn g2_borrow_twice(borrow v0)
     let v1 = g1_borrow_sum(v0)
     let v2 = g1_borrow_sum(v0)
-    let v3 = prim vx_int_add(v1, v2) borrows
+    let v3 = unboxed vx_int(v1)
     drop v1
+    let v4 = unboxed vx_int(v2)
     drop v2
-    return v3
+    let v5 = unboxed vx_int64_add(v3, v4)
+    let v6 = prim vx_mkint(v5) borrows
+    return v6
   
   fn g3_borrow_rest(v0)
     if v0 is #0
@@ -113,18 +119,22 @@ it.
     if v0 is #0
       let v1 = field v0.0 of 1 borrowed
       let v2 = reuse v0 taking 0 of 1
-      let v3 = prim vx_int_add(v1, VX_INT_IMM((int64_t)1ULL)) borrows
+      let v3 = unboxed vx_int(v1)
       drop v1
-      let v4 = alloc #0(v3) reusing v2
-      return v4
+      let v4 = unboxed vx_int64_add(v3, (int64_t)1ULL)
+      let v5 = prim vx_mkint(v4) borrows
+      let v6 = alloc #0(v5) reusing v2
+      return v6
     else
       if v0 is #1
-        let v5 = field v0.0 of 1 borrowed
-        let v6 = reuse v0 taking 0 of 1
-        let v7 = prim vx_int_add(v5, VX_INT_IMM((int64_t)1ULL)) borrows
-        drop v5
-        let v8 = alloc #1(v7) reusing v6
-        return v8
+        let v7 = field v0.0 of 1 borrowed
+        let v8 = reuse v0 taking 0 of 1
+        let v9 = unboxed vx_int(v7)
+        drop v7
+        let v10 = unboxed vx_int64_add(v9, (int64_t)1ULL)
+        let v11 = prim vx_mkint(v10) borrows
+        let v12 = alloc #1(v11) reusing v8
+        return v12
       else
         drop v0
         unreachable

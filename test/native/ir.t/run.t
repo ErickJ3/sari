@@ -9,14 +9,19 @@ A `when` on constructors tests the tag, then reads the fields.
   fn g1_shape_area(v0)
     if v0 is #0
       let v1 = field v0.0 of 1
-      let v2 = prim vx_int_mul(v1, v1) borrows
-      return v2
+      let v2 = unboxed vx_int(v1)
+      let v3 = unboxed vx_int64_mul(v2, v2)
+      let v4 = prim vx_mkint(v3) borrows
+      return v4
     else
       if v0 is #1
-        let v3 = field v0.0 of 2
-        let v4 = field v0.1 of 2
-        let v5 = prim vx_int_mul(v3, v4) borrows
-        return v5
+        let v5 = field v0.0 of 2
+        let v6 = field v0.1 of 2
+        let v7 = unboxed vx_int(v5)
+        let v8 = unboxed vx_int(v6)
+        let v9 = unboxed vx_int64_mul(v7, v8)
+        let v10 = prim vx_mkint(v9) borrows
+        return v10
       else
         unreachable
   
@@ -32,8 +37,11 @@ the closure, its first parameter.
   $ voxi build --emit-ir closure.voxi
   code fn6_lambda(v0, v1)
     let v2 = captured v0.0
-    let v3 = prim vx_int_add(v1, v2) borrows
-    return v3
+    let v3 = unboxed vx_int(v1)
+    let v4 = unboxed vx_int(v2)
+    let v5 = unboxed vx_int64_add(v3, v4)
+    let v6 = prim vx_mkint(v5) borrows
+    return v6
   
   fn g1_closure_adder(v0)
     let v1 = closure fn6_lambda/1 [v0]
@@ -50,10 +58,12 @@ A record update reads the fields it keeps and allocates a new record.
   $ voxi build --emit-ir update.voxi
   fn g1_update_shift(v0)
     let v1 = field v0.0 of 2
-    let v2 = prim vx_int_add(v1, VX_INT_IMM((int64_t)1ULL)) borrows
-    let v3 = field v0.1 of 2
-    let v4 = alloc #0(v2, v3)
-    return v4
+    let v2 = unboxed vx_int(v1)
+    let v3 = unboxed vx_int64_add(v2, (int64_t)1ULL)
+    let v4 = field v0.1 of 2
+    let v5 = prim vx_mkint(v3) borrows
+    let v6 = alloc #0(v5, v4)
+    return v6
   
   fn g2_update_main(v0)
     return VX_UNIT
@@ -65,13 +75,17 @@ A self tail call is a loop, any other tail call a `tail`.
 
   $ voxi build --emit-ir tail.voxi
   fn g1_tail_sum(v0, v1)
-    let v2 = prim vx_int_equal(v1, VX_INT_IMM((int64_t)0ULL)) borrows
-    if v2 is #1
+    let v2 = unboxed vx_int(v1)
+    let v3 = prim vx_int64_equal(v2, (int64_t)0ULL) borrows
+    if v3 is #1
       return v0
     else
-      let v3 = prim vx_int_add(v0, v1) borrows
-      let v4 = prim vx_int_sub(v1, VX_INT_IMM((int64_t)1ULL)) borrows
-      loop(v3, v4)
+      let v4 = unboxed vx_int(v0)
+      let v5 = unboxed vx_int64_add(v4, v2)
+      let v6 = unboxed vx_int64_sub(v2, (int64_t)1ULL)
+      let v7 = prim vx_mkint(v5) borrows
+      let v8 = prim vx_mkint(v6) borrows
+      loop(v7, v8)
   
   fn g2_tail_triangle(v0)
     tail g1_tail_sum(VX_INT_IMM((int64_t)0ULL), v0)
@@ -138,11 +152,52 @@ In C the doubles are `double` locals.
   }
   $ rm norm norm.c
 
+Int arithmetic and comparisons work the same way on C int64_t values: a
+boxed Int is read once with `vx_int`, a literal is a C literal, and a result
+is boxed with `vx_mkint` only where a boxed value is needed, here the loop
+arguments. A pattern on an Int already read tests the int64_t.
+
+  $ voxi build --emit-ir int.voxi
+  fn g1_int_steps(v0, v1)
+    if v0 is 1
+      return v1
+    else
+      let v2 = unboxed vx_int(v0)
+      let v3 = unboxed vx_int64_rem(v2, (int64_t)4ULL)
+      if v3 is 0
+        let v4 = unboxed vx_int64_div(v2, (int64_t)4ULL)
+        let v5 = unboxed vx_int(v1)
+        let v6 = unboxed vx_int64_add(v5, (int64_t)1ULL)
+        let v7 = prim vx_mkint(v4) borrows
+        let v8 = prim vx_mkint(v6) borrows
+        loop(v7, v8)
+      else
+        let v9 = unboxed vx_int64_mul((int64_t)3ULL, v2)
+        let v10 = unboxed vx_int64_add(v9, (int64_t)1ULL)
+        let v11 = unboxed vx_int(v1)
+        let v12 = unboxed vx_int64_add(v11, (int64_t)1ULL)
+        let v13 = prim vx_mkint(v10) borrows
+        let v14 = prim vx_mkint(v12) borrows
+        loop(v13, v14)
+  
+  fn g2_int_main(v0)
+    return VX_UNIT
+  
+  fn vx_program(v0)
+    tail g2_int_main(v0)
+  $ voxi build --emit-c int.voxi -o steps
+  $ sed -n '/^static V g1_int_steps(V v[0-9]*, V v[0-9]*) {/,/^}/p' steps.c | grep -E '^ *(int64_t|if) '
+    int64_t v12, v20, v11, v10, v9, v23, v8, v7, v19;
+    if (vx_int(v5) == (int64_t)1ULL) {
+    if (v7 == (int64_t)0ULL) {
+  $ rm steps steps.c
+
 Nothing is written next to the files.
 
   $ ls
   closure.voxi
   float.voxi
+  int.voxi
   shape.voxi
   tail.voxi
   update.voxi

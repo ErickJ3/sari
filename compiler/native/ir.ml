@@ -14,6 +14,7 @@ type atom = Var of var | Static of string
 type path = var * int list
 type test = Tag of int | Int of Int64.t | Text of string | Cons | Nil
 type form = Direct | Code
+type scalar = Double | Int64
 
 (* The fields [fields] of a cell of [count] fields, read without a reference
    of their own: when the cell goes away, a unique cell gives them its
@@ -30,10 +31,11 @@ type rhs =
   (* A runtime function. [borrows]: it leaves its arguments to the caller,
      who still owns them; [array]: it takes them as a count and an array. *)
   | Prim of { name : string; args : atom list; borrows : bool; array : bool }
-  (* A Float as a C double, outside reference counting: a runtime function
-     on doubles, or [vx_double] reading a boxed Float it borrows. A double
-     argument is the variable of another [Unboxed] or a C literal. *)
-  | Unboxed of { name : string; args : atom list }
+  (* A Float as a C double or an Int as a C int64_t, outside reference
+     counting: a runtime function on such values, or [vx_double] or [vx_int]
+     reading a boxed value it borrows. An unboxed argument is the variable
+     of another [Unboxed] or a C literal. *)
+  | Unboxed of { name : string; args : atom list; scalar : scalar }
   | Alloc of { tag : int; args : atom list; token : var option }
   (* A field, read from a variable the caller keeps; [count] is how many
      fields the variable's cell has. A [borrowed] field takes no reference

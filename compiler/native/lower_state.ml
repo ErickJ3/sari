@@ -30,8 +30,8 @@ type program = {
   static_names : (string, string) Hashtbl.t;
   (* The class and type of each static dictionary, by its atom. *)
   instances : (string, string * string) Hashtbl.t;
-  (* The C literal of each static Float, by its atom. *)
-  floats : (string, string) Hashtbl.t;
+  (* The C literal of each static Float and Int, by its atom. *)
+  literals : (string, string) Hashtbl.t;
   (* The Voxi name, implicits and clauses of each top-level function with a
      context, by its C name. *)
   generics : (string, string * string list * Typed.clause list) Hashtbl.t;
@@ -134,19 +134,23 @@ let define p format = Printf.ksprintf (Buffer.add_string p.statics) format
 let int64_literal n = Printf.sprintf "(int64_t)%LuULL" n
 
 let int_atom p n =
-  if
-    Int64.compare n (Int64.shift_left 1L 62) < 0
-    && Int64.compare n (Int64.neg (Int64.shift_left 1L 62)) >= 0
-  then Static (Printf.sprintf "VX_INT_IMM(%s)" (int64_literal n))
-  else
-    Static
-      (static p
-         ("int:" ^ Int64.to_string n)
-         (fun () ->
-           let name = new_name p "int" "" in
-           define p "static vx_boxed_int %s = {VX_STATIC(VX_BOXED_INT), %s};\n"
-             name (int64_literal n);
-           "(V)&" ^ name))
+  let literal = int64_literal n in
+  let atom =
+    if
+      Int64.compare n (Int64.shift_left 1L 62) < 0
+      && Int64.compare n (Int64.neg (Int64.shift_left 1L 62)) >= 0
+    then Printf.sprintf "VX_INT_IMM(%s)" literal
+    else
+      static p
+        ("int:" ^ Int64.to_string n)
+        (fun () ->
+          let name = new_name p "int" "" in
+          define p "static vx_boxed_int %s = {VX_STATIC(VX_BOXED_INT), %s};\n"
+            name literal;
+          "(V)&" ^ name)
+  in
+  Hashtbl.replace p.literals atom literal;
+  Static atom
 
 let float_atom p x =
   Static
@@ -162,7 +166,7 @@ let float_atom p x =
          in
          define p "static vx_float %s = {VX_STATIC(VX_FLOAT), %s};\n" name
            literal;
-         Hashtbl.replace p.floats ("(V)&" ^ name) literal;
+         Hashtbl.replace p.literals ("(V)&" ^ name) literal;
          "(V)&" ^ name))
 
 let text_atom p s =

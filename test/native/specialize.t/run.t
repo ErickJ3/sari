@@ -19,30 +19,38 @@ value takes its dictionary, so `apply total` uses the generic `total`.
     let v3 = call v2(v1)
     let v4 = member v0.0
     let v5 = call v4(v1)
-    let v6 = prim vx_int_add(v3, v5) borrows
-    return v6
+    let v6 = unboxed vx_int(v3)
+    let v7 = unboxed vx_int(v5)
+    let v8 = unboxed vx_int64_add(v6, v7)
+    let v9 = prim vx_mkint(v8) borrows
+    return v9
   
   fn g3_specialize_twice(v0, v1)
     let v2 = g2_specialize_total(v0, v1)
     let v3 = g2_specialize_total(v0, v1)
-    let v4 = prim vx_int_add(v2, v3) borrows
-    return v4
+    let v4 = unboxed vx_int(v2)
+    let v5 = unboxed vx_int(v3)
+    let v6 = unboxed vx_int64_add(v4, v5)
+    let v7 = prim vx_mkint(v6) borrows
+    return v7
   
   fn g4_specialize_largest(v0, v1, v2, v3)
-    let v4 = prim vx_int_equal(v3, VX_INT_IMM((int64_t)0ULL)) borrows
-    if v4 is #1
+    let v4 = unboxed vx_int(v3)
+    let v5 = prim vx_int64_equal(v4, (int64_t)0ULL) borrows
+    if v5 is #1
       return v1
     else
-      join v5 =
-        let v6 = member v0.0
-        let v7 = call v6(v2, v1)
-        let v8 = prim vx_sign_gt(v7) borrows
-        if v8 is #1
+      join v6 =
+        let v7 = member v0.0
+        let v8 = call v7(v2, v1)
+        let v9 = prim vx_sign_gt(v8) borrows
+        if v9 is #1
           jump v2
         else
           jump v1
-      let v9 = prim vx_int_sub(v3, VX_INT_IMM((int64_t)1ULL)) borrows
-      loop(v0, v5, v2, v9)
+      let v10 = unboxed vx_int64_sub(v4, (int64_t)1ULL)
+      let v11 = prim vx_mkint(v10) borrows
+      loop(v0, v6, v2, v11)
   
   fn g5_specialize_matches(v0, v1, v2, v3)
     let v4 = prim vx_equal(v2, v3) borrows
@@ -65,8 +73,11 @@ value takes its dictionary, so `apply total` uses the generic `total`.
   fn s57_specialize_total_specialize_Box(v0)
     let v1 = m1_specialize_Size_specialize_Box_size(v0)
     let v2 = m1_specialize_Size_specialize_Box_size(v0)
-    let v3 = prim vx_int_add(v1, v2) borrows
-    return v3
+    let v3 = unboxed vx_int(v1)
+    let v4 = unboxed vx_int(v2)
+    let v5 = unboxed vx_int64_add(v3, v4)
+    let v6 = prim vx_mkint(v5) borrows
+    return v6
   
   fn s53_specialize_report_specialize_Box(v0, v1)
     let v2 = member v0.0
@@ -77,22 +88,29 @@ value takes its dictionary, so `apply total` uses the generic `total`.
   fn s67_specialize_twice_specialize_Box(v0)
     let v1 = s57_specialize_total_specialize_Box(v0)
     let v2 = s57_specialize_total_specialize_Box(v0)
-    let v3 = prim vx_int_add(v1, v2) borrows
-    return v3
+    let v3 = unboxed vx_int(v1)
+    let v4 = unboxed vx_int(v2)
+    let v5 = unboxed vx_int64_add(v3, v4)
+    let v6 = prim vx_mkint(v5) borrows
+    return v6
   
   fn s77_specialize_largest_Prelude_Int(v0, v1, v2)
-    let v3 = prim vx_int_equal(v2, VX_INT_IMM((int64_t)0ULL)) borrows
-    if v3 is #1
+    let v3 = unboxed vx_int(v2)
+    let v4 = prim vx_int64_equal(v3, (int64_t)0ULL) borrows
+    if v4 is #1
       return v0
     else
-      join v4 =
-        let v5 = prim vx_int_gt(v1, v0) borrows
-        if v5 is #1
+      join v5 =
+        let v6 = unboxed vx_int(v1)
+        let v7 = unboxed vx_int(v0)
+        let v8 = prim vx_int64_gt(v6, v7) borrows
+        if v8 is #1
           jump v1
         else
           jump v0
-      let v6 = prim vx_int_sub(v2, VX_INT_IMM((int64_t)1ULL)) borrows
-      loop(v4, v1, v6)
+      let v9 = unboxed vx_int64_sub(v3, (int64_t)1ULL)
+      let v10 = prim vx_mkint(v9) borrows
+      loop(v5, v1, v10)
   
   fn s92_specialize_matches_specialize_Box(v0, v1, v2)
     let v3 = prim vx_equal(v1, v2) borrows

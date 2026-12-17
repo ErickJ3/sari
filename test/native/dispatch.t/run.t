@@ -13,22 +13,30 @@ passes it the dictionary of `Box`, so it calls a copy of `total` for `Box`.
   
   fn m2_dispatch_Size_dispatch_Box_double(v0)
     let v1 = m1_dispatch_Size_dispatch_Box_size(v0)
-    let v2 = prim vx_int_mul(VX_INT_IMM((int64_t)2ULL), v1) borrows
-    return v2
+    let v2 = unboxed vx_int(v1)
+    let v3 = unboxed vx_int64_mul((int64_t)2ULL, v2)
+    let v4 = prim vx_mkint(v3) borrows
+    return v4
   
   fn g3_dispatch_total(v0, v1)
     let v2 = member v0.0
     let v3 = call v2(v1)
     let v4 = member v0.1
     let v5 = call v4(v1)
-    let v6 = prim vx_int_add(v3, v5) borrows
-    return v6
+    let v6 = unboxed vx_int(v3)
+    let v7 = unboxed vx_int(v5)
+    let v8 = unboxed vx_int64_add(v6, v7)
+    let v9 = prim vx_mkint(v8) borrows
+    return v9
   
   fn s31_dispatch_total_dispatch_Box(v0)
     let v1 = m1_dispatch_Size_dispatch_Box_size(v0)
     let v2 = m2_dispatch_Size_dispatch_Box_double(v0)
-    let v3 = prim vx_int_add(v1, v2) borrows
-    return v3
+    let v3 = unboxed vx_int(v1)
+    let v4 = unboxed vx_int(v2)
+    let v5 = unboxed vx_int64_add(v3, v4)
+    let v6 = prim vx_mkint(v5) borrows
+    return v6
   
   fn g4_dispatch_main(v0, v1)
     let v2 = member v0.0
