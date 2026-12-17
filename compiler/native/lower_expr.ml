@@ -1,0 +1,411 @@
+open Ir
+open Lower_state
+open Lower_pattern
+
+let rec values p ctx env (es : Typed.expression list) k =
+  match es with
+  | [] -> k []
+  | e :: rest ->
+      value p ctx env e (fun a ->
+          values p ctx env rest (fun atoms -> k (a :: atoms)))
+
+and leaf mode atom = match mode with Tail -> Return atom | Jump -> Jump atom
+
+and finish p ctx mode rhs =
+  match (mode, rhs) with
+  | Jump, _ -> bind p rhs (fun a -> Jump a)
+  | Tail, Known (name, _, args) when name = ctx.name -> Loop args
+  | Tail, Known (name, Direct, args) -> Tail (Static (closure_of name), args)
+  | Tail, Known (_, Code, self :: args) -> Tail (self, args)
+  | Tail, Call (f, args) -> Tail (f, args)
+  | Tail, _ -> bind p rhs (fun a -> Return a)
+
+and clauses_body p ctx env subjects (clauses : Typed.clause list) mode =
+  match clauses with
+  | [] -> Unreachable
+  | clause :: rest ->
+      let tests, binds = match_patterns subjects clause.parameters in
+      let body =
+        bind_fields p env binds (fun env -> into p ctx env mode clause.body)
+      in
+      if tests = [] then body
+      else If (tests, body, clauses_body p ctx env subjects rest mode)
+
+and into p ctx env mode (e : Typed.expression) =
+  let tag_test v tag = [ ((v, []), Tag tag) ] in
+  match e.kind with
+  | Apply (callee, args) ->
+      call p ctx env callee (`Exprs args) (finish p ctx mode)
+  | Pipe (argument, callee) ->
+      value p ctx env argument (fun a ->
+          call p ctx env callee (`Atoms [ a ]) (finish p ctx mode))
+  | If (condition, yes, no) ->
+      value p ctx env condition (fun a ->
+          as_var p a (fun v ->
+              If
+                ( tag_test v (true_tag p),
+                  into p ctx env mode yes,
+                  into p ctx env mode no )))
+  | When (subject, branches) ->
+      value p ctx env subject (fun a ->
+          as_var p a (fun v ->
+              clauses_body p ctx env [ v ]
+                (List.map
+                   (fun (pat, body) -> { Typed.parameters = [ pat ]; body })
+                   branches)
+                mode))
+  | And (left, right) ->
+      value p ctx env left (fun a ->
+          as_var p a (fun v ->
+              If
+                ( tag_test v (true_tag p),
+                  into p ctx env mode right,
+                  leaf mode (Static (enum (false_tag p))) )))
+  | Or (left, right) ->
+      value p ctx env left (fun a ->
+          as_var p a (fun v ->
+              If
+                ( tag_test v (true_tag p),
+                  leaf mode (Static (enum (true_tag p))),
+                  into p ctx env mode right )))
+  | Block statements -> block p ctx env mode statements
+  | _ -> value p ctx env e (leaf mode)
+
+and block p ctx env mode (statements : Typed.statement list) =
+  match statements with
+  | [] -> unsupported "an empty block"
+  | [ Expression last ] -> into p ctx env mode last
+  | With handlers :: rest ->
+      values p ctx env handlers (fun atoms ->
+          let env =
+            List.fold_left2
+              (fun env (handler : Typed.expression) atom ->
+                SMap.add (type_head handler.type_) { atom; known = None } env)
+              env handlers atoms
+          in
+          block p ctx env mode rest)
+  | Binding (pat, e) :: rest ->
+      value p ctx env e (fun a ->
+          as_var p a (fun v ->
+              let _, binds = match_patterns [ v ] [ pat ] in
+              bind_fields p env binds (fun env -> block p ctx env mode rest)))
+  | Local_function (name, clauses) :: rest ->
+      closure p ctx env ~self:name clauses (fun atom known ->
+          block p ctx (SMap.add name { atom; known = Some known } env) mode rest)
+  | Expression e :: rest ->
+      value p ctx env e (fun _ -> block p ctx env mode rest)
+
+(* A closure over [clauses]; [self] names it inside its own body. *)
+and closure p ctx env ?self (clauses : Typed.clause list) k =
+  let arity = List.length (List.hd clauses).parameters in
+  let code = new_name p "fn" (Option.value self ~default:"lambda") in
+  let self_var = fresh p in
+  let inner = { name = code; outer = Some (ctx, env); captured = [] } in
+  let params = List.init arity (fun _ -> fresh p) in
+  let env0 =
+    match self with
+    | Some name ->
+        SMap.singleton name { atom = Var self_var; known = Some (code, arity) }
+    | None -> SMap.empty
+  in
+  let body = clauses_body p inner env0 params clauses Tail in
+  let body =
+    List.fold_right
+      (fun (index, (_, binding, _)) body ->
+        match binding.atom with
+        | Var v -> Let (v, Captured (self_var, index), body)
+        | Static _ -> body)
+      (List.mapi (fun i c -> (i, c)) inner.captured)
+      body
+  in
+  p.fns <-
+    { name = code; form = Code; params = self_var :: params; body } :: p.fns;
+  match List.map (fun (_, _, outer) -> outer) inner.captured with
+  | [] ->
+      define p "static vx_closure %s_clo = {VX_STATIC(VX_CLOSURE), %s, %d};\n"
+        code code arity;
+      k (Static ("(V)&" ^ code ^ "_clo")) (code, arity)
+  | captures ->
+      bind p
+        (Closure { code; arity; captures })
+        (fun atom -> k atom (code, arity))
+
+and evidence p ctx env refs =
+  List.map
+    (fun (r : Typed.evidence ref) ->
+      match !r with
+      | Instance { class_; type_ } -> Static (dictionary p class_ type_)
+      | Implicit name -> (lookup p ctx env name).atom
+      | Structural -> Static "(V)&vx_eq_dictionary"
+      | Unresolved -> unsupported "an unresolved class constraint")
+    refs
+
+and impl_value p impl implicits k =
+  match impl with
+  | Primitive { c; arity; borrows } ->
+      k (Static (primitive_closure p c arity borrows))
+  | Constant getter ->
+      bind p
+        (Prim { name = getter; args = []; borrows = true; array = false })
+        k
+  | User { c; params = 0; _ } -> bind p (Known (c, Direct, implicits)) k
+  | User { c; _ } when implicits = [] -> k (Static (closure_of c))
+  | User { c; _ } -> bind p (Call (Static (closure_of c), implicits)) k
+
+and global p name =
+  match Hashtbl.find_opt p.globals name with
+  | Some impl -> impl
+  | None -> unsupported ("unknown function " ^ name)
+
+and value p ctx env (e : Typed.expression) k =
+  match e.kind with
+  | Local name -> k (lookup p ctx env name).atom
+  | Global { name; evidence = refs } ->
+      impl_value p (global p name) (evidence p ctx env refs) k
+  | Method { class_; name; evidence = r } -> (
+      match !r with
+      | Instance { class_; type_ } ->
+          impl_value p (method_impl p class_ type_ name) [] k
+      | Implicit implicit ->
+          as_var p (lookup p ctx env implicit).atom (fun v ->
+              bind p
+                (Member (v, index_of name (Hashtbl.find p.classes class_)))
+                k)
+      | Structural -> k (Static "(V)&vx_equal_closure")
+      | Unresolved -> unsupported "an unresolved class constraint")
+  | Operation { capability; name } ->
+      as_var p (lookup p ctx env capability).atom (fun v ->
+          bind p
+            (Member (v, index_of name (Hashtbl.find p.capabilities capability)))
+            k)
+  | Constructor { tag; arity = 0; _ } -> k (Static (enum tag))
+  | Constructor { tag; arity; _ } ->
+      k (Static (constructor_closure p tag arity))
+  | Int n -> k (int_atom p n)
+  | Float x -> k (float_atom p x)
+  | Text parts ->
+      let rec go acc = function
+        | [] -> (
+            match List.rev acc with
+            | [] -> k (text_atom p "")
+            | [ single ] -> k single
+            | atoms ->
+                bind p
+                  (Prim
+                     {
+                       name = "vx_concat";
+                       args = atoms;
+                       borrows = true;
+                       array = true;
+                     })
+                  k)
+        | Typed.Literal s :: rest -> go (text_atom p s :: acc) rest
+        | Part part :: rest ->
+            value p ctx env part (fun a -> go (a :: acc) rest)
+      in
+      go [] parts
+  | Field_function name ->
+      let argument =
+        match Types.repr e.type_ with
+        | Arrow (argument, _) -> argument
+        | _ -> unsupported "a field function that is not a function"
+      in
+      k (Static (field_closure p (fst (field_index p argument name))))
+  | Field (r, name) ->
+      value p ctx env r (fun a ->
+          as_var p a (fun v ->
+              let index, count = field_index p r.type_ name in
+              bind p (Field { path = (v, [ index ]); count }) k))
+  | Update (r, updates) ->
+      value p ctx env r (fun a ->
+          as_var p a (fun v ->
+              values p ctx env (List.map snd updates) (fun atoms ->
+                  let tag, fields = record p r.type_ in
+                  let count = List.length fields in
+                  let updated = List.combine (List.map fst updates) atoms in
+                  let rec build index acc = function
+                    | [] ->
+                        bind p
+                          (Alloc { tag; args = List.rev acc; token = None })
+                          k
+                    | field :: rest -> (
+                        match List.assoc_opt field updated with
+                        | Some atom -> build (index + 1) (atom :: acc) rest
+                        | None ->
+                            bind p
+                              (Field { path = (v, [ index ]); count })
+                              (fun atom -> build (index + 1) (atom :: acc) rest)
+                        )
+                  in
+                  build 0 [] fields)))
+  | Unit -> k (Static "VX_UNIT")
+  | Tuple items ->
+      values p ctx env items (fun atoms ->
+          bind p (Alloc { tag = 0; args = atoms; token = None }) k)
+  | List items ->
+      values p ctx env items (fun atoms ->
+          let rec build tail = function
+            | [] -> k tail
+            | item :: rest ->
+                bind p
+                  (Alloc { tag = 0; args = [ item; tail ]; token = None })
+                  (fun cell -> build cell rest)
+          in
+          build (Static "VX_NIL") (List.rev atoms))
+  | Try operand ->
+      value p ctx env operand (fun a ->
+          as_var p a (fun v ->
+              let success =
+                match type_head operand.type_ with
+                | "Prelude.Result" -> "Prelude.Ok"
+                | _ -> "Prelude.Just"
+              in
+              If
+                ( [ ((v, []), Tag (Hashtbl.find p.tags success)) ],
+                  bind p (Field { path = (v, [ 0 ]); count = 1 }) k,
+                  Return (Var v) )))
+  | Not operand ->
+      value p ctx env operand (fun a ->
+          bind p
+            (Prim
+               { name = "vx_not"; args = [ a ]; borrows = true; array = false })
+            k)
+  | Equal (left, right) | Not_equal (left, right) ->
+      let kind =
+        match fst (Types.spine left.type_) with
+        | Types.Con "Prelude.Int" -> "vx_int_"
+        | _ -> "vx_"
+      in
+      let name =
+        kind ^ match e.kind with Equal _ -> "equal" | _ -> "not_equal"
+      in
+      values p ctx env [ left; right ] (fun args ->
+          bind p (Prim { name; args; borrows = true; array = false }) k)
+  | Compare { operator; compare; left; right } ->
+      let suffix =
+        match operator with
+        | "<" -> "lt"
+        | "<=" -> "le"
+        | ">" -> "gt"
+        | _ -> "ge"
+      in
+      let direct =
+        match compare.kind with
+        | Method { evidence = { contents = Instance { type_; _ } }; _ } -> (
+            match type_ with
+            | "Prelude.Int" -> Some "int"
+            | "Prelude.Float" -> Some "float"
+            | "Prelude.Text" -> Some "text"
+            | _ -> None)
+        | _ -> None
+      in
+      values p ctx env [ left; right ] (fun args ->
+          match direct with
+          | Some type_ ->
+              bind p
+                (Prim
+                   {
+                     name = Printf.sprintf "vx_%s_%s" type_ suffix;
+                     args;
+                     borrows = true;
+                     array = false;
+                   })
+                k
+          | None ->
+              call p ctx env compare (`Atoms args) (fun rhs ->
+                  bind p rhs (fun order ->
+                      bind p
+                        (Prim
+                           {
+                             name = "vx_sign_" ^ suffix;
+                             args = [ order ];
+                             borrows = true;
+                             array = false;
+                           })
+                        k)))
+  | Compose { forward; left; right } ->
+      values p ctx env [ left; right ] (fun atoms ->
+          let args = if forward then atoms else List.rev atoms in
+          bind p
+            (Prim { name = "vx_compose"; args; borrows = false; array = false })
+            k)
+  | Lambda (parameters, body) ->
+      closure p ctx env [ { parameters; body } ] (fun atom _ -> k atom)
+  | Handler { capability; operations } ->
+      let rec go acc = function
+        | [] -> bind p (Alloc { tag = 0; args = List.rev acc; token = None }) k
+        | name :: rest ->
+            closure p ctx env (List.assoc name operations) (fun atom _ ->
+                go (atom :: acc) rest)
+      in
+      go [] (Hashtbl.find p.capabilities capability)
+  | Apply (callee, args) ->
+      call p ctx env callee (`Exprs args) (fun rhs -> bind p rhs k)
+  | Pipe (argument, callee) ->
+      value p ctx env argument (fun a ->
+          call p ctx env callee (`Atoms [ a ]) (fun rhs -> bind p rhs k))
+  | If _ | When _ | And _ | Or _ | Block _ ->
+      let x = fresh p in
+      Join (x, into p ctx env Jump e, k (Var x))
+  | Invalid -> unsupported "an invalid expression"
+
+(* A call of [callee]; [k] receives the call itself, so that a call in tail
+   position can become a tail call. Arguments written as expressions are
+   evaluated after the callee, the operand of [|>] before it. *)
+and call p ctx env (callee : Typed.expression) args k =
+  let with_args k' =
+    match args with
+    | `Exprs es -> values p ctx env es k'
+    | `Atoms atoms -> k' atoms
+  in
+  let generic () =
+    match args with
+    | `Exprs es ->
+        value p ctx env callee (fun f ->
+            values p ctx env es (fun atoms -> k (Call (f, atoms))))
+    | `Atoms atoms -> value p ctx env callee (fun f -> k (Call (f, atoms)))
+  in
+  let impl_call impl implicits =
+    match impl with
+    | Primitive { c; arity; borrows } ->
+        with_args (fun atoms ->
+            if List.length atoms = arity then
+              k (Prim { name = c; args = atoms; borrows; array = false })
+            else k (Call (Static (primitive_closure p c arity borrows), atoms)))
+    | User { c; params; _ } when params > 0 ->
+        with_args (fun atoms ->
+            let given = List.length atoms in
+            if given = params then k (Known (c, Direct, implicits @ atoms))
+            else if given > params then
+              let now = List.filteri (fun i _ -> i < params) atoms in
+              let later = List.filteri (fun i _ -> i >= params) atoms in
+              bind p
+                (Known (c, Direct, implicits @ now))
+                (fun f -> k (Call (f, later)))
+            else k (Call (Static (closure_of c), implicits @ atoms)))
+    | _ -> generic ()
+  in
+  match callee.kind with
+  | Global { name; evidence = refs } -> (
+      match global p name with
+      | Constant _ -> generic ()
+      | impl -> impl_call impl (evidence p ctx env refs))
+  | Method { name; evidence = { contents = Instance { class_; type_ } }; _ } ->
+      impl_call (method_impl p class_ type_ name) []
+  | Method { evidence = { contents = Structural }; _ } ->
+      impl_call (Primitive { c = "vx_equal"; arity = 2; borrows = true }) []
+  | Constructor { tag; arity; _ } when arity > 0 ->
+      with_args (fun atoms ->
+          if List.length atoms = arity then
+            k (Alloc { tag; args = atoms; token = None })
+          else k (Call (Static (constructor_closure p tag arity), atoms)))
+  | Local name -> (
+      let binding = lookup p ctx env name in
+      match binding.known with
+      | Some (code, arity) ->
+          with_args (fun atoms ->
+              if List.length atoms = arity then
+                k (Known (code, Code, binding.atom :: atoms))
+              else k (Call (binding.atom, atoms)))
+      | None -> with_args (fun atoms -> k (Call (binding.atom, atoms))))
+  | _ -> generic ()

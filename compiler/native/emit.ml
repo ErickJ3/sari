@@ -1,5 +1,4 @@
-(* `voxi build`: the checked program as one C file, the runtime included,
-   compiled by the system C compiler.
+(* `voxi build`: the checked program as one C file, the runtime included.
 
      typed tree --Lower--> Ir --Perceus--> Ir with dup/drop --> C *)
 
@@ -20,9 +19,9 @@ let test (where, test) =
   let at = path where in
   match test with
   | Tag tag -> Printf.sprintf "vx_tag(%s) == %d" at tag
-  | Int n -> Printf.sprintf "vx_int(%s) == %s" at (Lower.int64_literal n)
+  | Int n -> Printf.sprintf "vx_int(%s) == %s" at (Lower_state.int64_literal n)
   | Text s ->
-      Printf.sprintf "vx_text_is(%s, %s, %d)" at (Lower.c_string s)
+      Printf.sprintf "vx_text_is(%s, %s, %d)" at (Lower_state.c_string s)
         (String.length s)
   | Cons -> at ^ " != VX_NIL"
   | Nil -> at ^ " == VX_NIL"
@@ -37,7 +36,7 @@ let rhs out x = function
   | Known (name, Code, self :: args) ->
       Printf.bprintf out "  %s = vx_run(%s(%s, %s));\n" x name (atom self)
         (array args)
-  | Known (_, Code, []) -> invalid_arg "Native.rhs: a closure call without self"
+  | Known (_, Code, []) -> invalid_arg "Emit.rhs: a closure call without self"
   | Prim { name; args; array = false; _ } ->
       Printf.bprintf out "  %s = %s(%s);\n" x name (atoms args)
   | Prim { name; args; array = true; _ } ->
@@ -86,7 +85,7 @@ let rec expr out ~params ~join e =
   | Jump a -> (
       match join with
       | Some x -> Printf.bprintf out "  %s = %s;\n" (var x) (atom a)
-      | None -> invalid_arg "Native.expr: a jump outside a join")
+      | None -> invalid_arg "Emit.expr: a jump outside a join")
   | Return a -> Printf.bprintf out "  return %s;\n" (atom a)
   | Tail (f, args) ->
       Printf.bprintf out "  return vx_tail(%s, %d, %s);\n" (atom f)
@@ -126,7 +125,7 @@ let signature (f : fn) =
         (String.concat ", " (List.map (fun p -> "V " ^ var p) params))
   | Code, self :: _ ->
       Printf.sprintf "static V %s(V %s, V *args)" f.name (var self)
-  | Code, [] -> invalid_arg "Native.signature: a closure without self"
+  | Code, [] -> invalid_arg "Emit.signature: a closure without self"
 
 let fn out (f : fn) =
   Printf.bprintf out "%s {\n" (signature f);
@@ -223,7 +222,9 @@ let source ~debug (lowered : Lower.output) fns =
         \  vx_dup(%s_value);\n\
         \  return %s_value;\n\
          }\n"
-        c c c c (Lower.c_string name) c c c c c c c c)
+        c c c c
+        (Lower_state.c_string name)
+        c c c c c c c c)
     lowered.constants;
   List.iter
     (fun (f : fn) ->
@@ -253,8 +254,6 @@ let main_of (modules : Typed.module_ list) =
       | _ -> None)
     root.declarations
 
-let missing = Lower.missing
-
 let c_program ~debug modules ~main =
   let lowered = Lower.program modules ~main in
   let next = ref lowered.next_var in
@@ -263,55 +262,3 @@ let c_program ~debug modules ~main =
     !next
   in
   source ~debug lowered (Perceus.program ~fresh lowered.fns)
-
-type failure = No_compiler of string | Compiler_failed
-
-(* [CC] is a shell command, as in make: [ccache cc] and quoted paths work.
-   The flags voxi adds come after its words and win, because
-   -ffp-contract=off is part of the semantics of Float. *)
-let compile ~c_file ~output =
-  let cc =
-    match Sys.getenv_opt "CC" with
-    | Some cc when String.trim cc <> "" -> cc
-    | _ -> "cc"
-  in
-  let command =
-    [
-      "/bin/sh";
-      "-c";
-      cc ^ " \"$@\"";
-      "sh";
-      "-O2";
-      "-std=c11";
-      "-ffp-contract=off";
-      "-w";
-      "-o";
-      output;
-      c_file;
-      "-lm";
-      "-pthread";
-    ]
-  in
-  match
-    Unix.create_process "/bin/sh" (Array.of_list command) Unix.stdin Unix.stdout
-      Unix.stderr
-  with
-  | exception Unix.Unix_error _ -> Error (No_compiler cc)
-  | pid -> (
-      match snd (Unix.waitpid [] pid) with
-      | WEXITED 0 -> Ok ()
-      | WEXITED (126 | 127) -> Error (No_compiler cc)
-      | _ -> Error Compiler_failed)
-
-(* Why [output] cannot be written, checked before the C compiler runs so
-   that the failure is the user's, not the compiler's. *)
-let unwritable output =
-  let check path permissions =
-    match Unix.access path permissions with
-    | () -> None
-    | exception Unix.Unix_error (error, _, _) -> Some (Unix.error_message error)
-  in
-  match check (Filename.dirname output) [ Unix.W_OK; Unix.X_OK ] with
-  | Some reason -> Some reason
-  | None when Sys.file_exists output -> check output [ Unix.W_OK ]
-  | None -> None
