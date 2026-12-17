@@ -1,0 +1,57 @@
+commit   1018d2b
+date     2026-12-17 19:00 UTC
+machine  Apple M1 Pro, arm64
+os       Darwin 27.2.0
+cc       Apple clang version 21.0.0 (clang-2100.5.3.3)
+
+Wall time in seconds is the best of 3 runs. Memory is the peak resident set size in KiB.
+
+benchmark    impl         size  seconds      kib
+binarytrees  native         17     1.13    18208
+binarytrees  interp         17    10.52   100128
+binarytrees  c              17     0.66     9920
+cfold        native         80     1.07    14096
+cfold        interp         80    22.86    91232
+cfold        c              80     0.29     5808
+closures     native    9000000     1.00     1728
+closures     interp    9000000     8.01     6960
+closures     c         9000000     0.07     1648
+deriv        native         10     1.80   668208
+deriv        interp         10    15.86  1850560
+deriv        c              10     1.14   896640
+dispatch     native   10000000     0.96     1696
+dispatch     interp   10000000    24.30     6992
+dispatch     c        10000000     0.10     1664
+floatmath    native        580     0.93     1744
+floatmath    interp        580     5.91     7024
+floatmath    c             580     0.01     1648
+intmath      native    1000000     0.97     1760
+intmath      interp    1000000    32.16     7024
+intmath      c         1000000     0.14     1664
+nqueens      native         12     0.50    25680
+nqueens      interp         12    18.37   174896
+nqueens      c              12     0.11    25664
+rbtree       native    1100000     0.98    70800
+rbtree       interp    1100000    21.03   380672
+rbtree       c         1100000     0.12    53552
+tailcalls    native   24000000     0.97     1712
+tailcalls    interp   24000000    22.49     7120
+tailcalls    c        24000000     0.36     1648
+textbuild    native      14000     0.87     2256
+textbuild    interp      14000     3.19     7664
+textbuild    c           14000     0.50     2272
+
+Reference counts of the --debug build, at the test size.
+
+benchmark         size    allocated       reused         dups        drops
+binarytrees         10       135858            0       134493       270351
+cfold                1       219489       544065      1268061      1487550
+closures          1000         3004            0            1         1005
+deriv                5         3503            0         5482         8985
+dispatch          1000            5            2         6001         6006
+floatmath           50       344238            0         2501       346739
+intmath           1000         2488            0          485         2973
+nqueens              8         4117            0        58713        62830
+rbtree            1000         5927        11934        38212        40201
+tailcalls       100000            4            0            1            5
+textbuild           50        40054        24950            1        40055
