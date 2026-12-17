@@ -1,5 +1,3 @@
-open Voxi
-
 let report path source errors =
   List.iter
     (fun ({ Span.start; _ }, message) ->

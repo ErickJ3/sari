@@ -1,4 +1,14 @@
 (executable
  (name main)
  (public_name voxi)
- (libraries voxi))
+ (libraries
+  parsing
+  naming
+  typing
+  interp
+  native
+  format
+  package
+  lsp
+  std
+  runtime))

@@ -1,0 +1,4 @@
+(library
+ (name package)
+ (wrapped false)
+ (libraries parsing std unix))
