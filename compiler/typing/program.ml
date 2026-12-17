@@ -1,0 +1,332 @@
+open Ast
+module T = Types
+open Globals
+open Kinds
+open Register
+open State
+open Equality
+open Infer
+
+let solve st c =
+  let type_ = T.zonk c.subject in
+  match fst (T.spine type_) with
+  | T.Var _ ->
+      report st.env c.class_span
+        (sprintf "cannot tell which %s instance to use" (T.short c.class_))
+  | head -> (
+      match instance_problem st c.class_ type_ with
+      | Some message -> report st.env c.class_span message
+      | None -> (
+          match head with
+          | _ when T.erroneous type_ -> ()
+          | _ when c.class_ = eq_class -> (
+              c.evidence :=
+                match type_ with
+                | T.Rigid variable -> Implicit (eq_class ^ " " ^ variable)
+                | _ -> Structural)
+          | T.Rigid variable ->
+              c.evidence := Implicit (c.class_ ^ " " ^ variable)
+          | T.Con id -> c.evidence := Instance { class_ = c.class_; type_ = id }
+          | _ -> ()))
+
+let finish st =
+  let rec settle () =
+    let before = List.length st.fields + List.length st.tries in
+    st.fields <- List.filter (fun p -> not (resolve_field st p)) st.fields;
+    st.tries <-
+      List.filter (fun p -> not (resolve_try st p ~final:false)) st.tries;
+    if List.length st.fields + List.length st.tries < before then settle ()
+  in
+  settle ();
+  List.iter
+    (fun p ->
+      report st.env p.field_span
+        (sprintf "cannot tell which record has field %s" p.field);
+      T.poison p.result)
+    (List.rev st.fields);
+  List.iter (fun p -> ignore (resolve_try st p ~final:true)) (List.rev st.tries);
+  List.iter
+    (fun (type_, span) -> ignore (with_handler st type_ span ~final:true))
+    (List.rev st.withs);
+  List.iter
+    (fun need ->
+      if supplied st need.capability need.sources = Some false then
+        report_need st need)
+    (List.rev st.needs);
+  List.iter (solve st) (List.rev st.classes);
+  st.fields <- [];
+  st.tries <- [];
+  st.withs <- [];
+  st.needs <- [];
+  st.classes <- []
+
+let entry_name = function
+  | Capability capability -> capability
+  | Class (class_, variable) -> class_ ^ " " ^ variable
+
+let checked g env context check =
+  let st =
+    {
+      g;
+      env;
+      context;
+      fields = [];
+      classes = [];
+      tries = [];
+      withs = [];
+      needs = [];
+    }
+  in
+  let result = check st in
+  finish st;
+  result
+
+let no_scope = { locals = []; capabilities = []; return = None }
+
+let check_module g (env : Resolve.env) : Typed.module_ =
+  let here = env.module_.name in
+  let rec walk declarations =
+    match declarations with
+    | [] -> []
+    | (declaration : declaration) :: rest -> (
+        let keep typed rest = typed :: walk rest in
+        match declaration.value with
+        | Signature signature -> (
+            let name = signature.value.subject.value in
+            let rec take equations = function
+              | { value = Equation equation; _ } :: rest
+                when equation.value.name.value = name ->
+                  take (equation :: equations) rest
+              | rest -> (List.rev equations, rest)
+            in
+            let equations, rest = take [] rest in
+            match Hashtbl.find_opt g.values (qualify env name) with
+            | Some (Function scheme) ->
+                let classes, capabilities =
+                  List.partition_map
+                    (function
+                      | Class (class_, variable) -> Left (class_, variable)
+                      | Capability capability -> Right capability)
+                    scheme.context
+                in
+                let clauses =
+                  if equations = [] then []
+                  else
+                    checked g env classes (fun st ->
+                        clauses st
+                          {
+                            no_scope with
+                            capabilities =
+                              List.map (fun id -> T.Con id) capabilities;
+                          }
+                          equations scheme.type_ name)
+                in
+                keep
+                  (Typed.Function
+                     {
+                       name = qualify env name;
+                       implicits = List.map entry_name scheme.context;
+                       clauses;
+                     })
+                  rest
+            | _ -> walk rest)
+        | Test { description; body } ->
+            keep
+              (Typed.Test
+                 {
+                   description = description.value;
+                   body =
+                     checked g env [] (fun st -> check st no_scope body T.bool);
+                 })
+              rest
+        | Class { name; parameter; methods } ->
+            let class_ = qualify env name.value in
+            let defaults =
+              List.filter_map
+                (fun ((signature : signature), equations) ->
+                  let method_ = signature.value.subject.value in
+                  match Hashtbl.find_opt g.values (qualify env method_) with
+                  | Some (Method { scheme; _ }) when equations <> [] ->
+                      Some
+                        ( method_,
+                          checked g env
+                            [ (class_, parameter.value) ]
+                            (fun st ->
+                              clauses st no_scope equations scheme.type_ method_)
+                        )
+                  | _ -> None)
+                methods
+            in
+            keep
+              (Typed.Class
+                 {
+                   name = class_;
+                   methods =
+                     List.map
+                       (fun ((signature : signature), _) ->
+                         signature.value.subject.value)
+                       methods;
+                   defaults;
+                   implicit = class_ ^ " " ^ parameter.value;
+                 })
+              rest
+        | Instance { class_name; equations; _ } -> (
+            match Hashtbl.find_opt g.heads (here, declaration.span.start) with
+            | None -> walk rest
+            | Some (class_, type_id, variables) ->
+                let info = Hashtbl.find g.classes class_ in
+                let head =
+                  T.apply (T.Con type_id) (List.map unique variables)
+                in
+                let groups = group_equations env equations in
+                let methods =
+                  List.filter_map
+                    (fun (method_, equations) ->
+                      Option.map
+                        (fun scheme ->
+                          let mapping =
+                            List.map
+                              (fun variable ->
+                                ( variable,
+                                  if variable = info.parameter then head
+                                  else unique variable ))
+                              scheme.variables
+                          in
+                          ( method_,
+                            checked g env [] (fun st ->
+                                clauses st no_scope equations
+                                  (T.substitute mapping scheme.type_)
+                                  method_) ))
+                        (List.assoc_opt method_ info.methods))
+                    groups
+                in
+                if not env.module_.std then
+                  List.iter
+                    (fun (method_, _) ->
+                      if
+                        not
+                          (List.mem_assoc method_ groups
+                          || List.mem method_ info.defaults)
+                      then
+                        report env class_name.span
+                          (sprintf "instance %s %s has no method %s"
+                             (T.short class_) (T.show head) method_))
+                    info.methods;
+                keep (Typed.Instance { class_; type_ = type_id; methods }) rest)
+        | Capability { name; operations } ->
+            keep
+              (Typed.Capability
+                 {
+                   name = qualify env name.value;
+                   operations =
+                     List.map
+                       (fun (operation : signature) ->
+                         operation.value.subject.value)
+                       operations;
+                 })
+              rest
+        | Type { name; _ } ->
+            let type_id = qualify env name.value in
+            let constructor tag (variant, arguments) fields =
+              {
+                Typed.constructor = qualify env variant;
+                tag;
+                arity = List.length arguments;
+                fields;
+              }
+            in
+            let constructors =
+              match Hashtbl.find_opt g.types type_id with
+              | Some { definition = Sum variants; _ } ->
+                  List.mapi
+                    (fun tag variant -> constructor tag variant [])
+                    variants
+              | Some { definition = Record fields; _ } ->
+                  [
+                    constructor 0
+                      (name.value, List.map snd fields)
+                      (List.map fst fields);
+                  ]
+              | _ -> []
+            in
+            keep (Typed.Type { name = type_id; constructors }) rest
+        | Equation _ -> walk rest)
+  in
+  { name = here; declarations = walk env.module_.file.declarations }
+
+let check_main g (env : Resolve.env) std_modules =
+  List.iter
+    (fun (declaration : declaration) ->
+      match declaration.value with
+      | Signature
+          ({ value = { subject = { value = "main"; span }; _ }; _ } as signature)
+        ->
+          (match Hashtbl.find_opt g.values (qualify env "main") with
+          | Some (Function { type_; _ })
+            when (not (has_error type_))
+                 && type_ <> T.Arrow (T.list T.text, T.unit) ->
+              report env span "main must have type List Text -> ()"
+          | _ -> ());
+          List.iter
+            (fun (constraint_ : type_) ->
+              let names =
+                match constraint_.value with
+                | Type_name names
+                | Type_application ({ value = Type_name names; _ }, _) ->
+                    Some names
+                | _ -> None
+              in
+              match Option.map (Resolve.lookup_type env) names with
+              | Some (Found { kind = Capability_kind; id; _ })
+                when List.mem (module_of id) std_modules ->
+                  ()
+              | Some (Found { kind = Capability_kind | Class_kind; _ }) ->
+                  report env constraint_.span
+                    (sprintf
+                       "main may only require standard capabilities, not %s"
+                       (match names with
+                       | Some names -> dotted names
+                       | None -> ""))
+              | _ -> ())
+            signature.value.context
+      | _ -> ())
+    env.module_.file.declarations
+
+type result = {
+  files : (string * string * (Span.t * string) list) list;
+  modules : Typed.module_ list;
+  envs : Resolve.env list;
+}
+
+let program ?std ?packages ?buffer root_path root_source =
+  let envs = Resolve.program ?std ?packages ?buffer root_path root_source in
+  let g =
+    {
+      types = Hashtbl.create 64;
+      constructors = Hashtbl.create 64;
+      values = Hashtbl.create 64;
+      capabilities = Hashtbl.create 16;
+      classes = Hashtbl.create 16;
+      instances = Hashtbl.create 16;
+      heads = Hashtbl.create 16;
+      no_eq = Hashtbl.create 16;
+    }
+  in
+  List.iter (register_types g) envs;
+  List.iter (register_definitions g) envs;
+  Hashtbl.iter (fun _ (data : data) -> ignore (default_kind data.kind)) g.types;
+  List.iter (register g) envs;
+  List.iter (register_signatures g) envs;
+  List.iter (register_instances g) envs;
+  find_no_eq g;
+  let modules = List.map (check_module g) envs in
+  let std_modules =
+    List.filter_map
+      (fun (env : Resolve.env) ->
+        if env.module_.std then Some env.module_.name else None)
+      envs
+  in
+  check_main g (List.hd envs) std_modules;
+  { files = Resolve.errors envs; modules; envs }
+
+let module_of = Globals.module_of

@@ -10,7 +10,7 @@ type document = {
   uri : string;
   path : string;
   source : source;
-  mutable analysis : (Infer.result, string) result option;
+  mutable analysis : (Program.result, string) result option;
 }
 
 type stamp = (float * int) option
@@ -221,7 +221,7 @@ let analysis state document =
         | Ok packages -> (
             try
               Ok
-                (Infer.program ~packages ~buffer document.path
+                (Program.program ~packages ~buffer document.path
                    document.source.text)
             with error ->
               Error
@@ -400,15 +400,15 @@ let declared_at file offset =
 let target (expression : Typed.expression) =
   match expression.kind with
   | Global { name; _ } | Constructor { name; _ } ->
-      Some (Infer.module_of name, Types.short name)
-  | Method { class_; name; _ } -> Some (Infer.module_of class_, name)
-  | Operation { capability; name } -> Some (Infer.module_of capability, name)
+      Some (Program.module_of name, Types.short name)
+  | Method { class_; name; _ } -> Some (Program.module_of class_, name)
+  | Operation { capability; name } -> Some (Program.module_of capability, name)
   | _ -> None
 
-let module_named (result : Infer.result) name =
+let module_named (result : Program.result) name =
   List.find_opt (fun (env : Resolve.env) -> env.module_.name = name) result.envs
 
-let signature_text (result : Infer.result) (module_name, member) =
+let signature_text (result : Program.result) (module_name, member) =
   Option.bind (module_named result module_name) (fun (env : Resolve.env) ->
       match declaration_of env.module_.file member with
       | Some (_, Some { span = { start; stop }; _ }) ->

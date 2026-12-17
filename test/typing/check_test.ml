@@ -1,7 +1,7 @@
 let failures = ref 0
 
 let expect_no_errors name ?std path source =
-  (Infer.program ?std path source).files
+  (Program.program ?std path source).files
   |> List.iter (fun (file, source, errors) ->
       List.iter
         (fun ({ Span.start; _ }, message) ->
@@ -53,7 +53,7 @@ let exists test (module_ : Typed.module_) =
 
 let expect_typed name path test =
   let modules =
-    (Infer.program path (In_channel.with_open_bin path In_channel.input_all))
+    (Program.program path (In_channel.with_open_bin path In_channel.input_all))
       .modules
   in
   if not (exists test (List.hd modules)) then (

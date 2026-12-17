@@ -21,7 +21,7 @@ let parse path source =
   flush stdout;
   report path source errors
 
-let report_all (result : Infer.result) =
+let report_all (result : Program.result) =
   List.fold_left
     (fun status (path, source, errors) ->
       max status (report path source errors))
@@ -39,7 +39,7 @@ let program path source =
       prerr_endline ("voxi: " ^ message);
       Error 1
   | Ok packages ->
-      let result = Infer.program ~packages path source in
+      let result = Program.program ~packages path source in
       let status = report_all result in
       if status = 0 then Ok result.modules else Error status
 
