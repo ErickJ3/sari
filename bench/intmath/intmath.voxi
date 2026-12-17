@@ -1,0 +1,28 @@
+use Console, Text.Parse as Parse
+
+next : Int -> Int
+next x = x * 6364136223846793005 + 1442695040888963407
+
+collatz : Int -> Int -> Int
+collatz 1 steps = steps
+collatz n steps =
+  if n % 2 == 0 then collatz (n / 2) (steps + 1)
+  else collatz (3 * n + 1) (steps + 1)
+
+start : Int -> Int
+start x =
+  r = x % 1000000
+  if r < 0 then 1 - r else r + 1
+
+run : Int -> Int -> Int -> Int
+run 0 _ hash = hash
+run n x hash =
+  y = next x
+  run (n - 1) y (hash * 31 + collatz (start y) 0 + y / 1000003)
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{run n 42 0}"
+    Nothing -> Console.print "usage: intmath SIZE"
+main _ = Console.print "usage: intmath SIZE"

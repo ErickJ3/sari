@@ -1,0 +1,35 @@
+use Console, Text.Parse as Parse
+
+piece : Int -> Text
+piece i = "{i % 1000}" ++ "{i % 997}"
+
+value : Int -> Int
+value i =
+  when Parse.int (piece i) is
+    Just v -> v
+    Nothing -> 0
+
+appended : Int -> Int -> Text -> Text
+appended _ 0 line = line
+appended i k line = appended (i + 1) (k - 1) (line ++ piece i ++ ",")
+
+interpolated : Int -> Int -> Text -> Text
+interpolated _ 0 line = line
+interpolated i k line = interpolated (i + 1) (k - 1) "{line}{piece i},"
+
+values : Int -> Int -> Int -> Int
+values _ 0 total = total
+values i k total = values (i + 1) (k - 1) (total + value i)
+
+run : Int -> Int -> Int
+run 0 total = total
+run n total =
+  same = if appended n 100 "" == interpolated n 100 "" then 1 else 0
+  run (n - 1) (total + same + values n 100 0)
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{run n 0}"
+    Nothing -> Console.print "usage: textbuild SIZE"
+main _ = Console.print "usage: textbuild SIZE"

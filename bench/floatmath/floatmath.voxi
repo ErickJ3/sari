@@ -1,0 +1,35 @@
+use Console, Text.Parse as Parse
+
+to_float : Int -> Float -> Float
+to_float 0 x = x
+to_float n x = to_float (n - 1) (x + 1.0)
+
+escape : Float -> Float -> Float -> Float -> Int -> Int
+escape _ _ _ _ 50 = 50
+escape cx cy x y i =
+  xx = x * x
+  yy = y * y
+  if xx + yy > 4.0 then i
+  else escape cx cy (xx - yy + cx) (2.0 * x * y + cy) (i + 1)
+
+row : Float -> Float -> Float -> Int -> Int -> Int
+row _ _ _ 0 total = total
+row step cy cx n total =
+  row step cy (cx + step) (n - 1) (total + escape cx cy 0.0 0.0 0)
+
+rows : Float -> Float -> Int -> Int -> Int -> Int
+rows _ _ _ 0 total = total
+rows step cy width n total =
+  rows step (cy + step) width (n - 1) (row step cy -2.0 width total)
+
+run : Int -> Int
+run n =
+  step = 2.5 / to_float n 0.0
+  rows step -1.25 n n 0
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{run n}"
+    Nothing -> Console.print "usage: floatmath SIZE"
+main _ = Console.print "usage: floatmath SIZE"
