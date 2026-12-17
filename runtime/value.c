@@ -1,0 +1,107 @@
+/* Runtime of programs built by `voxi build`. The compiler pastes this file
+   into the C file of each program, after the #defines that give the tags of
+   the standard constructors (VX_TAG_*) and VX_MAX_ARGS, and before the
+   program itself.
+
+   A value is one machine word:
+
+     ...xxxxxxx1   Int that fits in 63 bits, shifted left by one
+     ...tttttt10   constructor without arguments, tag t (also (), [] )
+     ...xxxxx000   pointer to a heap object
+     .......100   VX_TAILCALL, never a value
+
+   A heap object starts with a header. Its reference count is 0 for a
+   static object, which is never counted or freed. */
+
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0
+#endif
+
+typedef uintptr_t V;
+
+_Static_assert(sizeof(V) == 8, "voxi needs a 64-bit target");
+
+typedef struct {
+  int32_t rc;
+  uint8_t kind;
+  uint32_t tag;
+  uint32_t count;
+} vx_header;
+
+_Static_assert(sizeof(vx_header) == 16, "fields must stay 8-byte aligned");
+
+enum { VX_CON, VX_BOXED_INT, VX_FLOAT, VX_TEXT, VX_CLOSURE };
+
+/* Constructors, records, tuples, list cells (head, tail), handlers and
+   dictionaries: [count] fields. */
+typedef struct {
+  vx_header h;
+  V f[];
+} vx_obj;
+
+typedef struct {
+  vx_header h;
+  int64_t i;
+} vx_boxed_int;
+
+typedef struct {
+  vx_header h;
+  double d;
+} vx_float;
+
+typedef struct {
+  vx_header h;
+  int64_t len;
+  const char *bytes;
+} vx_text;
+
+typedef V (*vx_code)(V self, V *args);
+
+/* A closure owns [count] captured values. Arity 0 is a thunk, run where it
+   is read from a handler or a dictionary. */
+typedef struct {
+  vx_header h;
+  vx_code code;
+  int64_t arity;
+  V free[];
+} vx_closure;
+
+#define VX_STATIC(kind) {0, kind, 0, 0}
+#define VX_INT_IMM(n) ((V)(((uint64_t)(n) << 1) | 1))
+#define VX_ENUM(t) ((V)(((uintptr_t)(t) << 2) | 2))
+#define VX_UNIT VX_ENUM(0)
+#define VX_NIL VX_ENUM(0)
+#define VX_TAILCALL ((V)4)
+#define VX_TRUE VX_ENUM(VX_TAG_TRUE)
+#define VX_FALSE VX_ENUM(VX_TAG_FALSE)
+#define VX_BOOL(c) ((c) ? VX_TRUE : VX_FALSE)
+#define VX_F(v, i) (((vx_obj *)(v))->f[i])
+#define VX_FREE(v, i) (((vx_closure *)(v))->free[i])
+
+static inline int vx_is_ptr(V v) { return (v & 7) == 0; }
+
+/* Every generated function and recursive runtime routine checks the stack
+   on entry: below [vx_stack_limit] it reports the overflow. */
+static uintptr_t vx_stack_limit;
+static void vx_stack_overflow(void);
+#define VX_CHECK_STACK()                                                       \
+  do {                                                                         \
+    if ((uintptr_t)__builtin_frame_address(0) < vx_stack_limit)               \
+      vx_stack_overflow();                                                     \
+  } while (0)
+
+static inline int vx_tag(V v) {
+  return (v & 3) == 2 ? (int)(v >> 2) : ((vx_header *)v)->tag;
+}

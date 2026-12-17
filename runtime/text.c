@@ -1,0 +1,140 @@
+static V vx_text_new(int64_t len) {
+  vx_text *t = vx_alloc(sizeof(vx_text) + (size_t)len + 1, VX_TEXT, 0, 0);
+  t->len = len;
+  t->bytes = (const char *)(t + 1);
+  ((char *)(t + 1))[len] = 0;
+  return (V)t;
+}
+
+static inline vx_text *vx_txt(V v) { return (vx_text *)v; }
+
+static V vx_text_of(const char *bytes, size_t len) {
+  V t = vx_text_new((int64_t)len);
+  memcpy((char *)vx_txt(t)->bytes, bytes, len);
+  return t;
+}
+
+static int vx_text_order(V a, V b) {
+  vx_text *x = vx_txt(a), *y = vx_txt(b);
+  int64_t n = x->len < y->len ? x->len : y->len;
+  int c = memcmp(x->bytes, y->bytes, (size_t)n);
+  if (c != 0) return c < 0 ? -1 : 1;
+  return (x->len > y->len) - (x->len < y->len);
+}
+
+static int vx_text_is(V v, const char *bytes, int64_t len) {
+  return vx_txt(v)->len == len && memcmp(vx_txt(v)->bytes, bytes, len) == 0;
+}
+
+/* Borrows its parts. */
+static V vx_concat(int n, const V *parts) {
+  int64_t len = 0;
+  for (int i = 0; i < n; i++) len += vx_txt(parts[i])->len;
+  V t = vx_text_new(len);
+  char *p = (char *)vx_txt(t)->bytes;
+  for (int i = 0; i < n; i++) {
+    memcpy(p, vx_txt(parts[i])->bytes, (size_t)vx_txt(parts[i])->len);
+    p += vx_txt(parts[i])->len;
+  }
+  return t;
+}
+
+/* Takes both. A unique heap text on the left grows in place. */
+static V vx_text_append(V a, V b) {
+  vx_text *x = vx_txt(a), *y = vx_txt(b);
+  if (x->h.rc == 1 && x->bytes == (const char *)(x + 1)) {
+    vx_text *grown = realloc(x, sizeof(vx_text) + (size_t)(x->len + y->len) + 1);
+    if (!grown) vx_abort("voxi: out of memory\n");
+    VX_COUNT(vx_reused++);
+    grown->bytes = (const char *)(grown + 1);
+    memcpy((char *)grown->bytes + grown->len, y->bytes, (size_t)y->len);
+    grown->len += y->len;
+    ((char *)grown->bytes)[grown->len] = 0;
+    vx_drop(b);
+    return (V)grown;
+  }
+  V parts[2] = {a, b};
+  V t = vx_concat(2, parts);
+  vx_drop(a);
+  vx_drop(b);
+  return t;
+}
+
+static V vx_show_int(V v) {
+  char buffer[24];
+  int len = snprintf(buffer, sizeof buffer, "%lld", (long long)vx_int(v));
+  return vx_text_of(buffer, (size_t)len);
+}
+
+/* The shortest %.{p-1}e that reads back, written in positional notation. */
+static V vx_show_float(V v) {
+  double x = vx_double(v);
+  if (isnan(x)) return vx_text_of("nan", 3);
+  if (isinf(x)) return x > 0 ? vx_text_of("inf", 3) : vx_text_of("-inf", 4);
+  char e[40];
+  for (int p = 1; p <= 17; p++) {
+    snprintf(e, sizeof e, "%.*e", p - 1, x);
+    if (p == 17 || strtod(e, NULL) == x) break;
+  }
+  const char *s = e;
+  int negative = *s == '-';
+  if (negative) s++;
+  char digits[24];
+  int count = 0;
+  for (; *s != 'e'; s++)
+    if (*s != '.') digits[count++] = *s;
+  int point = 1 + atoi(s + 1);
+  char out[400];
+  int n = 0;
+  if (negative) out[n++] = '-';
+  if (point <= 0) {
+    out[n++] = '0';
+    out[n++] = '.';
+    for (int i = 0; i < -point; i++) out[n++] = '0';
+    memcpy(out + n, digits, count);
+    n += count;
+  } else if (point >= count) {
+    memcpy(out + n, digits, count);
+    n += count;
+    for (int i = 0; i < point - count; i++) out[n++] = '0';
+    out[n++] = '.';
+    out[n++] = '0';
+  } else {
+    memcpy(out + n, digits, point);
+    n += point;
+    out[n++] = '.';
+    memcpy(out + n, digits + point, count - point);
+    n += count - point;
+  }
+  return vx_text_of(out, (size_t)n);
+}
+
+static int vx_valid_utf8(const unsigned char *s, size_t len) {
+  size_t i = 0;
+  while (i < len) {
+    unsigned char c = s[i];
+    size_t need;
+    unsigned char lo = 0x80, hi = 0xBF;
+    if (c < 0x80) {
+      i++;
+      continue;
+    } else if (c >= 0xC2 && c <= 0xDF)
+      need = 1;
+    else if (c >= 0xE0 && c <= 0xEF) {
+      need = 2;
+      if (c == 0xE0) lo = 0xA0;
+      if (c == 0xED) hi = 0x9F;
+    } else if (c >= 0xF0 && c <= 0xF4) {
+      need = 3;
+      if (c == 0xF0) lo = 0x90;
+      if (c == 0xF4) hi = 0x8F;
+    } else
+      return 0;
+    if (i + need >= len) return 0;
+    if (s[i + 1] < lo || s[i + 1] > hi) return 0;
+    for (size_t k = 2; k <= need; k++)
+      if (s[i + k] < 0x80 || s[i + k] > 0xBF) return 0;
+    i += need + 1;
+  }
+  return 1;
+}

@@ -1,0 +1,122 @@
+/* The operations of the real handlers borrow their arguments. */
+
+static V vx_console_print(V text) {
+  vx_output(vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
+  vx_output("\n", 1);
+  return VX_UNIT;
+}
+
+static V vx_clock_now(V unit) {
+  (void)unit;
+  struct timeval now;
+  gettimeofday(&now, NULL);
+  double millis = (double)now.tv_sec * 1000.0 + (double)now.tv_usec / 1000.0;
+  return vx_unary(VX_TAG_DURATION, vx_mkint((int64_t)millis));
+}
+
+static V vx_net_get(V url) {
+  (void)url;
+  V reason = vx_text_of("network access is not available", 31);
+  return vx_unary(VX_TAG_ERR, vx_unary(VX_TAG_REFUSED, reason));
+}
+
+static V vx_files_problem(int error) {
+  switch (error) {
+  case ENOENT:
+    return VX_ENUM(VX_TAG_MISSING);
+  case EACCES:
+  case EPERM:
+    return VX_ENUM(VX_TAG_DENIED);
+  case EISDIR:
+    return vx_unary(VX_TAG_FAILED, vx_text_of("is a directory", 14));
+  default: {
+    const char *message = strerror(error);
+    return vx_unary(VX_TAG_FAILED, vx_text_of(message, strlen(message)));
+  }
+  }
+}
+
+static V vx_files_error(int error) {
+  return vx_unary(VX_TAG_ERR, vx_files_problem(error));
+}
+
+/* A path with a NUL byte names no file, as in OCaml's Unix. */
+static int vx_c_path(V path) {
+  return memchr(vx_txt(path)->bytes, 0, (size_t)vx_txt(path)->len) == NULL;
+}
+
+static V vx_files_read(V path) {
+  if (!vx_c_path(path)) return vx_files_error(ENOENT);
+  int fd = open(vx_txt(path)->bytes, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return vx_files_error(errno);
+  struct stat info;
+  if (fstat(fd, &info) == 0 && S_ISDIR(info.st_mode)) {
+    close(fd);
+    return vx_files_error(EISDIR);
+  }
+  size_t cap = 4096, len = 0;
+  char *bytes = malloc(cap);
+  if (!bytes) vx_abort("voxi: out of memory\n");
+  for (;;) {
+    if (len == cap) {
+      cap *= 2;
+      bytes = realloc(bytes, cap);
+      if (!bytes) vx_abort("voxi: out of memory\n");
+    }
+    ssize_t got = read(fd, bytes + len, cap - len);
+    if (got < 0) {
+      if (errno == EINTR) continue;
+      int error = errno;
+      free(bytes);
+      close(fd);
+      return vx_files_error(error);
+    }
+    if (got == 0) break;
+    len += (size_t)got;
+  }
+  close(fd);
+  V result;
+  if (vx_valid_utf8((const unsigned char *)bytes, len))
+    result = vx_unary(VX_TAG_OK, vx_text_of(bytes, len));
+  else
+    result = vx_unary(VX_TAG_ERR,
+                      vx_unary(VX_TAG_FAILED, vx_text_of("not valid UTF-8", 15)));
+  free(bytes);
+  return result;
+}
+
+static V vx_files_write(V path, V text) {
+  if (!vx_c_path(path)) return vx_files_error(ENOENT);
+  int fd = open(vx_txt(path)->bytes, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                0666);
+  if (fd < 0) return vx_files_error(errno);
+  const char *bytes = vx_txt(text)->bytes;
+  size_t len = (size_t)vx_txt(text)->len;
+  while (len > 0) {
+    ssize_t written = write(fd, bytes, len);
+    if (written < 0) {
+      if (errno == EINTR) continue;
+      int error = errno;
+      close(fd);
+      return vx_files_error(error);
+    }
+    bytes += written;
+    len -= (size_t)written;
+  }
+  if (close(fd) != 0) return vx_files_error(errno);
+  return vx_unary(VX_TAG_OK, VX_UNIT);
+}
+
+static V vx_equal_code(V self, V *args) {
+  (void)self;
+  V r = vx_equal(args[0], args[1]);
+  vx_drop(args[0]);
+  vx_drop(args[1]);
+  return r;
+}
+
+static vx_closure vx_equal_closure = {VX_STATIC(VX_CLOSURE), vx_equal_code, 2};
+static struct {
+  vx_header h;
+  V f[1];
+} vx_eq_dictionary = {VX_STATIC(VX_CON), {(V)&vx_equal_closure}};
