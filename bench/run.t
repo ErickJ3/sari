@@ -27,7 +27,7 @@ With no earlier results there is nothing to compare.
   nqueens c 8
   nqueens 8 4117
   $ tail -n 1 out/bbbbbbb.txt
-  nqueens              8         4117            0         5969        10086
+  nqueens              8         4117            0         2048         6165
 
 Against results where every run took 100 seconds and 1000000000 KiB, every
 ratio rounds to zero.

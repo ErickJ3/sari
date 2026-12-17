@@ -31,7 +31,11 @@ let test (where, test) =
    that mutual tail recursion stays on the trampoline, in constant stack. *)
 let settled fns =
   let rec callees acc = function
-    | Let (_, _, e) | Dup (_, e) | Drop (_, e) | Free_token (_, e) ->
+    | Let (_, _, e)
+    | Dup (_, e)
+    | Drop (_, e)
+    | Drop_taken (_, _, e)
+    | Free_token (_, e) ->
         callees acc e
     | If (_, e, other) | Join (_, e, other) -> callees (callees acc e) other
     | Tail (Known (name, _, _)) -> Some name :: acc
@@ -62,6 +66,17 @@ let known name form args =
 
 let run ~settled name call =
   if settled name then call else "vx_run(" ^ call ^ ")"
+
+let give_away out c { count; fields } ~unique ~shared =
+  Printf.bprintf out "  if (vx_unique(%s)) {\n" c;
+  for i = 0 to count - 1 do
+    if not (List.mem i fields) then
+      Printf.bprintf out "  vx_drop(VX_F(%s, %d));\n" c i
+  done;
+  Buffer.add_string out unique;
+  Buffer.add_string out "  } else {\n";
+  List.iter (Printf.bprintf out "  vx_dup(VX_F(%s, %d));\n" c) fields;
+  Printf.bprintf out "  vx_decref(%s);\n%s  }\n" c shared
 
 let rhs ~settled out x = function
   | Atom a -> Printf.bprintf out "  %s = %s;\n" x (atom a)
@@ -98,7 +113,13 @@ let rhs ~settled out x = function
       List.iteri
         (fun i a -> Printf.bprintf out "  VX_FREE(%s, %d) = %s;\n" x i (atom a))
         captures
-  | Reuse v -> Printf.bprintf out "  %s = vx_reuse_token(%s);\n" x (var v)
+  | Reuse (v, { fields = []; _ }) ->
+      Printf.bprintf out "  %s = vx_reuse_token(%s);\n" x (var v)
+  | Reuse (v, taken) ->
+      let c = var v in
+      give_away out c taken
+        ~unique:(Printf.sprintf "  %s = %s;\n" x c)
+        ~shared:(Printf.sprintf "  %s = 0;\n" x)
 
 let lent_args borrows args = List.filteri (fun i _ -> List.nth borrows i) args
 
@@ -165,6 +186,12 @@ let rec expr out ~settled ~lent ~params ~join e =
   | Drop (v, e) ->
       Printf.bprintf out "  vx_drop(%s);\n" (var v);
       continue e
+  | Drop_taken (v, taken, e) ->
+      let c = var v in
+      give_away out c taken
+        ~unique:(Printf.sprintf "  vx_free_cell(%s);\n" c)
+        ~shared:"";
+      continue e
   | Free_token (v, e) ->
       Printf.bprintf out "  vx_free_token(%s);\n" (var v);
       continue e
@@ -174,12 +201,17 @@ let rec locals acc = function
   | Let (x, _, body) -> locals (x :: acc) body
   | If (_, yes, no) -> locals (locals acc yes) no
   | Join (x, e, rest) -> locals (locals (x :: acc) e) rest
-  | Dup (_, e) | Drop (_, e) | Free_token (_, e) -> locals acc e
+  | Dup (_, e) | Drop (_, e) | Drop_taken (_, _, e) | Free_token (_, e) ->
+      locals acc e
   | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
 
 let rec doubles acc = function
   | Let (x, Unboxed _, body) -> doubles (x :: acc) body
-  | Let (_, _, e) | Dup (_, e) | Drop (_, e) | Free_token (_, e) ->
+  | Let (_, _, e)
+  | Dup (_, e)
+  | Drop (_, e)
+  | Drop_taken (_, _, e)
+  | Free_token (_, e) ->
       doubles acc e
   | If (_, a, b) | Join (_, a, b) -> doubles (doubles acc a) b
   | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
@@ -228,7 +260,8 @@ let rec max_arguments acc = function
   | Tail (Call (_, args) | Known (_, _, args)) | Loop args ->
       max acc (List.length args)
   | Tail _ -> acc
-  | Dup (_, e) | Drop (_, e) | Free_token (_, e) -> max_arguments acc e
+  | Dup (_, e) | Drop (_, e) | Drop_taken (_, _, e) | Free_token (_, e) ->
+      max_arguments acc e
   | Jump _ | Return _ | Unreachable -> acc
 
 (* The code of a function's static closure takes every argument owned, so it

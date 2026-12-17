@@ -30,7 +30,11 @@ let owned_rhs masks = function
 
 let rec allocates count = function
   | Let (_, Alloc { args; _ }, _) when List.length args = count -> true
-  | Let (_, _, e) | Dup (_, e) | Drop (_, e) | Free_token (_, e) ->
+  | Let (_, _, e)
+  | Dup (_, e)
+  | Drop (_, e)
+  | Drop_taken (_, _, e)
+  | Free_token (_, e) ->
       allocates count e
   | If (_, a, b) | Join (_, a, b) -> allocates count a || allocates count b
   | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> false
@@ -65,7 +69,8 @@ let consumed masks (f : fn) self =
              args)
         @ acc
     | Unreachable -> acc
-    | Dup (_, e) | Drop (_, e) | Free_token (_, e) -> go acc e
+    | Dup (_, e) | Drop (_, e) | Drop_taken (_, _, e) | Free_token (_, e) ->
+        go acc e
   in
   List.map root (go [] f.body)
 
