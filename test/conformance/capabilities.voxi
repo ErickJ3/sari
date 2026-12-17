@@ -1,0 +1,66 @@
+use Console, List
+
+capability Log
+  write : Text -> ()
+
+console_log : Console => Text -> Log
+console_log prefix =
+  Log where
+    write message = Console.print "{prefix}{message}"
+
+prefixed : Log => Text -> Log
+prefixed prefix =
+  Log where
+    write message = Log.write "{prefix}{message}"
+
+quiet : Log
+quiet =
+  Log where
+    write _ = ()
+
+say : Log => Text -> ()
+say message = Log.write message
+
+greeter : Log => Text -> Text -> ()
+greeter greeting = \name -> Log.write "{greeting}, {name}"
+
+banner : Log => ()
+banner = Log.write "banner"
+
+capability Config
+  port : Int
+
+loud : Console => Config
+loud =
+  Console.print "building the handler"
+  Config where
+    port =
+      Console.print "port evaluated"
+      8080
+
+main : Console => List Text -> ()
+main _ =
+  with console_log "a: "
+  say "one"
+  hello = greeter "hi"
+  shout = say
+  with console_log "b: "
+  say "two"
+  hello "ann"
+  shout "kept"
+  with prefixed "[x] "
+  say "three"
+  banner
+  banner
+  if True then
+    with quiet
+    say "silent"
+    banner
+  else ()
+  say "after the if"
+  List.each say ["x", "y"]
+  ["p", "q"] |> List.each (\word -> Log.write word)
+  with console_log "c: "
+  say "shadowed again"
+  with loud
+  Console.print "{Config.port + Config.port}"

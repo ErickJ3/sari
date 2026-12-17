@@ -1767,7 +1767,44 @@ let check_module g (env : Check.env) : Typed.module_ =
                              (T.short class_) (T.show head) method_))
                     info.methods;
                 keep (Typed.Instance { class_; type_ = type_id; methods }) rest)
-        | Type _ | Capability _ | Equation _ -> walk rest)
+        | Capability { name; operations } ->
+            keep
+              (Typed.Capability
+                 {
+                   name = qualify env name.value;
+                   operations =
+                     List.map
+                       (fun (operation : signature) ->
+                         operation.value.subject.value)
+                       operations;
+                 })
+              rest
+        | Type { name; _ } ->
+            let type_id = qualify env name.value in
+            let constructor tag (variant, arguments) fields =
+              {
+                Typed.constructor = qualify env variant;
+                tag;
+                arity = List.length arguments;
+                fields;
+              }
+            in
+            let constructors =
+              match Hashtbl.find_opt g.types type_id with
+              | Some { definition = Sum variants; _ } ->
+                  List.mapi
+                    (fun tag variant -> constructor tag variant [])
+                    variants
+              | Some { definition = Record fields; _ } ->
+                  [
+                    constructor 0
+                      (name.value, List.map snd fields)
+                      (List.map fst fields);
+                  ]
+              | _ -> []
+            in
+            keep (Typed.Type { name = type_id; constructors }) rest
+        | Equation _ -> walk rest)
   in
   { name = here; declarations = walk env.module_.file.declarations }
 

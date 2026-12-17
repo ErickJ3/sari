@@ -1,0 +1,7 @@
+use Console, Geometry.Area, Geometry.Area as Shape
+
+main : Console => List Text -> ()
+main _ =
+  square = Geometry.Area.Square 4
+  other = Shape.Square 4
+  Console.print "{Geometry.Area.area square} {Shape.area Shape.unit} {square == other}"

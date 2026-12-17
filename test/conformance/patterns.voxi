@@ -1,0 +1,70 @@
+use Console, List
+
+type Point =
+  x : Int
+  y : Int
+
+classify : Int -> Text
+classify 0 = "zero"
+classify -1 = "minus one"
+classify n = if n > 0 then "positive" else "negative"
+
+greet : Text -> Text
+greet "en" = "hello"
+greet "pt" = "olá"
+greet _ = "?"
+
+shape : List Int -> Text
+shape [] = "empty"
+shape [x] = "one {x}"
+shape [x, y] = "two {x + y}"
+shape _ = "many"
+
+first : (Int, Text) -> Text
+first (0, label) = "zero {label}"
+first (_, label) = label
+
+nested : Maybe (Result Int Text) -> Text
+nested (Just (Ok n)) = "ok {n}"
+nested (Just (Err e)) = "err {e}"
+nested Nothing = "nothing"
+
+unit : () -> Text
+unit () = "unit"
+
+both : Bool -> Bool -> Text
+both True True = "tt"
+both True _ = "t_"
+both _ True = "_t"
+both _ _ = "__"
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "{classify 0} {classify -1} {classify 5} {classify -7}"
+  en = "en"
+  pt = "pt"
+  fr = "fr"
+  Console.print "{greet en} {greet pt} {greet fr}"
+  Console.print "{shape []} {shape [4]} {shape [4, 5]} {shape [1, 2, 3]}"
+  zero = "z"
+  Console.print "{first (0, zero)} {first (1, zero)}"
+  problem = "bad"
+  Console.print "{nested (Just (Ok 1))} {nested (Just (Err problem))} {nested Nothing}"
+  Console.print "{unit ()} {both True True} {both True False} {both False True} {both False False}"
+  (a, b) = (1, 2)
+  Point px py = Point 10 20
+  Console.print "{a} {b} {px} {py}"
+  sums = List.map (\(l, r) -> l + r) [(1, 2), (3, 4)]
+  Console.print "{List.fold (\t s -> t * 10 + s) 0 sums}"
+  pick = \(Point x _) -> x
+  Console.print "{pick (Point 3 4)}"
+  word = "two"
+  number =
+    when word is
+      "one" -> 1
+      "two" -> 2
+      _ -> 0
+  Console.print "{number}"
+  when (Just 3, [1]) is
+    (Just n, [m]) -> Console.print "{n + m}"
+    _ -> Console.print "no"

@@ -1,0 +1,79 @@
+use Console
+
+capability Log
+  write : Text -> ()
+
+capability Audit
+  note : Text -> ()
+
+type Pair =
+  left : Int
+  right : Int
+
+trace : Console => Text -> a -> a
+trace label value =
+  Console.print label
+  value
+
+traced : Console => Int -> Int
+traced n = trace "part {n}" n
+
+make_log : Console => Text -> Log
+make_log name =
+  Console.print "make {name}"
+  Log where
+    write message = Console.print "{name}: {message}"
+
+make_audit : Console => Text -> Audit
+make_audit name =
+  Console.print "make {name}"
+  Audit where
+    note message = Console.print "{name}: {message}"
+
+add3 : Int -> Int -> Int -> Int
+add3 a b c = a + b + c
+
+noisy : Console => Int -> Int -> Int
+noisy a =
+  Console.print "noisy called"
+  \b -> a + b
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "-- application"
+  sum = (trace "callee" add3) (trace "a" 1) (trace "b" 2) (trace "c" 3)
+  Console.print "{sum}"
+  Console.print "-- arguments before any call"
+  called = noisy (trace "a" 1) (trace "b" 2)
+  Console.print "{called}"
+  Console.print "-- and, or"
+  skipped_and = False and trace "never" True
+  skipped_or = True or trace "never" False
+  right_and = True and trace "right of and" False
+  right_or = False or trace "right of or" True
+  Console.print "{skipped_and} {skipped_or} {right_and} {right_or}"
+  Console.print "-- operators"
+  plus = trace "left" 1 + trace "right" 2
+  less = trace "left" 1 < trace "right" 2
+  equal = trace "left" 1 == trace "right" 1
+  Console.print "{plus} {less} {equal}"
+  Console.print "-- update"
+  pair = trace "record" (Pair 0 0) with left = trace "first" 1
+    , right = trace "second" 2
+  Console.print "{pair.left} {pair.right}"
+  Console.print "-- constructors, tuples, lists"
+  built = Pair (trace "x" 1) (trace "y" 2)
+  (one, two) = (trace "tuple 1" 1, trace "tuple 2" 2)
+  items = [trace "item 1" 1, trace "item 2" 2]
+  Console.print "{built.left + one + two} {items == [1, 2]}"
+  Console.print "-- pipe and composition"
+  piped = trace "operand" 1 |> trace "function" (\n -> n + 1)
+  composed = trace "g" (\n -> n * 2) << trace "f" (\n -> n + 1)
+  forward = trace "f" (\n -> n + 1) >> trace "g" (\n -> n * 2)
+  Console.print "{piped} {composed 1} {forward 1}"
+  Console.print "-- interpolation"
+  Console.print "{traced 1} {traced 2} {traced 3}"
+  Console.print "-- with"
+  with make_log "log", make_audit "audit"
+  Log.write "hello"
+  Audit.note "noted"

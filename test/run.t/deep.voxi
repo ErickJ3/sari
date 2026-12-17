@@ -1,0 +1,8 @@
+deeper : Int -> Int
+deeper n = 1 + deeper (n + 1)
+
+test "before" = True
+
+test "overflows" = deeper 0 > 0
+
+test "after" = True

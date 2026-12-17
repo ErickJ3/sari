@@ -1,0 +1,13 @@
+type Problem
+  = Missing
+  | Denied
+  | Failed Text
+
+capability Files
+  read : Text -> Result Text Problem
+  write : Text -> Text -> Result () Problem
+
+describe : Problem -> Text
+describe Missing = "missing"
+describe Denied = "denied"
+describe (Failed reason) = reason

@@ -1,0 +1,6 @@
+use Console, List
+
+main : Console => List Text -> ()
+main arguments =
+  Console.print "{List.fold (\count _ -> count + 1) 0 arguments} arguments"
+  List.each (\argument -> Console.print "[{argument}]") arguments

@@ -49,7 +49,8 @@ let exists test (module_ : Typed.module_) =
       | Typed.Function { clauses = c; _ } -> clauses c
       | Class { defaults; _ } -> List.exists (fun (_, c) -> clauses c) defaults
       | Instance { methods; _ } -> List.exists (fun (_, c) -> clauses c) methods
-      | Test { body; _ } -> expression body)
+      | Test { body; _ } -> expression body
+      | Capability _ | Type _ -> false)
     module_.declarations
 
 let expect_typed name path test =

@@ -1,0 +1,17 @@
+use Clock
+
+capability Log
+  write : Text -> ()
+
+stamp : Clock => () -> Int
+stamp () = (Clock.now ()).millis
+
+quiet : Log
+quiet =
+  Log where
+    write _ = ()
+
+test "a test supplies its own handlers" =
+  with Clock.fixed 7, quiet
+  Log.write "ignored"
+  stamp () == 7

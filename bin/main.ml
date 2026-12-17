@@ -23,7 +23,14 @@ let parse path source =
   flush stdout;
   report path source errors
 
-let check path source =
+let report_all (result : Infer.result) =
+  List.fold_left
+    (fun status (path, source, errors) ->
+      max status (report path source errors))
+    0 result.files
+
+(* The checked program, or the status to exit with after its errors. *)
+let program path source =
   let directory = Filename.dirname path in
   let packages =
     if Package.has_manifest directory then Package.packages directory
@@ -32,12 +39,14 @@ let check path source =
   match packages with
   | Error message ->
       prerr_endline ("voxi: " ^ message);
-      1
+      Error 1
   | Ok packages ->
-      List.fold_left
-        (fun status (path, source, errors) ->
-          max status (report path source errors))
-        0 (Infer.program ~packages path source).files
+      let result = Infer.program ~packages path source in
+      let status = report_all result in
+      if status = 0 then Ok result.modules else Error status
+
+let check path source =
+  match program path source with Ok _ -> 0 | Error status -> status
 
 let fetch directory =
   match Package.fetch directory with
@@ -45,6 +54,46 @@ let fetch directory =
   | Error message ->
       prerr_endline ("voxi: " ^ message);
       1
+
+(* Exit 1: the program did not run. Exit 2: the run was aborted. *)
+let aborted message =
+  flush stdout;
+  prerr_endline ("voxi: " ^ message);
+  exit 2
+
+let checked path source =
+  match program path source with
+  | Ok modules -> modules
+  | Error status -> exit status
+
+let run_program arguments path source =
+  let modules = checked path source in
+  if not (Interp.has_main modules) then (
+    prerr_endline (path ^ ": no main to run");
+    exit 1);
+  List.iteri
+    (fun index argument ->
+      if not (String.is_valid_utf_8 argument) then (
+        Printf.eprintf "voxi: argument %d is not valid UTF-8\n" (index + 1);
+        exit 1))
+    arguments;
+  match Interp.run_main modules arguments with
+  | () -> 0
+  | exception Stack_overflow -> aborted "stack overflow"
+  | exception Out_of_memory -> aborted "out of memory"
+
+let test path source =
+  let results =
+    List.map
+      (fun (name, body) ->
+        let passed = try body () with Stack_overflow -> false in
+        print_endline ((if passed then "ok " else "FAIL ") ^ name);
+        passed)
+      (Interp.tests (checked path source))
+  in
+  let failed = List.length (List.filter not results) in
+  Printf.printf "%d passed, %d failed\n" (List.length results - failed) failed;
+  if failed = 0 then 0 else 1
 
 let format ~check path source =
   match Formatter.format source with
@@ -58,11 +107,14 @@ let format ~check path source =
       1
 
 let () =
+  (* 64 MiB of stack holds over 300,000 non-tail calls and overflows in
+     under a second; the default gigabyte takes minutes to fill. *)
+  Gc.set { (Gc.get ()) with stack_limit = 8 * 1024 * 1024 };
   let run command path =
     try exit (command path (In_channel.with_open_bin path In_channel.input_all))
     with Sys_error message ->
       prerr_endline ("voxi: " ^ message);
-      exit 2
+      exit 1
   in
   match List.tl (Array.to_list Sys.argv) with
   | [ "lex"; path ] -> run lex path
@@ -72,8 +124,10 @@ let () =
   | [ "fetch"; directory ] -> exit (fetch directory)
   | [ "fmt"; path ] -> run (format ~check:false) path
   | [ "fmt"; "--check"; path ] -> run (format ~check:true) path
+  | [ "test"; path ] -> run test path
+  | "run" :: path :: arguments -> run (run_program arguments) path
   | _ ->
       prerr_endline
-        "usage: voxi (lex | parse | check | fmt [--check]) FILE | voxi fetch \
-         [DIR]";
+        "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
+         run FILE [ARGS...] | voxi fetch [DIR]";
       exit 2

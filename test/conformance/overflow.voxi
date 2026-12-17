@@ -1,0 +1,9 @@
+use Console
+
+deeper : Int -> Int
+deeper n = 1 + deeper (n + 1)
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "before"
+  Console.print "{deeper 0}"

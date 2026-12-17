@@ -1,0 +1,32 @@
+[1, 4, 9, 16]
+[2, 3, 4, 5]
+each 1
+each 2
+each 3
+each 4
+together 1
+together 2
+together 3
+together 4
+-10 1234
+Just 3 Nothing
+[3, 4] [1, 2, 3, 4] [1, 2, 3, 4] []
+[]
+42 -> Just 42
+-7 -> Just -7
+007 -> Just 7
+ -> Nothing
+- -> Nothing
++1 -> Nothing
+1_000 -> Nothing
+ 1 -> Nothing
+1.5 -> Nothing
+9223372036854775807 -> Just 9223372036854775807
+9223372036854775808 -> Nothing
+-9223372036854775808 -> Just -9223372036854775808
+-9223372036854775809 -> Nothing
+١ -> Nothing
+timeout no route
+200 https://example.org
+1234 0
+missing denied disk full

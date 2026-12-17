@@ -1,0 +1,3 @@
+test "one" = True
+
+test "two" = [1, 2] == [1, 2]

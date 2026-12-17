@@ -1,5 +1,5 @@
 (tests
- (names lexer_test parser_test check_test formatter_test)
+ (names lexer_test parser_test check_test formatter_test runtime_test)
  (libraries voxi)
  (deps
   (glob_files ../examples/*.voxi)
@@ -7,3 +7,13 @@
 
 (cram
  (deps %{bin:voxi}))
+
+(cram
+ (applies_to conformance)
+ (deps
+  (source_tree conformance)))
+
+(cram
+ (applies_to run)
+ (deps
+  (glob_files %{project_root}/examples/*.voxi)))

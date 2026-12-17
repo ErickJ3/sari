@@ -1,0 +1,7 @@
+use Console, Clock
+
+main : Clock, Console => List Text -> ()
+main _ =
+  started = Clock.now ()
+  later = Clock.now ()
+  Console.print "{started.millis > 1600000000000} {(later - started).millis >= 0}"
