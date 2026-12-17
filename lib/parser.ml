@@ -371,7 +371,7 @@ and interpolation state source offset =
         "an interpolated expression cannot contain text";
       None
   | None -> (
-      let { Lexer.tokens; errors } = Lexer.tokenize source in
+      let { Lexer.tokens; errors; _ } = Lexer.tokenize source in
       let shift (span : Span.t) =
         { Span.start = span.start + offset; stop = span.stop + offset }
       in
@@ -864,7 +864,7 @@ let file state =
   { imports = List.rev imports; declarations = List.rev declarations }
 
 let parse source =
-  let { Lexer.tokens; errors = lexical_errors } = Lexer.tokenize source in
+  let { Lexer.tokens; errors = lexical_errors; _ } = Lexer.tokenize source in
   let state =
     {
       tokens = Array.of_list tokens;
