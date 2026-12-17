@@ -9,4 +9,7 @@ Each benchmark prints the same checksum at its test size when built with
   >   echo "$name $(./$name.native $size) $(voxi run $name/$name.voxi $size) $(./$name.c.out $size)"
   > done
   binarytrees 135854 135854 135854
+  closures 608825 608825 608825
+  dispatch 133949 133949 133949
   rbtree 100 100 100
+  tailcalls 1706781 1706781 1706781
