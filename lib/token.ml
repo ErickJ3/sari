@@ -14,6 +14,7 @@ type t =
 let keywords =
   [
     "use";
+    "as";
     "type";
     "capability";
     "class";
@@ -29,6 +30,7 @@ let keywords =
     "and";
     "or";
     "not";
+    "try";
   ]
 
 let show = function

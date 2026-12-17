@@ -26,6 +26,9 @@ let is_digit character = character >= '0' && character <= '9'
 let is_name_character character =
   is_lower_start character || is_upper character || is_digit character
 
+let ends_operand character =
+  is_name_character character || String.contains "\")]" character
+
 let is_utf8_continuation character = Char.code character land 0xC0 = 0x80
 
 let tokenize source =
@@ -62,6 +65,11 @@ let tokenize source =
     let size = String.length symbol in
     start + size <= length && String.sub source start size = symbol
   in
+  let starts_negative_literal start =
+    source.[start] = '-'
+    && is_digit (peek (start + 1))
+    && not (start > 0 && ends_operand source.[start - 1])
+  in
   let read_token start =
     let first = source.[start] in
     if is_lower_start first then
@@ -74,8 +82,9 @@ let tokenize source =
     else if is_upper first then
       let stop = skip_while is_name_character start in
       (Some (Token.Upper (slice start stop)), stop)
-    else if is_digit first then
-      let integer_stop = skip_while (fun c -> is_digit c || c = '_') start in
+    else if is_digit first || starts_negative_literal start then
+      let digits = if first = '-' then start + 1 else start in
+      let integer_stop = skip_while (fun c -> is_digit c || c = '_') digits in
       if peek integer_stop = '.' && is_digit (peek (integer_stop + 1)) then
         let stop = skip_while is_digit (integer_stop + 1) in
         (Some (Token.Float (slice start stop)), stop)

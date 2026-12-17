@@ -59,6 +59,24 @@ let () =
     "a = INDENT b DEDENT NEWLINE c EOF"
     [ "indentation does not match an enclosing block" ];
 
+  check "a minus before a digit is a negative literal"
+    "a = f -1 (-1) [-1, 2] -2.5\n" "a = f -1 ( -1 ) [ -1 , 2 ] -2.5 EOF" [];
+
+  check "a minus after an operand is subtraction"
+    "a = x-1 + x - 1 + f(x)-1 + [y]-2 + \"t\"-3\n"
+    "a = x - 1 + x - 1 + f ( x ) - 1 + [ y ] - 2 + \"t\" - 3 EOF" [];
+
+  check "a line starting with a negative literal is not a continuation"
+    "sign n =\n  when n is\n    0 -> a\n    -1 -> b\n    - 1\n"
+    "sign n = INDENT when n is INDENT 0 -> a NEWLINE -1 -> b - 1 DEDENT DEDENT \
+     EOF"
+    [];
+
+  let { Lexer.tokens; _ } = Lexer.tokenize "try as" in
+  if List.map fst tokens <> Token.[ Keyword "try"; Keyword "as"; Eof ] then (
+    incr failures;
+    prerr_endline "FAIL try and as are keywords");
+
   let example =
     In_channel.with_open_bin "../examples/links.voxi" In_channel.input_all
   in
