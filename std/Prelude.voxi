@@ -8,9 +8,13 @@ type List a
 
 type Bool = False | True
 
-type Maybe a = Nothing | Just a
+type Maybe a
+  = Nothing
+  | Just a
 
-type Result a e = Ok a | Err e
+type Result a e
+  = Ok a
+  | Err e
 
 class Ord a
   compare : a -> a -> Int

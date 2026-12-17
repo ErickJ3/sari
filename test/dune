@@ -1,8 +1,9 @@
 (tests
- (names lexer_test parser_test check_test)
+ (names lexer_test parser_test check_test formatter_test)
  (libraries voxi)
  (deps
-  (glob_files ../examples/*.voxi)))
+  (glob_files ../examples/*.voxi)
+  (glob_files_rec ../std/*.voxi)))
 
 (cram
  (deps %{bin:voxi}))

@@ -1,6 +1,7 @@
 type output = {
   tokens : (Token.t * Span.t) list;
   errors : (Span.t * string) list;
+  comments : Span.t list;
 }
 
 (* Longer symbols come first so that "|>" is not read as "|" then ">". *)
@@ -33,7 +34,7 @@ let is_utf8_continuation character = Char.code character land 0xC0 = 0x80
 
 let tokenize source =
   let length = String.length source in
-  let tokens = ref [] and errors = ref [] in
+  let tokens = ref [] and errors = ref [] and comments = ref [] in
   let indents = ref [ 0 ] and bracket_depth = ref 0 in
   let peek index = if index < length then source.[index] else '\000' in
   let rec skip_while accepts index =
@@ -133,7 +134,10 @@ let tokenize source =
       | ' ' | '\r' -> scan (index + 1)
       | '\n' ->
           if !bracket_depth = 0 then start_line (index + 1) else scan (index + 1)
-      | '-' when peek (index + 1) = '-' -> scan (skip_while (( <> ) '\n') index)
+      | '-' when peek (index + 1) = '-' ->
+          let stop = skip_while (( <> ) '\n') index in
+          comments := { Span.start = index; stop } :: !comments;
+          scan stop
       | '\t' ->
           report index (index + 1) "tabs are not allowed, indent with spaces";
           scan (index + 1)
@@ -155,4 +159,8 @@ let tokenize source =
     (fun indent -> if indent > 0 then emit Token.Dedent length length)
     !indents;
   emit Token.Eof length length;
-  { tokens = List.rev !tokens; errors = List.rev !errors }
+  {
+    tokens = List.rev !tokens;
+    errors = List.rev !errors;
+    comments = List.rev !comments;
+  }

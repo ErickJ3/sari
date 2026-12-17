@@ -3,7 +3,7 @@ open Voxi
 let failures = ref 0
 
 let check name source expected_tokens expected_errors =
-  let { Lexer.tokens; errors } = Lexer.tokenize source in
+  let { Lexer.tokens; errors; _ } = Lexer.tokenize source in
   let actual_tokens =
     String.concat " " (List.map (fun (token, _) -> Token.show token) tokens)
   in
@@ -76,6 +76,12 @@ let () =
   if List.map fst tokens <> Token.[ Keyword "try"; Keyword "as"; Eof ] then (
     incr failures;
     prerr_endline "FAIL try and as are keywords");
+
+  let { Lexer.comments; _ } = Lexer.tokenize "-- a\nx = 1 -- b\n" in
+  if comments <> Span.[ { start = 0; stop = 4 }; { start = 11; stop = 15 } ]
+  then (
+    incr failures;
+    prerr_endline "FAIL comments are kept with their spans");
 
   let example =
     In_channel.with_open_bin "../examples/links.voxi" In_channel.input_all
