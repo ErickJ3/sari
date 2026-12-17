@@ -7,6 +7,7 @@ type output = {
   widest : int;
   tags : (string, int) Hashtbl.t;
   next_var : Ir.var;
+  own : int;
 }
 
 val program : Typed.module_ list -> main:string * string list -> output

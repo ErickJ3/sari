@@ -1,0 +1,9 @@
+type Point =
+  x : Int
+  y : Int
+
+shift : Point -> Point
+shift point = point with x = point.x + 1
+
+main : List Text -> ()
+main _ = ()

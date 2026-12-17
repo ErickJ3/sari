@@ -97,7 +97,12 @@ let test path source =
   Printf.printf "%d passed, %d failed\n" (List.length results - failed) failed;
   if failed = 0 then 0 else 1
 
-type build_options = { emit_c : bool; debug : bool; output : string option }
+type build_options = {
+  emit_c : bool;
+  emit_ir : bool;
+  debug : bool;
+  output : string option;
+}
 
 let default_output path =
   let base = Filename.basename path in
@@ -111,6 +116,9 @@ let build options path source =
   | None ->
       prerr_endline (path ^ ": no main to build");
       1
+  | Some main when options.emit_ir ->
+      print_string (Ir_print.program (Emit.ir_program modules ~main));
+      0
   | Some main -> (
       let output = Option.value options.output ~default:(default_output path) in
       if Sys.file_exists output && Sys.is_directory output then (
@@ -150,6 +158,7 @@ let build options path source =
 let build_arguments arguments =
   let rec go options path = function
     | "--emit-c" :: rest -> go { options with emit_c = true } path rest
+    | "--emit-ir" :: rest -> go { options with emit_ir = true } path rest
     | "--debug" :: rest -> go { options with debug = true } path rest
     | "-o" :: output :: rest ->
         go { options with output = Some output } path rest
@@ -159,7 +168,9 @@ let build_arguments arguments =
     | [] -> Option.map (fun path -> (options, path)) path
     | _ -> None
   in
-  go { emit_c = false; debug = false; output = None } None arguments
+  go
+    { emit_c = false; emit_ir = false; debug = false; output = None }
+    None arguments
 
 let format ~check path source =
   match Formatter.format source with
@@ -202,6 +213,6 @@ let () =
   | _ ->
       prerr_endline
         "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
-         run FILE [ARGS...] | voxi build [--emit-c] [--debug] FILE [-o OUT] | \
-         voxi fetch [DIR] | voxi lsp";
+         run FILE [ARGS...] | voxi build [--emit-c | --emit-ir] [--debug] FILE \
+         [-o OUT] | voxi fetch [DIR] | voxi lsp";
       exit 2
