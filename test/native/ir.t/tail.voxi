@@ -1,0 +1,8 @@
+sum : Int -> Int -> Int
+sum total n = if n == 0 then total else sum (total + n) (n - 1)
+
+triangle : Int -> Int
+triangle n = sum 0 n
+
+main : List Text -> ()
+main _ = ()

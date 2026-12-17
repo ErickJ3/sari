@@ -1,0 +1,12 @@
+type Shape
+  = Circle Int
+  | Square Int Int
+
+area : Shape -> Int
+area shape =
+  when shape is
+    Circle radius -> radius * radius
+    Square width height -> width * height
+
+main : List Text -> ()
+main _ = ()

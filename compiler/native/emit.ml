@@ -262,3 +262,9 @@ let c_program ~debug modules ~main =
     !next
   in
   source ~debug lowered (Perceus.program ~fresh lowered.fns)
+
+let ir_program modules ~main =
+  let lowered = Lower.program modules ~main in
+  List.filteri
+    (fun i (f : Ir.fn) -> i < lowered.own || f.name = "vx_program")
+    lowered.fns

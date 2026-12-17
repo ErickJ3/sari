@@ -68,7 +68,8 @@ let missing (modules : Typed.module_ list) =
     declarations
 
 (* [constants] pairs the C name of each constant with its Voxi name;
-   [widest] is the most fields a constructor takes. *)
+   [widest] is the most fields a constructor takes; the first [own] of
+   [fns] come from the root module. *)
 type output = {
   fns : fn list;
   statics : string;
@@ -76,6 +77,7 @@ type output = {
   widest : int;
   tags : (string, int) Hashtbl.t;
   next_var : var;
+  own : int;
 }
 
 (* The program whose entry point, [vx_program], calls [main] with the real
@@ -121,56 +123,63 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       | _ -> ())
     declarations;
   let bodies = ref [] in
+  let declare = function
+    | Typed.Function { name; clauses = []; _ } -> (
+        match List.assoc_opt name primitives with
+        | Some (c, arity, borrows) ->
+            Hashtbl.replace p.globals name (Primitive { c; arity; borrows })
+        | None -> unsupported ("no primitive " ^ name))
+    | Function { name; implicits; clauses } ->
+        let c = new_name p "g" name in
+        let params = arity clauses in
+        if params = 0 && implicits = [] then (
+          Hashtbl.replace p.globals name (Constant ("caf_" ^ c));
+          p.constants <- (c, short name) :: p.constants)
+        else
+          Hashtbl.replace p.globals name
+            (User { c; implicits = List.length implicits; params });
+        bodies := (c, implicits, Fun.const SMap.empty, clauses) :: !bodies
+    | Instance { class_; type_; methods } ->
+        let defaults, implicit = Hashtbl.find class_defaults class_ in
+        List.iter
+          (fun m ->
+            let user clauses env =
+              let c = new_name p "m" (class_ ^ "_" ^ type_ ^ "_" ^ m) in
+              Hashtbl.replace p.methods (class_, type_, m)
+                (User { c; implicits = 0; params = arity clauses });
+              bodies := (c, [], env, clauses) :: !bodies
+            in
+            match (List.assoc_opt m methods, List.assoc_opt m defaults) with
+            | Some clauses, _ -> user clauses (Fun.const SMap.empty)
+            | None, Some clauses ->
+                user clauses (fun () ->
+                    SMap.singleton implicit
+                      {
+                        atom = Static (dictionary p class_ type_);
+                        known = None;
+                      })
+            | None, None -> (
+                match List.assoc_opt (class_, type_, m) method_primitives with
+                | Some (c, arity, borrows) ->
+                    Hashtbl.replace p.methods (class_, type_, m)
+                      (Primitive { c; arity; borrows })
+                | None ->
+                    unsupported
+                      (Printf.sprintf "no method %s %s %s" class_ type_ m)))
+          (Hashtbl.find p.classes class_)
+    | _ -> ()
+  in
+  let root, imported = (List.hd modules, List.tl modules) in
+  List.iter declare root.declarations;
+  let root_bodies = List.length !bodies in
   List.iter
-    (function
-      | Typed.Function { name; clauses = []; _ } -> (
-          match List.assoc_opt name primitives with
-          | Some (c, arity, borrows) ->
-              Hashtbl.replace p.globals name (Primitive { c; arity; borrows })
-          | None -> unsupported ("no primitive " ^ name))
-      | Function { name; implicits; clauses } ->
-          let c = new_name p "g" name in
-          let params = arity clauses in
-          if params = 0 && implicits = [] then (
-            Hashtbl.replace p.globals name (Constant ("caf_" ^ c));
-            p.constants <- (c, short name) :: p.constants)
-          else
-            Hashtbl.replace p.globals name
-              (User { c; implicits = List.length implicits; params });
-          bodies := (c, implicits, Fun.const SMap.empty, clauses) :: !bodies
-      | Instance { class_; type_; methods } ->
-          let defaults, implicit = Hashtbl.find class_defaults class_ in
-          List.iter
-            (fun m ->
-              let user clauses env =
-                let c = new_name p "m" (class_ ^ "_" ^ type_ ^ "_" ^ m) in
-                Hashtbl.replace p.methods (class_, type_, m)
-                  (User { c; implicits = 0; params = arity clauses });
-                bodies := (c, [], env, clauses) :: !bodies
-              in
-              match (List.assoc_opt m methods, List.assoc_opt m defaults) with
-              | Some clauses, _ -> user clauses (Fun.const SMap.empty)
-              | None, Some clauses ->
-                  user clauses (fun () ->
-                      SMap.singleton implicit
-                        {
-                          atom = Static (dictionary p class_ type_);
-                          known = None;
-                        })
-              | None, None -> (
-                  match List.assoc_opt (class_, type_, m) method_primitives with
-                  | Some (c, arity, borrows) ->
-                      Hashtbl.replace p.methods (class_, type_, m)
-                        (Primitive { c; arity; borrows })
-                  | None ->
-                      unsupported
-                        (Printf.sprintf "no method %s %s %s" class_ type_ m)))
-            (Hashtbl.find p.classes class_)
-      | _ -> ())
-    declarations;
-  List.iter
-    (fun (name, implicits, env, clauses) ->
-      function_body p ~name ~implicits ~env:(env ()) clauses)
+    (fun (m : Typed.module_) -> List.iter declare m.declarations)
+    imported;
+  let own = ref 0 in
+  List.iteri
+    (fun i (name, implicits, env, clauses) ->
+      function_body p ~name ~implicits ~env:(env ()) clauses;
+      if i + 1 = root_bodies then own := List.length p.fns)
     (List.rev !bodies);
   let arguments = fresh p in
   let handlers = List.map (fun c -> Static (real_handler p c)) main_implicits in
@@ -193,4 +202,5 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     widest = p.widest;
     tags = p.tags;
     next_var = p.counter;
+    own = !own;
   }
