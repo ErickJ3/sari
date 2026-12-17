@@ -1849,10 +1849,11 @@ let check_main g (env : Check.env) std_modules =
 type result = {
   files : (string * string * (Span.t * string) list) list;
   modules : Typed.module_ list;
+  envs : Check.env list;
 }
 
-let program ?std ?packages root_path root_source =
-  let envs = Check.program ?std ?packages root_path root_source in
+let program ?std ?packages ?buffer root_path root_source =
+  let envs = Check.program ?std ?packages ?buffer root_path root_source in
   let g =
     {
       types = Hashtbl.create 64;
@@ -1880,4 +1881,4 @@ let program ?std ?packages root_path root_source =
       envs
   in
   check_main g (List.hd envs) std_modules;
-  { files = Check.errors envs; modules }
+  { files = Check.errors envs; modules; envs }

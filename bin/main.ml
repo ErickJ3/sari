@@ -126,8 +126,12 @@ let () =
   | [ "fmt"; "--check"; path ] -> run (format ~check:true) path
   | [ "test"; path ] -> run test path
   | "run" :: path :: arguments -> run (run_program arguments) path
+  | [ "lsp" ] ->
+      set_binary_mode_in stdin true;
+      set_binary_mode_out stdout true;
+      exit (Lsp.serve stdin stdout)
   | _ ->
       prerr_endline
         "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
-         run FILE [ARGS...] | voxi fetch [DIR]";
+         run FILE [ARGS...] | voxi fetch [DIR] | voxi lsp";
       exit 2

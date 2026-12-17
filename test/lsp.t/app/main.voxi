@@ -1,0 +1,4 @@
+use Json
+
+first : Text -> Text
+first text = Json.read text

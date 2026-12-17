@@ -18,6 +18,8 @@ type module_ = {
   file : file;
   std : bool;
   errors : (Span.t * string) list ref;
+  (* Each use of a local name, with the span of the binding it resolves to. *)
+  local_uses : (Span.t * Span.t) list ref;
   interface : interface;
   mutable imports : (import * module_ option) list;
 }
@@ -54,7 +56,17 @@ let inside root path =
       (Unix.realpath path)
   with Unix.Unix_error _ -> false
 
-let load ~std ~packages root_path root_source =
+(* One key per file, however a path to it is spelled: the real path of the
+   deepest part that exists, so a file not saved yet keeps its key once it is. *)
+let rec canonical path =
+  match Unix.realpath path with
+  | real -> real
+  | exception Unix.Unix_error _ ->
+      let parent = Filename.dirname path in
+      if parent = path then path
+      else Filename.concat (canonical parent) (Filename.basename path)
+
+let load ~std ~packages ~buffer root_path root_source =
   let root_directory = Filename.dirname root_path in
   let under root relative =
     if root = Filename.current_dir_name then relative
@@ -81,6 +93,7 @@ let load ~std ~packages root_path root_source =
         file;
         std;
         errors = ref (List.rev errors);
+        local_uses = ref [];
         interface =
           {
             owner = name;
@@ -111,10 +124,12 @@ let load ~std ~packages root_path root_source =
           (List.assoc_opt (List.hd module_name.value) (packages importer_root))
     in
     let user_path = under root relative in
+    let buffered = if importer.std then None else buffer user_path in
     let user_file =
       (not importer.std)
-      && user_file root module_name.value
-      && (root = root_directory || inside root user_path)
+      && (buffered <> None
+         || user_file root module_name.value
+            && (root = root_directory || inside root user_path))
     in
     let target =
       match List.assoc_opt name std with
@@ -124,13 +139,17 @@ let load ~std ~packages root_path root_source =
           Ok
             ("std:" ^ name, Filename.concat std_directory relative, true, source)
       | None when user_file -> (
-          try
-            Ok
-              ( "file:" ^ user_path,
-                user_path,
-                false,
-                In_channel.with_open_bin user_path In_channel.input_all )
-          with Sys_error message -> Error message)
+          let key = "file:" ^ canonical user_path in
+          match buffered with
+          | Some source -> Ok (key, user_path, false, source)
+          | None -> (
+              try
+                Ok
+                  ( key,
+                    user_path,
+                    false,
+                    In_channel.with_open_bin user_path In_channel.input_all )
+              with Sys_error message -> Error message))
       | None -> Error ("unknown module " ^ name)
     in
     match target with
@@ -175,7 +194,7 @@ let load ~std ~packages root_path root_source =
   in
   let root =
     load_module
-      ~key:("file:" ^ under root_directory root_file)
+      ~key:("file:" ^ canonical (under root_directory root_file))
       ~name:root_name ~path:root_path ~std:false ~stack:[] root_source
   in
   let others = List.filter (fun m -> m != root) (List.rev !order) in
@@ -542,7 +561,10 @@ let unused env bindings =
 
 let variable env locals name span =
   match List.find_opt (fun binding -> binding.name = name) locals with
-  | Some binding -> binding.used <- true
+  | Some binding ->
+      binding.used <- true;
+      env.module_.local_uses :=
+        (span, binding.span) :: !(env.module_.local_uses)
   | None ->
       if not (local_or_prelude env (fun i -> i.values) name) then
         report env span ("unknown name " ^ name)
@@ -732,9 +754,9 @@ let resolve ~prelude ~all_fields module_ =
 
 (* Loads the program and resolves its names. The first module is the file
    given to the compiler, the others follow, the standard ones included. *)
-let program ?(std = Std_modules.modules) ?(packages = fun _ -> []) root_path
-    root_source =
-  let prelude, modules = load ~std ~packages root_path root_source in
+let program ?(std = Std_modules.modules) ?(packages = fun _ -> [])
+    ?(buffer = fun _ -> None) root_path root_source =
+  let prelude, modules = load ~std ~packages ~buffer root_path root_source in
   List.iter build_interface modules;
   let all_fields = Hashtbl.create 64 in
   List.iter
