@@ -183,7 +183,7 @@ let too_many g env (head : type_) count =
             (takes (type_kind g id))
             count
       | _ -> "")
-  | _ -> Formatter.type_text 0 head ^ " takes no type arguments"
+  | _ -> Type_text.type_text 0 head ^ " takes no type arguments"
 
 (* Converts a written type that must have kind [expected], inferring the
    kinds of its type variables into [variables]. [owner] names the type that
@@ -203,10 +203,10 @@ let rec check_kind g env variables expected owner (type_ : type_) =
       | Type_name _, _ when kind_arity expected = 0 -> too_many g env head count
       | _, Some owner ->
           sprintf "%s expects %s, found %s" owner (show_kind expected)
-            (Formatter.type_text 0 type_)
+            (Type_text.type_text 0 type_)
       | _ ->
           sprintf "expected %s, found %s" (show_kind expected)
-            (Formatter.type_text 0 type_));
+            (Type_text.type_text 0 type_));
     T.Error
 
 and infer_kind g env variables (type_ : type_) =
@@ -220,7 +220,7 @@ and infer_kind g env variables (type_ : type_) =
   | Type_variable name -> (T.Rigid name, variable_kind variables name)
   | Type_application (head, arguments) ->
       let converted, kind = infer_kind g env variables head in
-      let owner = Some (Formatter.type_text 2 head) in
+      let owner = Some (Type_text.type_text 2 head) in
       let rec apply converted kind = function
         | [] -> (converted, kind)
         | argument :: rest -> (

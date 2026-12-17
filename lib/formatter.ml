@@ -238,24 +238,6 @@ let raw_text state (span : Span.t) =
   in
   String.sub source opening (closing (opening + 1) - opening + 1)
 
-let parenthesize_below min level text =
-  if level < min then "(" ^ text ^ ")" else text
-
-let rec type_text min (type_ : type_) =
-  let text, level =
-    match type_.value with
-    | Type_name path -> (dotted path, 2)
-    | Type_variable name -> (name, 2)
-    | Unit_type -> ("()", 2)
-    | Tuple_type types ->
-        ("(" ^ String.concat ", " (List.map (type_text 0) types) ^ ")", 2)
-    | Type_application (head, arguments) ->
-        (String.concat " " (List.map (type_text 2) (head :: arguments)), 1)
-    | Function_type (argument, result) ->
-        (type_text 1 argument ^ " -> " ^ type_text 0 result, 0)
-  in
-  parenthesize_below min level text
-
 let rec pattern_text state min (pattern : pattern) =
   let text, level =
     match pattern.value with
@@ -279,7 +261,7 @@ let rec pattern_text state min (pattern : pattern) =
           ^ "]",
           1 )
   in
-  parenthesize_below min level text
+  Type_text.parenthesize_below min level text
 
 let signature_text (signature : signature) =
   let { subject; context; signature_type } = signature.value in
@@ -287,9 +269,10 @@ let signature_text (signature : signature) =
     match context with
     | [] -> ""
     | constraints ->
-        String.concat ", " (List.map (type_text 1) constraints) ^ " => "
+        String.concat ", " (List.map (Type_text.type_text 1) constraints)
+        ^ " => "
   in
-  subject.value ^ " : " ^ context ^ type_text 0 signature_type
+  subject.value ^ " : " ^ context ^ Type_text.type_text 0 signature_type
 
 let operator_level = function
   | "|>" -> 2
@@ -553,12 +536,13 @@ let type_doc state name parameters definition =
   | Fields fields ->
       let field ((field : name), (type_ : type_)) =
         ( { Span.start = field.span.start; stop = type_.span.stop },
-          fun () -> Text (field.value ^ " : " ^ type_text 0 type_) )
+          fun () -> Text (field.value ^ " : " ^ Type_text.type_text 0 type_) )
       in
       Cat [ Text (head ^ " ="); block state (List.map field fields) ]
   | Variants variants ->
       let variant ((name : name), arguments) =
-        String.concat " " (name.value :: List.map (type_text 2) arguments)
+        String.concat " "
+          (name.value :: List.map (Type_text.type_text 2) arguments)
       in
       let one_line =
         head ^ " = " ^ String.concat " | " (List.map variant variants)
@@ -605,7 +589,7 @@ let declaration_doc state (declaration : declaration) =
       let head =
         Text
           ("instance " ^ dotted class_name.value ^ " "
-         ^ type_text 2 instance_type)
+          ^ Type_text.type_text 2 instance_type)
       in
       match equations with
       | [] -> head
