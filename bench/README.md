@@ -30,6 +30,7 @@ The options are:
 - `--results DIR` writes and compares results in `DIR` instead of `bench/results/`.
 - `--test-size` runs each benchmark at its test size.
 - `--sanitize` builds each benchmark at its test size with `CC` set to AddressSanitizer and UndefinedBehaviorSanitizer, the flags of `dune build @sanitize`. It runs the native build, the `--debug` build and the C program, fails on any sanitizer report, and writes no results.
+- `--no-interp` skips building and running the interpreter and leaves its rows out of the results, which still check that the native build and the C program print the same checksum; a comparison with a file that has interpreter rows lists only the rows both have.
 - Names after the options, such as `sh bench/run.sh rbtree deriv`, run only those benchmarks.
 
 `VOXI` names the compiler. It defaults to `_build/default/bin/main.exe`.
