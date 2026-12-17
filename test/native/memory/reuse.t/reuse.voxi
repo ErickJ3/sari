@@ -1,0 +1,16 @@
+use Console
+
+type Stack
+  = Empty
+  | Push Int Stack
+
+bump : Stack -> Stack
+bump Empty = Empty
+bump (Push n rest) = Push (n + 1) (bump rest)
+
+sum : Stack -> Int
+sum Empty = 0
+sum (Push n rest) = n + sum rest
+
+main : Console => List Text -> ()
+main _ = Console.print "{sum (bump (Push 1 (Push 2 (Push 3 Empty))))}"

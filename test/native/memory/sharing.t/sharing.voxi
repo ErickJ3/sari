@@ -1,0 +1,6 @@
+use Console, List
+
+main : Console => List Text -> ()
+main _ =
+  word = "{6 * 7}"
+  List.each Console.print [word, word, word]

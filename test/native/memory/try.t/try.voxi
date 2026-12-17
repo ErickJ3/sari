@@ -1,0 +1,19 @@
+use Console
+
+first : List Text -> Maybe Text
+first [word] = Just word
+first _ = Nothing
+
+greet : Text -> List Text -> Maybe Text
+greet greeting words =
+  word = try first words
+  Just "{greeting} {word}"
+
+show : Maybe Text -> Text
+show (Just text) = text
+show Nothing = "none"
+
+main : Console => List Text -> ()
+main _ =
+  Console.print (show (greet "{1 + 1}" ["{2 + 2}"]))
+  Console.print (show (greet "{3 + 3}" []))

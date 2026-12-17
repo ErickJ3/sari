@@ -1,0 +1,16 @@
+use Console
+
+type Stack
+  = Empty
+  | Push Int Stack
+
+build : Int -> Stack -> Stack
+build 0 stack = stack
+build n stack = build (n - 1) (Push n stack)
+
+sum : Stack -> Int -> Int
+sum Empty total = total
+sum (Push n rest) total = sum rest (total + n)
+
+main : Console => List Text -> ()
+main _ = Console.print "{sum (build 1000 Empty) 0}"
