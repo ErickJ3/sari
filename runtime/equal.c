@@ -36,16 +36,20 @@ static V vx_not(V a) { return VX_BOOL(a != VX_TRUE); }
 
 static V vx_int_compare(V a, V b) { return VX_INT_IMM(vx_int_order(a, b)); }
 static V vx_float_compare(V a, V b) { return VX_INT_IMM(vx_float_order(a, b)); }
+static V vx_double_compare(double a, double b) {
+  return VX_INT_IMM(vx_double_order(a, b));
+}
 static V vx_text_compare(V a, V b) { return VX_INT_IMM(vx_text_order(a, b)); }
 
-#define VX_COMPARISONS(type)                                                   \
-  static V vx_##type##_lt(V a, V b) { return VX_BOOL(vx_##type##_order(a, b) < 0); } \
-  static V vx_##type##_le(V a, V b) { return VX_BOOL(vx_##type##_order(a, b) <= 0); } \
-  static V vx_##type##_gt(V a, V b) { return VX_BOOL(vx_##type##_order(a, b) > 0); } \
-  static V vx_##type##_ge(V a, V b) { return VX_BOOL(vx_##type##_order(a, b) >= 0); }
-VX_COMPARISONS(int)
-VX_COMPARISONS(float)
-VX_COMPARISONS(text)
+#define VX_COMPARISONS(type, T)                                                \
+  static V vx_##type##_lt(T a, T b) { return VX_BOOL(vx_##type##_order(a, b) < 0); } \
+  static V vx_##type##_le(T a, T b) { return VX_BOOL(vx_##type##_order(a, b) <= 0); } \
+  static V vx_##type##_gt(T a, T b) { return VX_BOOL(vx_##type##_order(a, b) > 0); } \
+  static V vx_##type##_ge(T a, T b) { return VX_BOOL(vx_##type##_order(a, b) >= 0); }
+VX_COMPARISONS(int, V)
+VX_COMPARISONS(float, V)
+VX_COMPARISONS(double, double)
+VX_COMPARISONS(text, V)
 
 static V vx_sign_lt(V order) { return VX_BOOL(vx_int(order) < 0); }
 static V vx_sign_le(V order) { return VX_BOOL(vx_int(order) <= 0); }

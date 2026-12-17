@@ -1,0 +1,5 @@
+norm : Float -> Float -> Float
+norm x y = if x * x + y * y > 1.0 then x * x else y + 0.5
+
+main : List Text -> ()
+main _ = ()

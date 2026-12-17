@@ -23,7 +23,9 @@ let positions_owned mask atoms =
 
 let owned_rhs masks = function
   | Known (name, Direct, args) -> positions_owned (mask masks name) args
-  | Prim { borrows = true; _ } | Field _ | Captured _ | Member _ | Reuse _ -> []
+  | Prim { borrows = true; _ }
+  | Unboxed _ | Field _ | Captured _ | Member _ | Reuse _ ->
+      []
   | rhs -> rhs_vars rhs
 
 let rec allocates count = function

@@ -25,6 +25,10 @@ type rhs =
   (* A runtime function. [borrows]: it leaves its arguments to the caller,
      who still owns them; [array]: it takes them as a count and an array. *)
   | Prim of { name : string; args : atom list; borrows : bool; array : bool }
+  (* A Float as a C double, outside reference counting: a runtime function
+     on doubles, or [vx_double] reading a boxed Float it borrows. A double
+     argument is the variable of another [Unboxed] or a C literal. *)
+  | Unboxed of { name : string; args : atom list }
   | Alloc of { tag : int; args : atom list; token : var option }
   (* A field, read from a variable the caller keeps; [count] is how many
      fields the variable's cell has. A [borrowed] field takes no reference
@@ -73,7 +77,8 @@ let atom_vars atoms =
 let rhs_vars = function
   | Atom a -> atom_vars [ a ]
   | Call (f, args) -> atom_vars (f :: args)
-  | Known (_, _, args) | Prim { args; _ } -> atom_vars args
+  | Known (_, _, args) | Prim { args; _ } | Unboxed { args; _ } ->
+      atom_vars args
   | Alloc { args; token; _ } -> atom_vars args @ Option.to_list token
   | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) | Reuse v ->
       [ v ]

@@ -1,0 +1,8 @@
+use Console
+
+sum : Int -> Float -> Float
+sum 0 total = total
+sum n total = sum (n - 1) (total + 1.5 * 2.0 - 1.0)
+
+main : Console => List Text -> ()
+main _ = Console.print "{sum 1000 0.0}"

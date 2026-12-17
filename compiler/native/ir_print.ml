@@ -31,6 +31,8 @@ let fn out { name; form; params; borrowed; body } =
         Printf.sprintf "prim %s(%s)%s%s" name (atoms args)
           (if borrows then " borrows" else "")
           (if array then " array" else "")
+    | Unboxed { name; args } ->
+        Printf.sprintf "unboxed %s(%s)" name (atoms args)
     | Alloc { tag; args; token } ->
         Printf.sprintf "alloc #%d(%s)%s" tag (atoms args)
           (match token with Some t -> " reusing " ^ var t | None -> "")
