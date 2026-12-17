@@ -1,0 +1,41 @@
+use Console
+
+ints : Int -> Int -> Text
+ints a b =
+  lt = if a < b then "1" else "0"
+  le = if a <= b then "1" else "0"
+  gt = if a > b then "1" else "0"
+  ge = if a >= b then "1" else "0"
+  eq = if a == b then "1" else "0"
+  ne = if a != b then "1" else "0"
+  "{lt}{le}{gt}{ge}{eq}{ne}"
+
+floats : Float -> Float -> Text
+floats a b =
+  lt = if a < b then "1" else "0"
+  le = if a <= b then "1" else "0"
+  gt = if a > b then "1" else "0"
+  ge = if a >= b then "1" else "0"
+  eq = if a == b then "1" else "0"
+  ne = if a != b then "1" else "0"
+  "{lt}{le}{gt}{ge}{eq}{ne}"
+
+between : Int -> Int -> Int -> Bool
+between low x high = low <= x and x < high and x != 5
+
+outside : Float -> Float -> Float -> Bool
+outside low x high = x < low or high < x or x != x
+
+main : Console => List Text -> ()
+main _ =
+  big = 4611686018427387904
+  Console.print "{ints 1 2} {ints 2 2} {ints 3 2} {ints -1 0}"
+  Console.print "{ints big (big - 1)} {ints (0 - big) big} {ints big big}"
+  Console.print "{ints 9223372036854775807 -9223372036854775808}"
+  nan = 0.0 / 0.0
+  inf = 1.0 / 0.0
+  Console.print "{floats 1.5 2.5} {floats 2.5 2.5} {floats -0.0 0.0}"
+  Console.print "{floats nan nan} {floats nan 1.0} {floats 1.0 nan} {floats nan inf}"
+  Console.print "{floats inf 1.0} {floats (0.0 - inf) inf}"
+  Console.print "{between 0 3 10} {between 0 5 10} {between 0 10 10} {between 0 -1 10}"
+  Console.print "{outside 0.0 1.0 2.0} {outside 0.0 3.0 2.0} {outside 0.0 nan 2.0}"
