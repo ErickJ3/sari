@@ -1,0 +1,154 @@
+open Value
+
+(* IEEE on every Float, at any depth: [Just nan == Just nan] is false. *)
+let rec equal a b =
+  match (a, b) with
+  | Int a, Int b -> Int64.equal a b
+  | Float a, Float b -> a = b
+  | Text a, Text b -> String.equal a b
+  | Unit, Unit -> true
+  | Tuple a, Tuple b | List a, List b -> List.equal equal a b
+  | Data a, Data b -> a.tag = b.tag && List.equal equal a.arguments b.arguments
+  | _ -> false
+
+(* A total order: [-0.0] equals [0.0], NaN equals NaN and is above all. *)
+let compare_float a b =
+  match (Float.is_nan a, Float.is_nan b) with
+  | true, true -> 0
+  | true, false -> 1
+  | false, true -> -1
+  | false, false -> if a < b then -1 else if a > b then 1 else 0
+
+(* The shortest digits that read back, written without an exponent, since a
+   Voxi float literal has none. *)
+let show_float x =
+  if Float.is_nan x then "nan"
+  else if x = Float.infinity then "inf"
+  else if x = Float.neg_infinity then "-inf"
+  else
+    let rec shortest precision =
+      let text = Printf.sprintf "%.*e" (precision - 1) x in
+      if precision = 17 || float_of_string text = x then text
+      else shortest (precision + 1)
+    in
+    let text = shortest 1 in
+    let negative = text.[0] = '-' in
+    let text =
+      if negative then String.sub text 1 (String.length text - 1) else text
+    in
+    let e = String.index text 'e' in
+    let digits =
+      String.concat "" (String.split_on_char '.' (String.sub text 0 e))
+    in
+    let point =
+      1 + int_of_string (String.sub text (e + 1) (String.length text - e - 1))
+    in
+    let count = String.length digits in
+    let whole, fraction =
+      if point <= 0 then ("0", String.make (-point) '0' ^ digits)
+      else if point >= count then (digits ^ String.make (point - count) '0', "0")
+      else (String.sub digits 0 point, String.sub digits point (count - point))
+    in
+    (if negative then "-" else "") ^ whole ^ "." ^ fraction
+
+let parse_int text =
+  let digits =
+    if String.starts_with ~prefix:"-" text then
+      String.sub text 1 (String.length text - 1)
+    else text
+  in
+  if digits <> "" && String.for_all (fun c -> c >= '0' && c <= '9') digits then
+    Int64.of_string_opt text
+  else None
+
+let function1 f =
+  Function (1, function [ a ] -> Done (f a) | _ -> assert false)
+
+let function2 f =
+  Function (2, function [ a; b ] -> Done (f a b) | _ -> assert false)
+
+let int = function Int n -> n | _ -> assert false
+let float = function Float x -> x | _ -> assert false
+let text = function Text s -> s | _ -> assert false
+let list = function List items -> items | _ -> assert false
+
+let rec drop count items =
+  match items with
+  | _ :: rest when count > 0L -> drop (Int64.pred count) rest
+  | _ -> items
+
+let primitives =
+  [
+    ( "List.map",
+      function2 (fun f items ->
+          List (List.map (fun x -> apply f [ x ]) (list items))) );
+    ( "List.map_together",
+      function2 (fun f items ->
+          List (List.map (fun x -> apply f [ x ]) (list items))) );
+    ( "List.each",
+      function2 (fun f items ->
+          List.iter (fun x -> ignore (apply f [ x ])) (list items);
+          Unit) );
+    ( "List.fold",
+      Function
+        ( 3,
+          function
+          | [ f; initial; items ] ->
+              Done
+                (List.fold_left
+                   (fun total x -> apply f [ total; x ])
+                   initial (list items))
+          | _ -> assert false ) );
+    ( "List.find",
+      function2 (fun f items ->
+          match List.find_opt (fun x -> truth (apply f [ x ])) (list items) with
+          | Some x -> !just x
+          | None -> !nothing) );
+    ( "List.drop",
+      function2 (fun count items -> List (drop (int count) (list items))) );
+    ( "Text.Parse.int",
+      function1 (fun s ->
+          match parse_int (text s) with
+          | Some n -> !just (Int n)
+          | None -> !nothing) );
+  ]
+
+let primitive_method class_ type_ name f = ((class_, type_, name), f)
+
+let instance_primitives =
+  let int_op name f =
+    primitive_method "Prelude.Num" "Prelude.Int" name
+      (function2 (fun a b -> Int (f (int a) (int b))))
+  in
+  let float_op name f =
+    primitive_method "Prelude.Num" "Prelude.Float" name
+      (function2 (fun a b -> Float (f (float a) (float b))))
+  in
+  let compare type_ f =
+    primitive_method "Prelude.Ord" type_ "compare"
+      (function2 (fun a b -> Int (Int64.of_int (f a b))))
+  in
+  [
+    int_op "add" Int64.add;
+    int_op "subtract" Int64.sub;
+    int_op "multiply" Int64.mul;
+    int_op "divide" (fun a b -> if b = 0L then 0L else Int64.div a b);
+    int_op "remainder" (fun a b -> if b = 0L then a else Int64.rem a b);
+    float_op "add" ( +. );
+    float_op "subtract" ( -. );
+    float_op "multiply" ( *. );
+    float_op "divide" ( /. );
+    float_op "remainder" Float.rem;
+    compare "Prelude.Int" (fun a b -> Int64.compare (int a) (int b));
+    compare "Prelude.Float" (fun a b -> compare_float (float a) (float b));
+    compare "Prelude.Text" (fun a b ->
+        Int.compare (String.compare (text a) (text b)) 0);
+    primitive_method "Prelude.Append" "Prelude.Text" "append"
+      (function2 (fun a b -> Text (text a ^ text b)));
+    primitive_method "Prelude.Append" "Prelude.List" "append"
+      (function2 (fun a b -> List (list a @ list b)));
+    primitive_method "Prelude.Show" "Prelude.Int" "show"
+      (function1 (fun n -> Text (Int64.to_string (int n))));
+    primitive_method "Prelude.Show" "Prelude.Float" "show"
+      (function1 (fun x -> Text (show_float (float x))));
+  ]

@@ -66,7 +66,7 @@ let checked path source =
 
 let run_program arguments path source =
   let modules = checked path source in
-  if not (Interp.has_main modules) then (
+  if not (Eval.has_main modules) then (
     prerr_endline (path ^ ": no main to run");
     exit 1);
   List.iteri
@@ -75,11 +75,11 @@ let run_program arguments path source =
         Printf.eprintf "voxi: argument %d is not valid UTF-8\n" (index + 1);
         exit 1))
     arguments;
-  match Interp.run_main modules arguments with
+  match Eval.run_main modules arguments with
   | () -> 0
   | exception Stack_overflow -> aborted "stack overflow"
   | exception Out_of_memory -> aborted "out of memory"
-  | exception Interp.Constant_cycle name ->
+  | exception Eval.Constant_cycle name ->
       aborted ("constant " ^ name ^ " depends on itself")
 
 let test path source =
@@ -87,11 +87,11 @@ let test path source =
     List.map
       (fun (name, body) ->
         let passed =
-          try body () with Stack_overflow | Interp.Constant_cycle _ -> false
+          try body () with Stack_overflow | Eval.Constant_cycle _ -> false
         in
         print_endline ((if passed then "ok " else "FAIL ") ^ name);
         passed)
-      (Interp.tests (checked path source))
+      (Eval.tests (checked path source))
   in
   let failed = List.length (List.filter not results) in
   Printf.printf "%d passed, %d failed\n" (List.length results - failed) failed;
