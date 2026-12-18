@@ -108,6 +108,52 @@ by a relative path, so both are copied with the same layout.
   exit 1
   $ sed -n 1,12p both > interpreted; sed -n 13,24p both | diff interpreted - && echo same
   same
+
+`Fetch.get_all` gets a batch of requests with the same client and gives
+one result per URL in the order of the URLs: a 404 and a refused
+connection are results like any other. A limit below 1 gets nothing. The
+deadline covers the whole batch: here `/slow`, which answers after 5
+seconds, is cancelled after 1, with no bound on each transfer other than
+the default 10 seconds, and the results that came before it are kept. The
+built program prints the same.
+
+  $ unset VOXI_HTTP_TIMEOUT_MS
+  $ voxi build --debug batch.voxi
+  $ for batch in "voxi run batch.voxi" ./batch; do
+  >   $batch 2 - $base/ok $base/missing http://127.0.0.1:1/ $base/empty $base/ok
+  >   $batch 0 - $base/ok; echo "exit $?"
+  >   start=$(date +%s)
+  >   $batch 2 1000 $base/ok $base/missing $base/slow
+  >   [ $(($(date +%s) - start)) -lt 4 ] && echo "within the deadline"
+  > done > both; sed -n 1,11p both
+  200 hello é € 😀
+  404 not here
+  connection refused
+  200 
+  200 hello é € 😀
+  the limit must be at least 1, not 0
+  exit 1
+  200 hello é € 😀
+  404 not here
+  timeout
+  within the deadline
+  $ sed -n 1,11p both > interpreted; sed -n 12,22p both | diff interpreted - && echo same
+  same
+
+With a limit of 1, `/slow` holds the only slot until the deadline passes,
+so `/hit` never starts: both are timeouts, and the server counts no
+request to `/hit` after either backend.
+
+  $ for batch in "voxi run batch.voxi" ./batch; do
+  >   $batch 1 1000 $base/slow $base/hit
+  >   $batch 1 - $base/hits
+  > done
+  timeout
+  timeout
+  200 0
+  timeout
+  timeout
+  200 0
   $ kill $server; wait $server 2>/dev/null
   [143]
 

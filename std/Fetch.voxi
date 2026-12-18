@@ -1,0 +1,35 @@
+-- One request of a batch: an HTTP GET of the URL, made as Net.get makes it.
+type Request =
+  url : Text
+
+-- Why a batch did not run: the limit, which is below 1.
+type Problem
+  = BadLimit Int
+
+-- HTTP requests made as a batch.
+capability Fetch
+  -- Gets every request, with at most limit of them in progress at a time,
+  -- and gives one result per request in the order of the requests. A
+  -- request that fails gives its Err in its place and the others go on.
+  -- Once the deadline has passed, a request still in progress is cancelled
+  -- and one not started never starts: each gives Err Net.Timeout, and the
+  -- results of the finished ones are kept.
+  get_all : Int -> Maybe Clock.Duration -> List Request -> Result (List (Result Net.Response Net.Problem)) Problem
+
+-- The problem as a short text.
+describe : Problem -> Text
+describe (BadLimit limit) = "the limit must be at least 1, not {limit}"
+
+-- A handler whose get_all gives what the function gives for each request,
+-- first to last, and touches no network, for tests. Its requests take no
+-- time, so only a deadline of zero or less passes: then every request
+-- gives Err Net.Timeout and the function is not called.
+scripted : (Request -> Result Net.Response Net.Problem) -> Fetch
+scripted answer =
+  timed_out _ = Err Net.Timeout
+  answers (Just duration) = if duration.millis <= 0 then timed_out else answer
+  answers Nothing = answer
+  Fetch where
+    get_all limit deadline requests =
+      if limit < 1 then Err (BadLimit limit)
+      else Ok (List.map (answers deadline) requests)

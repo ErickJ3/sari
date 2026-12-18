@@ -1,7 +1,8 @@
 -- Applies the function to each element, first to last.
 map : (a -> b) -> List a -> List b
 
--- Like map, but the calls may run concurrently.
+-- Like map, but the calls may run concurrently; today they run first to
+-- last, as in map.
 map_together : (a -> b) -> List a -> List b
 
 -- Calls the function on each element, first to last.

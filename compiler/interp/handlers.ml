@@ -453,20 +453,61 @@ type http = Response of int * string | Timeout | Refused of string
 
 external http_get : string -> http = "voxi_http_get"
 
-let net () =
+(* The GETs of the URLs through runtime/http.c, at most [limit] at a time;
+   a negative [deadline] in milliseconds means none. *)
+external http_get_all : string array -> int -> int -> http array
+  = "voxi_http_get_all"
+
+(* The Net.get result of an [http]. *)
+let net_result () =
   let response = std "Net.Response" 2 in
   let timeout = constant "Net.Timeout" in
   let refused = unary "Net.Refused" in
-  [
-    ( "get",
-      function1 (fun url ->
-          match http_get (text url) with
-          | Response (code, body) when String.is_valid_utf_8 body ->
-              !ok (response [ Int (Int64.of_int code); Text body ])
-          | Response _ -> !err (refused (Text "body is not valid UTF-8"))
-          | Timeout -> !err timeout
-          | Refused reason -> !err (refused (Text reason))) );
-  ]
+  function
+  | Response (code, body) when String.is_valid_utf_8 body ->
+      !ok (response [ Int (Int64.of_int code); Text body ])
+  | Response _ -> !err (refused (Text "body is not valid UTF-8"))
+  | Timeout -> !err timeout
+  | Refused reason -> !err (refused (Text reason))
+
+let net () =
+  let result = net_result () in
+  [ ("get", function1 (fun url -> result (http_get (text url)))) ]
+
+(* Int64.to_int drops the top bit, so a value out of range is capped
+   first. *)
+let small n =
+  if n > Int64.of_int max_int then max_int
+  else if n < Int64.of_int min_int then min_int
+  else Int64.to_int n
+
+let optional = function
+  | Data { name = "Prelude.Just"; arguments = [ v ]; _ } -> Some v
+  | _ -> None
+
+(* The milliseconds of a [Maybe Clock.Duration], 0 for a negative one and
+   -1 for none. *)
+let deadline_millis value =
+  match optional value with
+  | Some duration -> max 0 (small (int (field duration "millis")))
+  | None -> -1
+
+let fetch () =
+  let result = net_result () in
+  let bad_limit = unary "Fetch.BadLimit" in
+  let get_all limit deadline requests =
+    if int limit < 1L then !err (bad_limit limit)
+    else
+      let urls =
+        Array.of_list
+          (List.map (fun request -> text (field request "url")) (list requests))
+      in
+      let results =
+        http_get_all urls (small (int limit)) (deadline_millis deadline)
+      in
+      !ok (List (List.map result (Array.to_list results)))
+  in
+  [ ("get_all", function3 get_all) ]
 
 (* One child through runtime/process.c, the runner native programs use. *)
 type command = {
@@ -517,13 +558,6 @@ let process () =
         (problem (constant "Files.Missing") (constant "Files.Denied")
            (unary "Files.Failed") reason)
   in
-  (* Int64.to_int drops the top bit, so a value out of range is capped
-     first. *)
-  let small n =
-    if n > Int64.of_int max_int then max_int
-    else if n < Int64.of_int min_int then min_int
-    else Int64.to_int n
-  in
   let run command =
     let pair = function
       | Tuple [ name; value ] -> (text name, text value)
@@ -535,15 +569,7 @@ let process () =
           (name = "Process.Inherit", Array.of_list (List.map pair (list pairs)))
       | _ -> assert false
     in
-    let optional = function
-      | Data { name = "Prelude.Just"; arguments = [ v ]; _ } -> Some v
-      | _ -> None
-    in
-    let deadline =
-      match optional (field command "deadline") with
-      | Some duration -> max 0 (small (int (field duration "millis")))
-      | None -> -1
-    in
+    let deadline = deadline_millis (field command "deadline") in
     match
       run_process
         {
@@ -583,6 +609,7 @@ let handlers =
     ("Timer.Timer", timer);
     ("Env.Env", env);
     ("Net.Net", net);
+    ("Fetch.Fetch", fetch);
     ("Files.Files", files);
     ("Dirs.Dirs", dirs);
     ("Blobs.Blobs", blobs);

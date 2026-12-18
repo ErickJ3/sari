@@ -53,8 +53,16 @@ RAW = {
 }
 
 
+# Requests to /hit, which /hits reports, so that a test can tell a request
+# that never reached the server.
+hits = 0
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        global hits
+        if self.path == "/hit":
+            hits += 1
         if self.path == "/slow":
             time.sleep(5)
         if self.path in RAW:
@@ -63,6 +71,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             return
         code, headers, body = ROUTES.get(self.path, (200, [], b"slow"))
+        if self.path == "/hits":
+            body = str(hits).encode()
         self.send_response(code)
         for name, value in headers:
             self.send_header(name, value)

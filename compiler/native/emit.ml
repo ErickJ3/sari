@@ -314,6 +314,7 @@ let standard_tags =
     ("REFUSED", "Net.Refused");
     ("TIMEOUT", "Net.Timeout");
     ("RESPONSE", "Net.Response");
+    ("BAD_LIMIT", "Fetch.BadLimit");
     ("MISSING", "Files.Missing");
     ("DENIED", "Files.Denied");
     ("FAILED", "Files.Failed");
@@ -337,7 +338,9 @@ let standard_tags =
     ("STDERR_FAILED", "Stderr.Failed");
   ]
 
-let uses_net (_, implicits) = List.mem "Net.Net" implicits
+let uses_net (_, implicits) =
+  List.exists (fun c -> List.mem c implicits) [ "Net.Net"; "Fetch.Fetch" ]
+
 let net_flags = [ "-lcurl" ]
 
 let source ~debug ~net (lowered : Lower.output) fns =

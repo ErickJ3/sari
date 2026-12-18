@@ -119,6 +119,7 @@ let handlers =
     );
     ("Env.Env", [ ("get", ("vx_env_get", 1)) ]);
     ("Net.Net", [ ("get", ("vx_net_get", 1)) ]);
+    ("Fetch.Fetch", [ ("get_all", ("vx_fetch_get_all", 3)) ]);
     ( "Files.Files",
       [ ("read", ("vx_files_read", 1)); ("write", ("vx_files_write", 2)) ] );
     ( "Dirs.Dirs",
