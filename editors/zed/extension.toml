@@ -3,7 +3,7 @@ name = "Sari"
 version = "0.1.0"
 schema_version = 1
 description = "Sari language support"
-repository = "https://github.com/ErickJ3/voxi"
+repository = "https://github.com/ErickJ3/sari"
 authors = ["Erick Jesus"]
 
 [language_servers.sari]
@@ -11,6 +11,6 @@ name = "sari"
 languages = ["Sari"]
 
 [grammars.sari]
-repository = "https://github.com/ErickJ3/voxi"
+repository = "https://github.com/ErickJ3/sari"
 rev = "7ec95f562359312da7c9924c2fdca4e8220db2d4"
 path = "editors/tree-sitter-sari"
