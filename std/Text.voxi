@@ -9,3 +9,11 @@ fold : (a -> Int -> a) -> a -> Text -> a
 from_scalar : Int -> Maybe Text
 
 slice : Int -> Int -> Text -> Maybe Text
+
+lines : Text -> List Text
+
+split_once : Text -> Text -> Maybe (Text, Text)
+
+trim : Text -> Text
+
+join : Text -> List Text -> Text

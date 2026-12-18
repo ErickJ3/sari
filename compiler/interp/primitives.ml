@@ -99,6 +99,34 @@ let slice start stop text =
   in
   if start < 0L || stop < start then None else walk 0L 0 0
 
+let lines text =
+  let len = String.length text in
+  let rec from start acc =
+    if start >= len then List.rev acc
+    else
+      match String.index_from_opt text start '\n' with
+      | None -> List.rev (String.sub text start (len - start) :: acc)
+      | Some feed ->
+          let stop =
+            if feed > start && text.[feed - 1] = '\r' then feed - 1 else feed
+          in
+          from (feed + 1) (String.sub text start (stop - start) :: acc)
+  in
+  from 0 []
+
+let split_once separator text =
+  let n = String.length separator and len = String.length text in
+  let rec matches i k =
+    k = n || (text.[i + k] = separator.[k] && matches i (k + 1))
+  in
+  let rec find i =
+    if i + n > len then None
+    else if matches i 0 then
+      Some (String.sub text 0 i, String.sub text (i + n) (len - i - n))
+    else find (i + 1)
+  in
+  find 0
+
 let function1 f =
   Function (1, function [ a ] -> Done (f a) | _ -> assert false)
 
@@ -186,6 +214,18 @@ let primitives =
                 | Some s -> !just (Text s)
                 | None -> !nothing)
           | _ -> assert false ) );
+    ( "Text.lines",
+      function1 (fun s -> List (List.map (fun l -> Text l) (lines (text s)))) );
+    ( "Text.split_once",
+      function2 (fun separator s ->
+          match split_once (text separator) (text s) with
+          | Some (before, after) -> !just (Tuple [ Text before; Text after ])
+          | None -> !nothing) );
+    (* String.trim drops the same five ASCII spaces as vx_text_trim. *)
+    ("Text.trim", function1 (fun s -> Text (String.trim (text s))));
+    ( "Text.join",
+      function2 (fun separator parts ->
+          Text (String.concat (text separator) (List.map text (list parts)))) );
   ]
 
 let primitive_method class_ type_ name f = ((class_, type_, name), f)
