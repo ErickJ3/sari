@@ -5,7 +5,7 @@ type failure = No_compiler of string | Compiler_failed
    -ffp-contract=off is part of the semantics of Float. A debug build takes
    -O1: a third faster to compile than -O2 with the same stack frames,
    where -O0 frames are up to four times larger and overflow sooner. *)
-let compile ?(libraries = []) ~debug ~c_file ~output () =
+let cc ~debug arguments =
   let cc =
     match Sys.getenv_opt "CC" with
     | Some cc when String.trim cc <> "" -> cc
@@ -21,13 +21,8 @@ let compile ?(libraries = []) ~debug ~c_file ~output () =
       "-std=c11";
       "-ffp-contract=off";
       "-w";
-      "-o";
-      output;
-      c_file;
-      "-lm";
-      "-pthread";
     ]
-    @ libraries
+    @ arguments
   in
   match
     Unix.create_process "/bin/sh" (Array.of_list command) Unix.stdin Unix.stdout
@@ -39,6 +34,29 @@ let compile ?(libraries = []) ~debug ~c_file ~output () =
       | WEXITED 0 -> Ok ()
       | WEXITED (126 | 127) -> Error (No_compiler cc)
       | _ -> Error Compiler_failed)
+
+let compile ?(libraries = []) ~debug ~c_file ~output () =
+  cc ~debug ([ "-o"; output; c_file; "-lm"; "-pthread" ] @ libraries)
+
+(* Compiles each C unit of [directory] to an object, one after another, then
+   links the objects. *)
+let compile_units ?(libraries = []) ~debug ~directory ~units ~output () =
+  let rec objects built = function
+    | [] -> Ok (List.rev built)
+    | unit :: rest -> (
+        let c_file = Filename.concat directory unit in
+        let o_file = Filename.remove_extension c_file ^ ".o" in
+        match
+          Timings.measure_each "cc" unit (fun () ->
+              cc ~debug [ "-c"; "-o"; o_file; c_file; "-pthread" ])
+        with
+        | Ok () -> objects (o_file :: built) rest
+        | Error _ as error -> error)
+  in
+  Result.bind (objects [] units) (fun objects ->
+      Timings.measure_each "cc" "link" (fun () ->
+          cc ~debug
+            ([ "-o"; output ] @ objects @ [ "-lm"; "-pthread" ] @ libraries)))
 
 (* Why [output] cannot be written, checked before the C compiler runs so
    that the failure is the user's, not the compiler's. *)

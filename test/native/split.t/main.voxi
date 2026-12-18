@@ -1,0 +1,21 @@
+use Far
+
+grow : Int -> Far.Tree
+grow 0 = Far.Leaf 1
+grow n = Far.Node (grow (n - 1)) (Far.Leaf n)
+
+total : List Int -> Int
+total items = List.fold (\sum item -> sum + item) 0 items
+
+again : Int -> Int
+again n = total (List.map (Far.offset n) Far.table)
+
+main : Console => List Text -> ()
+main _ =
+  add = Far.offset 5
+  Console.print "{add 1} {total (List.map add [1, 2])}"
+  Console.print "{total Far.table} {again 0}"
+  Console.print "{Far.even 1000001} {Far.odd 1000001}"
+  tree = grow 20
+  Console.print "{Far.weight tree} {Far.weight (Far.mirror tree)}"
+  Console.print "{Far.weight (Far.twice (grow 20))}"

@@ -76,6 +76,18 @@ type expr =
   | Drop_taken of var * taken * expr
   | Free_token of var * expr
 
+(* An object of the program outside reference counting, defined in C as
+   [c_type name = value]. [code] is the function a static closure runs,
+   defined before it; [names] are the atoms and function names its value
+   holds. *)
+type static = {
+  name : string;
+  c_type : string;
+  value : string;
+  code : string;
+  names : string list;
+}
+
 (* [borrowed]: the parameters a known direct call lends to the function,
    which neither consumes nor drops them. [unboxed]: the parameters a known
    direct call passes as C scalars, outside reference counting; [returns]:

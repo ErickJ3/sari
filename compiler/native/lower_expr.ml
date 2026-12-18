@@ -126,9 +126,11 @@ and closure p ctx env ?self (clauses : Typed.clause list) k =
     :: p.fns;
   match List.map (fun (_, _, outer) -> outer) inner.captured with
   | [] ->
-      define p "static vx_closure %s_clo = {VX_STATIC(VX_CLOSURE), %s, %d};\n"
-        code code arity;
-      k (Static ("(V)&" ^ code ^ "_clo")) (code, arity)
+      let atom =
+        define p ~names:[ code ] "vx_closure" (code ^ "_clo")
+          (Printf.sprintf "{VX_STATIC(VX_CLOSURE), %s, %d}" code arity)
+      in
+      k (Static atom) (code, arity)
   | captures ->
       bind p
         (Closure { code; arity; captures })

@@ -86,7 +86,7 @@ let check_cells (f : fn) =
    [fns] come from the root module. *)
 type output = {
   fns : fn list;
-  statics : string;
+  statics : static list;
   constants : (string * string) list;
   widest : int;
   tags : (string, int) Hashtbl.t;
@@ -106,7 +106,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       records = Hashtbl.create 16;
       tags = Hashtbl.create 64;
       shapes = Hashtbl.create 64;
-      statics = Buffer.create 4096;
+      statics = [];
       static_names = Hashtbl.create 64;
       instances = Hashtbl.create 16;
       literals = Hashtbl.create 16;
@@ -255,7 +255,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
   in
   {
     fns;
-    statics = Buffer.contents p.statics;
+    statics = List.rev p.statics;
     constants = List.rev p.constants;
     widest = p.widest;
     tags = p.tags;
