@@ -19,11 +19,15 @@ type pending_class = {
 
 (* [capabilities] are the types of the handlers in scope: [Con] of a
    capability for a context entry, or the type of a [with] expression, which
-   may not be known yet. *)
+   may not be known yet. [returns] points to the declared type of [return]
+   when a signature gives it. [owner] is the signature of the top-level
+   function being checked. *)
 type scope = {
   locals : (string * T.t) list;
   capabilities : T.t list;
   return : T.t option;
+  returns : Diagnostic.related list;
+  owner : signature option;
 }
 
 type pending_try = {
@@ -32,6 +36,7 @@ type pending_try = {
   return : T.t option;
   yields : T.t;
   try_span : Span.t;
+  returns : Diagnostic.related list;
 }
 
 type pending_capability = {
@@ -39,6 +44,7 @@ type pending_capability = {
   sources : T.t list;
   need_span : Span.t;
   what : string;
+  context_note : Diagnostic.related list;
 }
 
 (* [context] holds the class constraints of the declaration being checked,
@@ -64,20 +70,20 @@ let name_type st span name type_ =
 let node kind type_ span = { Typed.kind; type_; span }
 let invalid span = node Typed.Invalid T.Error span
 
-let mismatch st span ~expected found =
+let mismatch ?related st span ~expected found =
   let show = T.printer () in
   let expected_text = show expected in
-  report st.env span
+  report ?related st.env span
     (sprintf "expected %s, found %s" expected_text (show found));
   T.poison expected;
   T.poison found
 
-let expect st span ~expected found =
+let expect ?related st span ~expected found =
   try
     T.unify expected found;
     true
   with T.Mismatch ->
-    mismatch st span ~expected found;
+    mismatch ?related st span ~expected found;
     false
 
 let constrain st class_ subject class_span =
@@ -101,13 +107,42 @@ let supplied st capability sources =
   else Some false
 
 let report_need st need =
-  report st.env need.need_span
+  report st.env need.need_span ~related:need.context_note
     (sprintf "%s needs capability %s, which is not in scope" need.what
        (T.short need.capability))
 
+(* Points to the context of the function's signature, where the capability
+   would go, or to the whole signature when it has no context. *)
+let context_note st scope capability =
+  match scope.owner with
+  | None -> []
+  | Some signature ->
+      let { subject; context; _ } = signature.value in
+      let span =
+        match (context, List.rev context) with
+        | first :: _, last :: _ ->
+            { Span.start = first.span.start; stop = last.span.stop }
+        | _ -> signature.span
+      in
+      [
+        {
+          Diagnostic.path = st.env.module_.path;
+          span;
+          message =
+            sprintf "%s does not list %s in its context" subject.value
+              (T.short capability);
+        };
+      ]
+
 let require st scope capability span what =
   let need =
-    { capability; sources = scope.capabilities; need_span = span; what }
+    {
+      capability;
+      sources = scope.capabilities;
+      need_span = span;
+      what;
+      context_note = context_note st scope capability;
+    }
   in
   match supplied st capability scope.capabilities with
   | Some true -> ()
@@ -243,11 +278,19 @@ let resolve_try st p ~final =
     try T.unify return expected
     with T.Mismatch ->
       let show = T.printer () in
-      let operand = show p.operand in
-      let expected_text = show expected in
-      report st.env p.try_span
-        (sprintf "try on %s needs the function to return %s, found %s" operand
-           expected_text (show return));
+      let message =
+        match (T.spine p.operand, T.spine return) with
+        | (T.Con "Prelude.Result", [ _; error ]), (T.Con "Prelude.Result", _) ->
+            let error_text = show error in
+            sprintf "try cannot pass on error type %s: the function returns %s"
+              error_text (show return)
+        | _ ->
+            let operand = show p.operand in
+            let expected_text = show expected in
+            sprintf "try on %s needs the function to return %s, found %s"
+              operand expected_text (show return)
+      in
+      report st.env p.try_span ~related:p.returns message;
       T.poison return
   in
   match p.return with

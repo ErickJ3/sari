@@ -51,3 +51,18 @@ they do with `--short-errors`.
   $ voxi --short-errors check emoji.voxi
   emoji.voxi:2:21: unknown name nope
   [1]
+
+A note shows the line it points to, also in another module.
+
+  $ mkdir units && printf 'seconds : Int -> Int\nseconds count = count * 1000\n' > units/Units.voxi
+  $ printf 'use Units\n\ntimeout : Int\ntimeout = Units.seconds "5"\n' > units/main.voxi
+  $ voxi --rich-errors check units/main.voxi
+  units/main.voxi:4:25: expected Int, found Text
+    |
+  4 | timeout = Units.seconds "5"
+    |                         ^^^
+  units/Units.voxi:1:11: note: seconds declares this parameter type
+    |
+  1 | seconds : Int -> Int
+    |           ^^^
+  [1]

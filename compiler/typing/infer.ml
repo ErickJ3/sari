@@ -120,11 +120,13 @@ let group_equations env (equations : equation list) =
     equations []
   |> List.fold_left
        (fun kept ((name, group) as named) ->
-         if List.mem_assoc name kept then (
-           let first : equation = List.hd group in
-           report env first.value.name.span ("duplicate declaration of " ^ name);
-           kept)
-         else named :: kept)
+         match List.assoc_opt name kept with
+         | Some (earlier : equation list) ->
+             let again : equation = List.hd group in
+             Interface.duplicate env.Resolve.module_ again.value.name.span name
+               ~first:(List.hd earlier).value.name.span;
+             kept
+         | None -> named :: kept)
        []
   |> List.rev
 
@@ -210,13 +212,14 @@ let rec infer st scope (e : expression) : Typed.expression =
   | When _ | If _ | Lambda _ | Block _ -> check st scope e (T.fresh ())
   | Handler (path, equations) -> handler st scope path equations span
 
-and check st scope (e : expression) expected : Typed.expression =
+(* [related] explains where [expected] comes from, for a mismatch with it. *)
+and check ?related st scope (e : expression) expected : Typed.expression =
   let span = e.span in
   match e.value with
   | If (condition, then_branch, else_branch) ->
       let condition = check st scope condition T.bool in
-      let then_branch = check st scope then_branch expected in
-      let else_branch = check st scope else_branch expected in
+      let then_branch = check ?related st scope then_branch expected in
+      let else_branch = check ?related st scope else_branch expected in
       node (Typed.If (condition, then_branch, else_branch)) expected span
   | When (subject, branches) ->
       let subject = infer st scope subject in
@@ -228,7 +231,7 @@ and check st scope (e : expression) expected : Typed.expression =
             let typed, analysed = pattern st b p subject.type_ in
             if not b.complete then complete := false;
             let body =
-              check st
+              check ?related st
                 { scope with locals = b.bindings @ scope.locals }
                 body expected
             in
@@ -237,13 +240,23 @@ and check st scope (e : expression) expected : Typed.expression =
       in
       if !complete then
         coverage st (List.map fst branches) (fun missing ->
-            report st.env span ("when does not cover " ^ missing));
+            report st.env span
+              ("when does not cover " ^ missing)
+              ~related:
+                [
+                  {
+                    path = st.env.module_.path;
+                    span = subject.span;
+                    message =
+                      sprintf "this value has type %s" (T.show subject.type_);
+                  };
+                ]);
       node (Typed.When (subject, List.map snd branches)) expected span
   | Lambda (parameters, body) ->
       let arguments = List.map (fun _ -> T.fresh ()) parameters in
       let result = T.fresh () in
       let type_ = arrows arguments result in
-      ignore (expect st span ~expected type_);
+      ignore (expect ?related st span ~expected type_);
       let b = new_bound () in
       let patterns = List.map2 (pattern st b) parameters arguments in
       let body =
@@ -252,6 +265,7 @@ and check st scope (e : expression) expected : Typed.expression =
             scope with
             locals = b.bindings @ scope.locals;
             return = Some result;
+            returns = [];
           }
           body result
       in
@@ -261,35 +275,54 @@ and check st scope (e : expression) expected : Typed.expression =
           (fun missing ->
             report st.env span ("lambda does not cover " ^ missing));
       node (Typed.Lambda (List.map fst patterns, body)) type_ span
-  | Block statements -> block st scope statements expected span
+  | Block statements -> block ?related st scope statements expected span
   | Binary (operator, left, right) ->
       let typed = binary st scope ~expected operator left right span in
-      ignore (expect st span ~expected typed.type_);
+      ignore (expect ?related st span ~expected typed.type_);
       typed
   | _ ->
       let typed = infer st scope e in
-      ignore (expect st span ~expected typed.type_);
+      ignore (expect ?related st span ~expected typed.type_);
       typed
 
-and apply st scope callee arguments span =
-  let rec go type_ typed = function
+and apply st scope (callee : Typed.expression) arguments span =
+  let declared =
+    match callee.kind with
+    | Global { name; _ } -> Some (name, T.short name)
+    | Method { class_; name; _ } -> Some (module_of class_ ^ "." ^ name, name)
+    | Operation { capability; name } ->
+        Some (capability ^ "." ^ name, T.short capability ^ "." ^ name)
+    | _ -> None
+  in
+  let parameter_note index =
+    match declared with
+    | Some (id, shown) ->
+        signature_note st.g id
+          (fun type_ -> parameter_type type_ index)
+          (sprintf "%s declares this parameter type" shown)
+    | None -> []
+  in
+  let rec go index type_ typed = function
     | [] -> (type_, List.rev typed)
     | (argument : expression) :: rest -> (
+        let check_argument parameter =
+          check ~related:(parameter_note index) st scope argument parameter
+        in
         match T.repr type_ with
         | _ when T.erroneous type_ ->
-            go T.Error (infer st scope argument :: typed) rest
+            go (index + 1) T.Error (infer st scope argument :: typed) rest
         | T.Arrow (parameter, result) ->
-            go result (check st scope argument parameter :: typed) rest
+            go (index + 1) result (check_argument parameter :: typed) rest
         | T.Var _ ->
             let parameter = T.fresh () and result = T.fresh () in
             T.unify type_ (T.Arrow (parameter, result));
-            go result (check st scope argument parameter :: typed) rest
+            go (index + 1) result (check_argument parameter :: typed) rest
         | other ->
             report st.env argument.span
               (sprintf "too many arguments: %s is not a function" (T.show other));
-            go T.Error (infer st scope argument :: typed) rest)
+            go (index + 1) T.Error (infer st scope argument :: typed) rest)
   in
-  let type_, arguments = go callee.type_ [] arguments in
+  let type_, arguments = go 0 callee.type_ [] arguments in
   node (Typed.Apply (callee, arguments)) type_ span
 
 and try_ st scope operand span =
@@ -301,6 +334,7 @@ and try_ st scope operand span =
       return = scope.return;
       yields = T.fresh ();
       try_span = span;
+      returns = scope.returns;
     }
   in
   if not (resolve_try st pending ~final:false) then
@@ -431,6 +465,7 @@ and handler st scope (path : path) equations span =
                 in
                 ( name,
                   clauses st scope equations
+                    ~signature:(id ^ "." ^ name)
                     (T.substitute mapping scheme.type_)
                     name ))
               (List.assoc_opt name operations))
@@ -447,10 +482,20 @@ and handler st scope (path : path) equations span =
         (T.Con id) span
   | _ -> invalid span
 
-and clauses st scope (equations : equation list) type_ name : Typed.clause list
-    =
+(* [signature] is the id under which the signature giving [type_] is
+   registered, when there is one. *)
+and clauses ?signature st scope (equations : equation list) type_ name :
+    Typed.clause list =
   let first = List.hd equations in
   let count = List.length first.value.parameters in
+  let returns =
+    match signature with
+    | Some id ->
+        signature_note st.g id
+          (fun type_ -> nth_type type_ count)
+          (sprintf "%s declares this result type" name)
+    | None -> []
+  in
   let rec peel type_ count =
     if count = 0 then ([], type_)
     else
@@ -494,11 +539,12 @@ and clauses st scope (equations : equation list) type_ name : Typed.clause list
           let patterns = List.map2 (pattern st b) parameters arguments in
           if not b.complete then complete := false;
           let body =
-            check st
+            check ~related:returns st
               {
                 scope with
                 locals = b.bindings @ scope.locals;
                 return = Some result;
+                returns;
               }
               body result
           in
@@ -512,11 +558,12 @@ and clauses st scope (equations : equation list) type_ name : Typed.clause list
           (sprintf "equations of %s do not cover %s" name missing));
   List.map snd checked
 
-and block st scope statements expected span =
+and block ?related st scope statements expected span =
   let rec go scope (statements : statement list) =
     match statements with
     | [] -> ([], invalid span)
-    | [ { value = Expression last; _ } ] -> ([], check st scope last expected)
+    | [ { value = Expression last; _ } ] ->
+        ([], check ?related st scope last expected)
     | statement :: rest -> (
         let continue scope typed =
           let statements, last = go scope rest in

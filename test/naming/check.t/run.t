@@ -28,15 +28,25 @@ operation of the module's own capability, and a class named like a type.
 
   $ voxi check duplicate/main.voxi
   duplicate/main.voxi:1:24: duplicate declaration of Lib
+  duplicate/main.voxi:1:5: note: first declared here
   duplicate/main.voxi:1:29: duplicate declaration of Console
+  duplicate/main.voxi:3:6: note: first declared here
   duplicate/main.voxi:11:1: duplicate declaration of f
+  duplicate/main.voxi:5:1: note: first declared here
   duplicate/main.voxi:17:10: duplicate declaration of a
+  duplicate/main.voxi:17:7: note: first declared here
   duplicate/main.voxi:19:3: duplicate declaration of b
+  duplicate/main.voxi:18:3: note: first declared here
   duplicate/Lib.voxi:1:28: duplicate declaration of Red
+  duplicate/Lib.voxi:1:14: note: first declared here
   duplicate/Lib.voxi:3:12: duplicate declaration of a
+  duplicate/Lib.voxi:3:10: note: first declared here
   duplicate/Lib.voxi:5:3: duplicate declaration of width
+  duplicate/Lib.voxi:4:3: note: first declared here
   duplicate/Lib.voxi:10:1: duplicate declaration of get
+  duplicate/Lib.voxi:8:3: note: the capability declares it here
   duplicate/Lib.voxi:13:7: duplicate declaration of Color
+  duplicate/Lib.voxi:1:6: note: first declared here
   [1]
 
 Unused imports and local names. A name that starts with `_` may go unused, and

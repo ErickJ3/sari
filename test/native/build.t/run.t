@@ -17,6 +17,7 @@ A file with errors is not built: they print as with `voxi check`, exit 1.
 
   $ voxi build broken.voxi
   broken.voxi:4:24: expected Text, found Int
+  <std>/Console.voxi:2:11: note: Console.print declares this parameter type
   [1]
 
   $ voxi build library.voxi

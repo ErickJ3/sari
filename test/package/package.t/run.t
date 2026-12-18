@@ -63,6 +63,7 @@ given.
   $ mkdir uses && printf 'package Uses\nrequire Typed path "../typed"\n' > uses/voxi.pkg
   $ printf 'use Typed.Count\n\nvalue : Int\nvalue = Typed.Count.count + 1\n' > uses/main.voxi && voxi check uses/main.voxi
   uses/../typed/Typed/Count.voxi:2:9: expected Int, found Text
+  uses/../typed/Typed/Count.voxi:1:9: note: count declares this result type
   [1]
 
 Only the module named like the package and the modules under its directory

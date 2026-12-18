@@ -99,6 +99,12 @@ let register g (env : Resolve.env) =
     (fun (declaration : declaration) ->
       match declaration.value with
       | Capability { name; operations } ->
+          List.iter
+            (fun (operation : signature) ->
+              first g.signatures
+                (qualify env name.value ^ "." ^ operation.value.subject.value)
+                (env.module_.path, operation))
+            operations;
           Hashtbl.replace g.capabilities (qualify env name.value)
             (List.map
                (fun (operation : signature) ->
@@ -111,6 +117,12 @@ let register g (env : Resolve.env) =
                    { variables = rigids [] type_; context = []; type_ } ))
                operations)
       | Class { name; parameter; methods } ->
+          List.iter
+            (fun ((signature : signature), _) ->
+              first g.signatures
+                (qualify env signature.value.subject.value)
+                (env.module_.path, signature))
+            methods;
           let class_ = qualify env name.value in
           let parameter_kind = fresh_kind () in
           kind_failed := false;
@@ -158,9 +170,9 @@ let register_signatures g (env : Resolve.env) =
     (fun (declaration : declaration) ->
       match declaration.value with
       | Signature signature ->
-          first g.values
-            (qualify env signature.value.subject.value)
-            (Function (scheme_of g env signature))
+          let id = qualify env signature.value.subject.value in
+          first g.values id (Function (scheme_of g env signature));
+          first g.signatures id (env.module_.path, signature)
       | _ -> ())
     env.module_.file.declarations
 
