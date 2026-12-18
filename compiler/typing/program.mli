@@ -9,8 +9,10 @@ val program :
   ?packages:(string -> (string * string) list) ->
   ?buffer:(string -> string option) ->
   ?root:string ->
+  ?entry:bool ->
   string ->
   string ->
   result
+(** With [~entry:false], a [main] of the file is an ordinary function. *)
 
 val module_of : string -> string

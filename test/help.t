@@ -4,6 +4,7 @@
   usage: voxi COMMAND ...
   
     check FILE                   type-check FILE and every module it uses
+    check DIR                    type-check every source of the package of DIR
     run FILE [ARGS...]           run the main of FILE on the interpreter
     test FILE                    run the tests of FILE
     build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
@@ -24,14 +25,16 @@
   Build flags: --debug checks memory at run time, --emit-c keeps the C file,
   --emit-ir and --emit-rc print the intermediate code and stop.
   The C compiler is $CC, or cc when CC is not set.
+  Without DIR, fetch and update work on the package that encloses the current
+  directory.
   $ voxi -h > short
   $ voxi --help | cmp - short
 
 Arguments that match no command print the usage on stderr and exit 2.
 
   $ voxi --hlep
-  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
+  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi check DIR | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
   [2]
   $ voxi --help extra 2>&1 >/dev/null
-  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
+  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi check DIR | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
   [2]
