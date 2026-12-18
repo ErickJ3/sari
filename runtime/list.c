@@ -1,9 +1,3 @@
-static V vx_just(V v) {
-  V j = vx_con(0, VX_TAG_JUST, 1);
-  VX_F(j, 0) = v;
-  return j;
-}
-
 static V vx_unary(int tag, V v) {
   V c = vx_con(0, tag, 1);
   VX_F(c, 0) = v;

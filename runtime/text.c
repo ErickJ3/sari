@@ -138,3 +138,78 @@ static int vx_valid_utf8(const unsigned char *s, size_t len) {
   }
   return 1;
 }
+
+static V vx_text_byte_length(V text) { return vx_mkint(vx_txt(text)->len); }
+
+static V vx_text_byte_at(V offset, V text) {
+  int64_t i = vx_int(offset);
+  if (i < 0 || i >= vx_txt(text)->len) return VX_ENUM(VX_TAG_NOTHING);
+  return vx_just(vx_mkint((unsigned char)vx_txt(text)->bytes[i]));
+}
+
+/* Invariant: every text is valid UTF-8. The lexer, the arguments of main and
+   Files.read reject malformed bytes, and no primitive builds them, so
+   vx_text_length and vx_next_scalar decode without validating. */
+static int vx_is_continuation(unsigned char byte) {
+  return (byte & 0xC0) == 0x80;
+}
+
+static V vx_text_length(V text) {
+  const unsigned char *s = (const unsigned char *)vx_txt(text)->bytes;
+  int64_t len = vx_txt(text)->len, count = 0;
+  for (int64_t i = 0; i < len; i++) count += !vx_is_continuation(s[i]);
+  return vx_mkint(count);
+}
+
+/* Decodes the scalar at s[*i] and moves *i past it. The bounds check is only
+   a guard: a valid text never ends inside a sequence. */
+static int32_t vx_next_scalar(const unsigned char *s, int64_t len, int64_t *i) {
+  unsigned char lead = s[*i];
+  int n = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+  int32_t code = n == 1 ? lead : lead & (0x7F >> n);
+  for (int k = 1; k < n && *i + k < len; k++)
+    code = code << 6 | (s[*i + k] & 0x3F);
+  *i += n;
+  return code;
+}
+
+static V vx_text_fold(V f, V total, V text) {
+  const unsigned char *s = (const unsigned char *)vx_txt(text)->bytes;
+  int64_t len = vx_txt(text)->len;
+  for (int64_t i = 0; i < len;) {
+    int32_t code = vx_next_scalar(s, len, &i);
+    vx_dup(f);
+    total = vx_call2(f, total, vx_mkint(code));
+  }
+  vx_drop(f);
+  vx_drop(text);
+  return total;
+}
+
+static V vx_text_from_scalar(V scalar) {
+  int64_t c = vx_int(scalar);
+  if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
+    return VX_ENUM(VX_TAG_NOTHING);
+  char b[4];
+  int n;
+  if (c < 0x80) {
+    b[0] = (char)c;
+    n = 1;
+  } else if (c < 0x800) {
+    b[0] = (char)(0xC0 | c >> 6);
+    b[1] = (char)(0x80 | (c & 0x3F));
+    n = 2;
+  } else if (c < 0x10000) {
+    b[0] = (char)(0xE0 | c >> 12);
+    b[1] = (char)(0x80 | (c >> 6 & 0x3F));
+    b[2] = (char)(0x80 | (c & 0x3F));
+    n = 3;
+  } else {
+    b[0] = (char)(0xF0 | c >> 18);
+    b[1] = (char)(0x80 | (c >> 12 & 0x3F));
+    b[2] = (char)(0x80 | (c >> 6 & 0x3F));
+    b[3] = (char)(0x80 | (c & 0x3F));
+    n = 4;
+  }
+  return vx_just(vx_text_of(b, (size_t)n));
+}
