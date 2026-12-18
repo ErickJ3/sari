@@ -106,6 +106,14 @@ does not reach shop/money.voxi.
   case/A.voxi:1:5: unknown module Main
   [1]
 
+The file given to the compiler may not take the name of a standard module
+either: its `Just` would share the name `Prelude.Just` with the one of
+`Maybe`.
+
+  $ voxi check entry/Prelude.voxi
+  entry/Prelude.voxi:1:1: Prelude is a standard module
+  [1]
+
 Only a regular file is a module, not a directory named Foo.voxi, and such a
 directory does not hide a standard module either.
 
