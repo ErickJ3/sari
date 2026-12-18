@@ -376,3 +376,34 @@ as related information.
   {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/case.voxi","diagnostics":[{"range":{"start":{"line":4,"character":3},"end":{"line":4,"character":4}},"severity":1,"source":"voxi","message":"expected this line at column 5, like the rest of its block, or at column 3 to close the block","relatedInformation":[{"location":{"uri":"file://ROOT/case.voxi","range":{"start":{"line":3,"character":4},"end":{"line":3,"character":4}}},"message":"the block starts here"}]}]}}
   {"jsonrpc":"2.0","id":2,"result":null}
+
+A nested file of a package sees what `voxi check` sees: its sibling
+Geometry.Area and the path dependency Money resolve from the root of shop, the
+nearest directory above it with a voxi.pkg. The diagnostic and its note are
+those `voxi check shop/Geometry/Shapes.voxi` prints, and hover reaches into
+both modules.
+
+  $ mkdir -p shop/Geometry money
+  $ printf 'package Shop\nrequire Money path "../money"\n' > shop/voxi.pkg
+  $ printf 'package Money\n' > money/voxi.pkg
+  $ printf 'cents : Int -> Int\ncents n = n * 100\n' > money/Money.voxi
+  $ printf 'side : Int\nside = 3\n' > shop/Geometry/Area.voxi
+  $ printf 'use Geometry.Area, Money\n\nprice : Int\nprice = Money.cents Geometry.Area.side\n\nlabel : Text\nlabel = Geometry.Area.side\n' > shop/Geometry/Shapes.voxi
+  $ voxi check shop/Geometry/Shapes.voxi
+  shop/Geometry/Shapes.voxi:7:9: expected Text, found Int
+  shop/Geometry/Shapes.voxi:6:9: note: label declares this result type
+  [1]
+  $ session <<'JSON'
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"initialized","params":{}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/shop/Geometry/Shapes.voxi","text":"use Geometry.Area, Money\n\nprice : Int\nprice = Money.cents Geometry.Area.side\n\nlabel : Text\nlabel = Geometry.Area.side\n"}}}
+  > {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/shop/Geometry/Shapes.voxi"},"position":{"line":3,"character":15}}}
+  > {"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/shop/Geometry/Shapes.voxi"},"position":{"line":3,"character":35}}}
+  > {"jsonrpc":"2.0","id":4,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/shop/Geometry/Shapes.voxi","diagnostics":[{"range":{"start":{"line":6,"character":8},"end":{"line":6,"character":26}},"severity":1,"source":"voxi","message":"expected Text, found Int","relatedInformation":[{"location":{"uri":"file://ROOT/shop/Geometry/Shapes.voxi","range":{"start":{"line":5,"character":8},"end":{"line":5,"character":12}}},"message":"label declares this result type"}]}]}}
+  {"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```voxi\ncents : Int -> Int\n```"},"range":{"start":{"line":3,"character":8},"end":{"line":3,"character":19}}}}
+  {"jsonrpc":"2.0","id":3,"result":{"contents":{"kind":"markdown","value":"```voxi\nside : Int\n```"},"range":{"start":{"line":3,"character":20},"end":{"line":3,"character":38}}}}
+  {"jsonrpc":"2.0","id":4,"result":null}

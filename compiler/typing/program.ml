@@ -334,8 +334,10 @@ type result = {
   envs : Resolve.env list;
 }
 
-let program ?std ?packages ?buffer root_path root_source =
-  let envs = Resolve.program ?std ?packages ?buffer root_path root_source in
+let program ?std ?packages ?buffer ?root root_path root_source =
+  let envs =
+    Resolve.program ?std ?packages ?buffer ?root root_path root_source
+  in
   let g =
     {
       types = Hashtbl.create 64;

@@ -35,8 +35,8 @@ let rec canonical path =
       if parent = path then path
       else Filename.concat (canonical parent) (Filename.basename path)
 
-let load ~std ~packages ~buffer root_path root_source =
-  let root_directory = Filename.dirname root_path in
+let load ~std ~packages ~buffer ~root:root_directory root_path root_source =
+  let file_directory = Filename.dirname root_path in
   let under root relative =
     if root = Filename.current_dir_name then relative
     else Filename.concat root relative
@@ -156,24 +156,37 @@ let load ~std ~packages ~buffer root_path root_source =
       ~std:true ~stack:[] (List.assoc "Prelude" std)
   in
   prelude_types := Std_names.type_level_names prelude.file;
-  let root_name = Filename.remove_extension (Filename.basename root_path) in
+  let root_name =
+    let file_name = Filename.remove_extension (Filename.basename root_path) in
+    let under_root =
+      let root = canonical root_directory ^ Filename.dir_sep in
+      let directory = canonical file_directory ^ Filename.dir_sep in
+      if String.starts_with ~prefix:root directory then
+        String.sub directory (String.length root)
+          (String.length directory - String.length root)
+        |> String.split_on_char '/'
+        |> List.filter (( <> ) "")
+      else []
+    in
+    String.concat "." (under_root @ [ file_name ])
+  in
   let root_file =
     let given = Filename.basename root_path in
     let same_letters name =
       String.lowercase_ascii name = String.lowercase_ascii given
     in
-    if entry root_directory given then given
+    if entry file_directory given then given
     else
       match
         Array.find_opt same_letters
-          (try Sys.readdir root_directory with Sys_error _ -> [||])
+          (try Sys.readdir file_directory with Sys_error _ -> [||])
       with
       | Some on_disk -> on_disk
       | None -> given
   in
   let root =
     load_module
-      ~key:("file:" ^ canonical (under root_directory root_file))
+      ~key:("file:" ^ canonical (under file_directory root_file))
       ~name:root_name ~path:root_path ~std:false ~stack:[] root_source
   in
   if List.mem_assoc root_name std then

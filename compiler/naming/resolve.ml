@@ -500,8 +500,11 @@ let resolve ~prelude ~all_fields ~std_names module_ =
 (* Loads the program and resolves its names. The first module is the file
    given to the compiler, the others follow, the standard ones included. *)
 let program ?(std = Std_modules.modules) ?(packages = fun _ -> [])
-    ?(buffer = fun _ -> None) root_path root_source =
-  let prelude, modules = load ~std ~packages ~buffer root_path root_source in
+    ?(buffer = fun _ -> None) ?root root_path root_source =
+  let root = Option.value root ~default:(Filename.dirname root_path) in
+  let prelude, modules =
+    load ~std ~packages ~buffer ~root root_path root_source
+  in
   List.iter build_interface modules;
   let all_fields = Hashtbl.create 64 in
   List.iter
