@@ -38,9 +38,11 @@
 (_ parameter: (identifier) @variable.parameter)
 (_ parameter: (parenthesized (identifier) @variable.parameter))
 (_ parameter: (parenthesized (parenthesized (identifier) @variable.parameter)))
+(_ parameter: (bracketed (identifier) @variable.parameter))
 (arm pattern: (identifier) @variable.parameter)
 (arm pattern: (parenthesized (identifier) @variable.parameter))
 (arm pattern: (parenthesized (parenthesized (identifier) @variable.parameter)))
+(arm pattern: (bracketed (identifier) @variable.parameter))
 
 (local_definition name: (identifier) @variable.member)
 (signature name: (identifier) @function)
