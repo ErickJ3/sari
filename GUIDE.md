@@ -1,0 +1,144 @@
+# Getting started
+
+This guide installs `voxi` from this repository, then checks, runs, tests and builds `examples/setting.voxi`, a small filter that reads `key=value` lines on its standard input and prints the value of one key.
+
+## What you need
+
+- OCaml 5 and dune 3.16 or newer, installed with [opam](https://opam.ocaml.org). The compiler uses only the OCaml distribution and its `unix` library, so dune is the only package to install.
+- A C11 compiler, for `voxi build` only. It runs the command in `$CC`, or `cc` when `CC` is not set. Xcode's command line tools give macOS a `cc`; on Linux, install `gcc` or `clang`.
+
+```sh
+opam install dune
+```
+
+## Build and install
+
+From the root of the repository:
+
+```sh
+opam exec -- dune build
+opam exec -- dune install
+```
+
+`dune install` copies `voxi` into the `bin` directory of the current opam switch, which is on your `PATH` once `eval $(opam env)` has run. To put it somewhere else, pass a prefix, as in `dune install --prefix ~/.local`. The standard library and the C runtime are built into the executable, so the installed file needs nothing else.
+
+You can also skip the install and use the build directly, as `_build/default/bin/main.exe` or `opam exec -- dune exec voxi --`.
+
+`voxi --help` lists the commands:
+
+```console
+$ voxi --help
+usage: voxi COMMAND ...
+
+  check FILE                   type-check FILE and every module it uses
+  run FILE [ARGS...]           run the main of FILE on the interpreter
+  test FILE                    run the tests of FILE
+  build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
+  fmt [--check] FILE           print FILE in the canonical layout, or check it
+  fetch [DIR]                  download the dependencies of the package in DIR
+  lex FILE                     print the tokens of FILE
+  parse FILE                   print the syntax tree of FILE
+  lsp                          serve the language server on stdin and stdout
+  --help, -h                   print this help
+
+Build flags: --debug checks memory at run time, --emit-c keeps the C file,
+--emit-ir and --emit-rc print the intermediate code and stop.
+The C compiler is $CC, or cc when CC is not set.
+```
+
+## The filter
+
+`examples/setting.voxi` has this entry point:
+
+```voxi
+main : Stdin, Stdout, Stderr => List Text -> Int
+```
+
+The capabilities before `=>` are the only effects `main` can have: reading lines from the standard input and writing to the standard output and the standard error. The `Int` it returns is the exit status.
+
+The filter takes one argument, the key to look up. If the input has that key, it writes the value and a newline to the standard output and exits with 0. Blank lines and lines starting with `#` are skipped, spaces around keys and values are trimmed, and the first line with the key wins. If the key is missing, a line has no `=`, or the arguments are wrong, it writes nothing to the standard output, one line to the standard error, and exits with 1.
+
+## Check it
+
+`voxi check` type-checks the file and the modules it uses. It prints nothing and exits with 0 when there are no errors:
+
+```console
+$ voxi check examples/setting.voxi
+$ echo $?
+0
+```
+
+## Test it
+
+The `test` declarations at the end of the file cover the line parser. `voxi test` runs them on the interpreter:
+
+```console
+$ voxi test examples/setting.voxi
+ok blank lines and comments are skipped
+ok keys and values are trimmed and keep every = after the first
+ok the first line with the key wins
+ok a line without = or with an empty key is reported by number
+4 passed, 0 failed
+```
+
+## Run it
+
+`voxi run` runs `main` on the interpreter, passing on the arguments after the file name. `examples/settings.txt` holds a host, a comment, a blank line and a port:
+
+```console
+$ voxi run examples/setting.voxi port < examples/settings.txt
+8080
+$ voxi run examples/setting.voxi host < examples/settings.txt
+example.org
+$ voxi run examples/setting.voxi user < examples/settings.txt
+setting: missing "user"
+$ echo $?
+1
+$ voxi run examples/setting.voxi
+setting: usage: setting KEY < FILE
+```
+
+## Build it
+
+`voxi build` compiles the program to C and then, with the C compiler, to an executable named after the file. The executable writes the same output and exits with the same status as `voxi run`:
+
+```console
+$ voxi build examples/setting.voxi
+$ printf 'port=8080\n' | ./setting port
+8080
+$ printf 'port 8080\n' | ./setting port
+setting: line 1: expected key=value
+$ echo $?
+1
+```
+
+Only the value reaches the standard output, so a shell script can capture it and check the exit status for a missing setting:
+
+```console
+$ port=$(./setting port < examples/settings.txt) && echo "connecting to port $port"
+connecting to port 8080
+```
+
+`--debug` builds an executable that also checks its own memory, and `-o` names the output:
+
+```console
+$ voxi build --debug examples/setting.voxi -o setting-debug
+$ ./setting-debug port < examples/settings.txt
+8080
+```
+
+Without a C compiler, `voxi build` says so and exits with 1:
+
+```console
+$ CC=no-such-cc voxi build examples/setting.voxi
+sh: no-such-cc: command not found
+voxi: no C compiler found (no-such-cc); set CC
+```
+
+## Run the test suite
+
+From the root of the repository, `dune test` runs the compiler's tests, including every program of `test/conformance/` on both the interpreter and native executables. It prints nothing when they all pass:
+
+```sh
+opam exec -- dune test
+```
