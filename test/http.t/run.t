@@ -141,19 +141,90 @@ built program prints the same.
   same
 
 With a limit of 1, `/slow` holds the only slot until the deadline passes,
-so `/hit` never starts: both are timeouts, and the server counts no
-request to `/hit` after either backend.
+so `/hit` never starts: both are timeouts. A deadline of zero has passed
+before the first request, so none of 50 starts, whatever the limit: the
+server counts no request to `/hit` after either backend.
 
+  $ hits=$(for i in $(seq 50); do echo $base/hit; done)
   $ for batch in "voxi run batch.voxi" ./batch; do
   >   $batch 1 1000 $base/slow $base/hit
+  >   $batch 50 0 $hits | grep -cx timeout
   >   $batch 1 - $base/hits
   > done
   timeout
   timeout
+  50
   200 0
   timeout
   timeout
+  50
   200 0
+
+With a limit of 2 the transfers overlap, but never three at once. The
+server holds `/hold/1` until `/hold/2` has replied and `/hold/2` until
+`/hold/1` has come, and 3 and 4 the same way, so each pair replies in
+reverse order. A request left alone answers "alone" after 10 seconds,
+the bound of a transfer, so a client that makes one request at a time
+gets "alone" or a timeout here instead of hanging. `/state` waits until the server answers no request, at most 10
+seconds, and gives that number, the most it answered at once and the
+order of the replies, then clears the last two. A request that fails, to
+a port with no listener, frees its slot for the next one like any other.
+
+  $ voxi run batch.voxi 1 - $base/state > /dev/null
+  $ for batch in "voxi run batch.voxi" ./batch; do
+  >   $batch 2 - $base/hold/1 $base/hold/2 $base/hold/3 $base/hold/4
+  >   $batch 1 - $base/state
+  >   $batch 2 - http://127.0.0.1:1/ $base/hold/1 $base/hold/2 $base/missing
+  >   $batch 1 - $base/state
+  > done
+  200 1
+  200 2
+  200 3
+  200 4
+  200 active 0, peak 2, replies 2 1 4 3
+  connection refused
+  200 1
+  200 2
+  404 not here
+  200 active 0, peak 2, replies 2 1
+  200 1
+  200 2
+  200 3
+  200 4
+  200 active 0, peak 2, replies 2 1 4 3
+  connection refused
+  200 1
+  200 2
+  404 not here
+  200 active 0, peak 2, replies 2 1
+
+The deadline leaves no transfer behind: right after `get_all` returns,
+the same process finds the server answering nothing. The two `/slow` are
+cancelled after a second and `/ok`, behind them, never starts.
+
+  $ voxi build --debug cancel.voxi
+  $ for cancel in "voxi run cancel.voxi" ./cancel; do
+  >   $cancel $base/state $base/slow $base/slow $base/ok
+  > done
+  timeout
+  timeout
+  timeout
+  200 active 0, peak 2, replies none
+  timeout
+  timeout
+  timeout
+  200 active 0, peak 2, replies none
+
+A deadline of 1 ms can pass while 50 requests are being set up. The
+clock is read before each request starts, so the requests not started by
+then give a timeout and the others a timeout or their response.
+
+  $ for batch in "voxi run batch.voxi" ./batch; do
+  >   $batch 50 1 $hits |
+  >     awk '!/^(timeout|200 slow)$/ { other++ } END { print NR, "results,", other + 0, "other" }'
+  > done
+  50 results, 0 other
+  50 results, 0 other
   $ kill $server; wait $server 2>/dev/null
   [143]
 

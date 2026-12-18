@@ -93,24 +93,25 @@ static int vx_http_scheme(const char *url) {
          strncasecmp(url, "https://", 8) == 0;
 }
 
-static void vx_http_get(const char *url, size_t length, long timeout,
-                        vx_http_result *out) {
+/* Gives a transfer of [url] that writes into [body], ready to perform, or
+   NULL with [out] set when the URL is refused before any connection. */
+static CURL *vx_http_easy(const char *url, size_t length, long timeout,
+                          vx_http_body *body, vx_http_result *out) {
   memset(out, 0, sizeof *out);
   out->outcome = VX_HTTP_REFUSED;
   if (memchr(url, 0, length) != NULL) {
     out->reason = "malformed URL";
-    return;
+    return NULL;
   }
   if (!vx_http_scheme(url)) {
     out->reason = "unsupported scheme";
-    return;
+    return NULL;
   }
   CURL *curl = curl_easy_init();
   if (!curl) {
     out->outcome = VX_HTTP_NO_MEMORY;
-    return;
+    return NULL;
   }
-  vx_http_body body = {0};
   curl_easy_setopt(curl, CURLOPT_URL, url);
   curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
   curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
@@ -121,19 +122,24 @@ static void vx_http_get(const char *url, size_t length, long timeout,
      the resolver would be fatal. */
   curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, vx_http_write);
-  curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-  CURLcode code = curl_easy_perform(curl);
+  curl_easy_setopt(curl, CURLOPT_WRITEDATA, body);
+  return curl;
+}
+
+/* Sets [out] from a transfer that ended with [code], and cleans it up. */
+static void vx_http_finish(CURL *curl, CURLcode code, vx_http_body *body,
+                           vx_http_result *out) {
   if (code == CURLE_OK) {
     out->outcome = VX_HTTP_RESPONSE;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &out->code);
-    out->body = body.bytes ? body.bytes : malloc(1);
-    out->length = body.length;
+    out->body = body->bytes ? body->bytes : malloc(1);
+    out->length = body->length;
     if (!out->body) out->outcome = VX_HTTP_NO_MEMORY;
   } else {
-    free(body.bytes);
-    if (body.no_memory)
+    free(body->bytes);
+    if (body->no_memory)
       out->outcome = VX_HTTP_NO_MEMORY;
-    else if (body.too_large)
+    else if (body->too_large)
       out->reason = "body too large";
     else if (code == CURLE_OPERATION_TIMEDOUT)
       out->outcome = VX_HTTP_TIMEOUT;
@@ -141,6 +147,13 @@ static void vx_http_get(const char *url, size_t length, long timeout,
       out->reason = vx_http_reason(code);
   }
   curl_easy_cleanup(curl);
+}
+
+static void vx_http_get(const char *url, size_t length, long timeout,
+                        vx_http_result *out) {
+  vx_http_body body = {0};
+  CURL *curl = vx_http_easy(url, length, timeout, &body, out);
+  if (curl) vx_http_finish(curl, curl_easy_perform(curl), &body, out);
 }
 
 typedef struct {
@@ -154,30 +167,108 @@ static int64_t vx_http_now(void) {
   return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
-/* Gets every request, at most [limit] at a time, into [out], in the order of
-   [requests]. A negative [deadline] means none; once [deadline]
-   milliseconds have passed, a transfer still running is cancelled and one
-   not started never starts, and each gives VX_HTTP_TIMEOUT.
+/* A request of a batch: [curl] is set only while it is in the multi handle. */
+typedef struct {
+  CURL *curl;
+  vx_http_body body;
+} vx_http_transfer;
 
-   shortcut: one transfer at a time, which keeps within any limit; overlap
-   them with the curl multi interface when batches of slow hosts matter. */
+/* Gives [outcome] to every request that has no result yet: the transfers
+   still in [multi], which it removes and cleans up first, and the requests
+   from [started] on, which never started. */
+static void vx_http_abandon(CURLM *multi, vx_http_transfer *transfers,
+                            size_t started, size_t count, int outcome,
+                            vx_http_result *out) {
+  for (size_t i = 0; i < count; i++) {
+    if (transfers[i].curl) {
+      curl_multi_remove_handle(multi, transfers[i].curl);
+      curl_easy_cleanup(transfers[i].curl);
+      free(transfers[i].body.bytes);
+      transfers[i].curl = NULL;
+    } else if (i < started)
+      continue;
+    out[i] = (vx_http_result){.outcome = outcome, .reason = "transfer failed"};
+  }
+}
+
+/* Gets every request into [out], in the order of [requests], overlapping
+   at most [limit] transfers: the next one starts only once one has ended.
+   A negative [deadline] means none; once [deadline] milliseconds have
+   passed, the transfers still running are cancelled and those not started
+   never start, and each gives VX_HTTP_TIMEOUT. The clock is read before
+   each request starts and before each step of libcurl, so none starts and
+   libcurl sends nothing more once the deadline has passed; a request sent
+   just before it may still reach the server. Every transfer is over by the
+   time it returns. */
 static void vx_http_get_all(const vx_http_request *requests, size_t count,
                             int64_t limit, int64_t deadline,
                             vx_http_result *out) {
-  (void)limit;
   long bound = vx_http_timeout();
   int64_t start = vx_http_now();
-  for (size_t i = 0; i < count; i++) {
-    long timeout = bound;
-    if (deadline >= 0) {
-      int64_t left = deadline - (vx_http_now() - start);
-      if (left <= 0) {
-        memset(&out[i], 0, sizeof out[i]);
-        out[i].outcome = VX_HTTP_TIMEOUT;
+  vx_http_transfer *transfers = calloc(count ? count : 1, sizeof *transfers);
+  CURLM *multi = curl_multi_init();
+  if (!transfers || !multi) {
+    for (size_t i = 0; i < count; i++)
+      out[i] = (vx_http_result){.outcome = VX_HTTP_NO_MEMORY};
+    free(transfers);
+    if (multi) curl_multi_cleanup(multi);
+    return;
+  }
+  size_t next = 0;
+  int64_t active = 0;
+  int abandoned = VX_HTTP_RESPONSE;
+  for (;;) {
+    int64_t left = 1000;
+    for (; active < limit && next < count; next++) {
+      if (deadline >= 0 && vx_http_now() - start >= deadline) break;
+      vx_http_transfer *t = &transfers[next];
+      CURL *curl = vx_http_easy(requests[next].url, requests[next].length,
+                                bound, &t->body, &out[next]);
+      if (!curl) continue;
+      curl_easy_setopt(curl, CURLOPT_PRIVATE, (char *)t);
+      if (curl_multi_add_handle(multi, curl) != CURLM_OK) {
+        curl_easy_cleanup(curl);
+        out[next].outcome = VX_HTTP_NO_MEMORY;
         continue;
       }
-      if (left < timeout) timeout = (long)left;
+      t->curl = curl;
+      active++;
     }
-    vx_http_get(requests[i].url, requests[i].length, timeout, &out[i]);
+    if (deadline >= 0) left = deadline - (vx_http_now() - start);
+    if (left <= 0) {
+      abandoned = VX_HTTP_TIMEOUT;
+      break;
+    }
+    if (active == 0) break;
+    int running, queued;
+    if (curl_multi_perform(multi, &running) != CURLM_OK) {
+      abandoned = VX_HTTP_REFUSED;
+      break;
+    }
+    int ended = 0;
+    CURLMsg *message;
+    while ((message = curl_multi_info_read(multi, &queued))) {
+      if (message->msg != CURLMSG_DONE) continue;
+      CURL *curl = message->easy_handle;
+      CURLcode code = message->data.result;
+      char *private;
+      curl_easy_getinfo(curl, CURLINFO_PRIVATE, &private);
+      vx_http_transfer *t = (vx_http_transfer *)private;
+      curl_multi_remove_handle(multi, curl);
+      t->curl = NULL;
+      vx_http_finish(curl, code, &t->body, &out[t - transfers]);
+      active--;
+      ended = 1;
+    }
+    if (ended) continue;
+    if (curl_multi_poll(multi, NULL, 0, left < 1000 ? (int)left : 1000,
+                        NULL) != CURLM_OK) {
+      abandoned = VX_HTTP_REFUSED;
+      break;
+    }
   }
+  if (abandoned != VX_HTTP_RESPONSE)
+    vx_http_abandon(multi, transfers, next, count, abandoned, out);
+  curl_multi_cleanup(multi);
+  free(transfers);
 }
