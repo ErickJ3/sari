@@ -33,16 +33,33 @@ typedef uintptr_t V;
 
 _Static_assert(sizeof(V) == 8, "voxi needs a 64-bit target");
 
+/* 8 bytes, so that a cell of n fields takes n + 1 words:
+
+     0        4        6        8
+     +--------+--------+--------+
+     |   rc   |  tag   | count  |
+     +--------+--------+--------+
+
+   [tag] is the constructor's tag for a constructor cell; the other kinds
+   of cell take the tags from VX_CLOSURE up, so the constructors of a type
+   must stay below VX_CLOSURE and a cell below 65536 fields. */
 typedef struct {
   int32_t rc;
-  uint8_t kind;
-  uint32_t tag;
-  uint32_t count;
+  uint16_t tag;
+  uint16_t count;
 } vx_header;
 
-_Static_assert(sizeof(vx_header) == 16, "fields must stay 8-byte aligned");
+_Static_assert(sizeof(vx_header) == 8, "fields must stay 8-byte aligned");
 
-enum { VX_CON, VX_BOXED_INT, VX_FLOAT, VX_TEXT, VX_CLOSURE };
+enum {
+  VX_CON = 0,
+  VX_CLOSURE = 0xFFFC,
+  VX_BOXED_INT,
+  VX_FLOAT,
+  VX_TEXT,
+};
+
+static inline int vx_is_con(vx_header *h) { return h->tag < VX_CLOSURE; }
 
 /* Constructors, records, tuples, list cells (head, tail), handlers and
    dictionaries: [count] fields. */
@@ -78,7 +95,7 @@ typedef struct {
   V free[];
 } vx_closure;
 
-#define VX_STATIC(kind) {0, kind, 0, 0}
+#define VX_STATIC(tag) {0, tag, 0}
 #define VX_INT_IMM(n) ((V)(((uint64_t)(n) << 1) | 1))
 #define VX_ENUM(t) ((V)(((uintptr_t)(t) << 2) | 2))
 #define VX_UNIT VX_ENUM(0)

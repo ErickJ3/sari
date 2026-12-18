@@ -1,5 +1,5 @@
 static V vx_text_new(int64_t len) {
-  vx_text *t = vx_alloc(sizeof(vx_text) + (size_t)len + 1, VX_TEXT, 0, 0);
+  vx_text *t = vx_alloc(sizeof(vx_text) + (size_t)len + 1, VX_TEXT, 0);
   t->len = len;
   t->bytes = (const char *)(t + 1);
   ((char *)(t + 1))[len] = 0;
