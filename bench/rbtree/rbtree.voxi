@@ -1,5 +1,3 @@
-use Console, Text.Parse as Parse
-
 type Color = Red | Black
 
 type Tree
@@ -60,7 +58,7 @@ count (Node _ l _ v r) total =
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{count (make n Leaf) 0}"
     Nothing -> Console.print "usage: rbtree SIZE"
 main _ = Console.print "usage: rbtree SIZE"

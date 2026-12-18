@@ -1,11 +1,9 @@
-use Console, Text.Parse as Parse
-
 piece : Int -> Text
 piece i = "{i % 1000}" ++ "{i % 997}"
 
 value : Int -> Int
 value i =
-  when Parse.int (piece i) is
+  when Text.Parse.int (piece i) is
     Just v -> v
     Nothing -> 0
 
@@ -29,7 +27,7 @@ run n total =
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{run n 0}"
     Nothing -> Console.print "usage: textbuild SIZE"
 main _ = Console.print "usage: textbuild SIZE"

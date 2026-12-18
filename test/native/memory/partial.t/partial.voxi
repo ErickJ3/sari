@@ -1,5 +1,3 @@
-use Console
-
 join : Text -> Text -> Text -> Text
 join separator left right = left ++ separator ++ right
 

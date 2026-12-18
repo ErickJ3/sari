@@ -1,5 +1,3 @@
-use Console
-
 ints : Int -> Int -> Text
 ints a b =
   lt = if a < b then "1" else "0"

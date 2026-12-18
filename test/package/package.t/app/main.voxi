@@ -1,4 +1,4 @@
-use Console, Http, Json, Json.Parse, Local
+use Http, Json, Json.Parse, Local
 
 main : Console => List Text -> ()
 main _arguments =

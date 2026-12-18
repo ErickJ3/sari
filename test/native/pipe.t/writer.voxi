@@ -1,5 +1,3 @@
-use Stdout, Stderr
-
 fill : Stdout => () -> Stdout.Problem
 fill () =
   when Stdout.write "a line of output\n" is

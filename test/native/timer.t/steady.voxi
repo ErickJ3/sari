@@ -1,5 +1,3 @@
-use Console, Clock, Timer
-
 steady : Timer => Int -> Clock.Duration -> Bool
 steady 0 _ = True
 steady n previous =

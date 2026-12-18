@@ -1,5 +1,3 @@
-use Dict, List
-
 type Set a
   = Set (Dict a ())
 

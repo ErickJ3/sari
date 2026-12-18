@@ -1,5 +1,3 @@
-use Console, Text.Parse as Parse
-
 to_float : Int -> Float -> Float
 to_float 0 x = x
 to_float n x = to_float (n - 1) (x + 1.0)
@@ -29,7 +27,7 @@ run n =
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{run n}"
     Nothing -> Console.print "usage: floatmath SIZE"
 main _ = Console.print "usage: floatmath SIZE"

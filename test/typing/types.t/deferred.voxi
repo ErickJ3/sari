@@ -1,5 +1,3 @@
-use Console
-
 quiet : Console
 quiet =
   Console where

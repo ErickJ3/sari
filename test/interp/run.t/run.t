@@ -8,7 +8,7 @@ the file name.
 A file with errors does not run: they print as with `voxi check`, exit 1.
 
   $ voxi run broken.voxi
-  broken.voxi:4:24: expected Text, found Int
+  broken.voxi:2:24: expected Text, found Int
   <std>/Console.voxi:2:11: note: Console.print declares this parameter type
   [1]
 
@@ -27,8 +27,6 @@ An unreadable file does not run either.
 A run that exhausts the stack is aborted with exit 2, after what it printed.
 
   $ cat > overflow.voxi <<'VOXI'
-  > use Console
-  > 
   > deeper : Int -> Int
   > deeper n = 1 + deeper (n + 1)
   > 
@@ -55,7 +53,7 @@ A run that exhausts the stack is aborted with exit 2, after what it printed.
   1 passed, 0 failed
 
   $ voxi test broken.voxi
-  broken.voxi:4:24: expected Text, found Int
+  broken.voxi:2:24: expected Text, found Int
   <std>/Console.voxi:2:11: note: Console.print declares this parameter type
   [1]
 

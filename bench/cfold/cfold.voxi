@@ -1,5 +1,3 @@
-use Console, Text.Parse as Parse
-
 type Expr
   = Var Int
   | Val Int
@@ -53,7 +51,7 @@ run n total = run (n - 1) (count (const_fold (reassoc (make 16 1))) total)
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{run n 0}"
     Nothing -> Console.print "usage: cfold SIZE"
 main _ = Console.print "usage: cfold SIZE"

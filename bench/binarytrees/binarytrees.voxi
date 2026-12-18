@@ -1,5 +1,3 @@
-use Console, Text.Parse as Parse
-
 type Tree
   = Leaf
   | Node Tree Tree
@@ -37,7 +35,7 @@ run n =
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{run n}"
     Nothing -> Console.print "usage: binarytrees SIZE"
 main _ = Console.print "usage: binarytrees SIZE"

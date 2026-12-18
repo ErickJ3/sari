@@ -1,5 +1,3 @@
-use Stdin, Stdout, Stderr, Text
-
 type Problem
   = Usage
   | Missing Text

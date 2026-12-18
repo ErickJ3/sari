@@ -1,5 +1,3 @@
-use Console, Stderr
-
 fill : Stderr => () -> Stderr.Problem
 fill () =
   when Stderr.write "a line of errors\n" is

@@ -1,4 +1,4 @@
-use Console, List, Net, Clock, Files, Text.Parse as Parse
+use Text.Parse as Parse
 
 show_list : List Int -> Text
 show_list items =

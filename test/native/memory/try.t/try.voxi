@@ -1,5 +1,3 @@
-use Console
-
 first : List Text -> Maybe Text
 first [word] = Just word
 first _ = Nothing

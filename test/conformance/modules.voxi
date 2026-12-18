@@ -1,4 +1,4 @@
-use Console, Geometry.Area, Geometry.Area as Shape
+use Geometry.Area, Geometry.Area as Shape
 
 main : Console => List Text -> ()
 main _ =

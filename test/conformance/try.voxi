@@ -1,4 +1,4 @@
-use Console, List, Text.Parse as Parse
+use Text.Parse as Parse
 
 parse : Text -> Result Int Text
 parse text =

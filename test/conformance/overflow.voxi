@@ -1,5 +1,3 @@
-use Console
-
 deeper : Int -> Int
 deeper n = 1 + deeper (n + 1)
 

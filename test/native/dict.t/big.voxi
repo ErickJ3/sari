@@ -1,5 +1,3 @@
-use Console, Dict
-
 count_up : Int -> Int -> Dict Int Int -> Dict Int Int
 count_up n limit dict =
   if n >= limit then dict

@@ -1,5 +1,3 @@
-use Console
-
 class Size a
   size : a -> Int
 

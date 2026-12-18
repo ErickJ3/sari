@@ -1,5 +1,3 @@
-use Console
-
 sum : List Int -> Int
 sum [] = 0
 sum [x | xs] = x + sum xs
