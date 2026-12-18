@@ -76,7 +76,7 @@ let run_program arguments path source =
         exit 1))
     arguments;
   match Eval.run_main modules arguments with
-  | () -> 0
+  | status -> status
   | exception Stack_overflow -> aborted "stack overflow"
   | exception Out_of_memory -> aborted "out of memory"
   | exception Eval.Constant_cycle name ->

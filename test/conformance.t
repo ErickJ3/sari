@@ -4,11 +4,11 @@ and exits with its expected status. Another backend runs the same suite with
 behave like `voxi`.
 
   $ sh conformance/run.sh voxi
-  34 passed, 0 failed
+  40 passed, 0 failed
 
 The native backend gives the same results. `native.sh` runs each program
 with `voxi build --debug` and its executable, which also fails when a value
 is still alive when `main` returns.
 
   $ sh conformance/run.sh sh native.sh
-  34 passed, 0 failed
+  40 passed, 0 failed

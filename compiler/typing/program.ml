@@ -292,8 +292,10 @@ let check_main g (env : Resolve.env) std_modules =
           (match Hashtbl.find_opt g.values (qualify env "main") with
           | Some (Function { type_; _ })
             when (not (has_error type_))
-                 && type_ <> T.Arrow (T.list T.text, T.unit) ->
-              report env span "main must have type List Text -> ()"
+                 && type_ <> T.Arrow (T.list T.text, T.unit)
+                 && type_ <> T.Arrow (T.list T.text, T.int) ->
+              report env span
+                "main must have type List Text -> () or List Text -> Int"
           | _ -> ());
           List.iter
             (fun (constraint_ : type_) ->

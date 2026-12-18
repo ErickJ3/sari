@@ -108,11 +108,21 @@ be `()`.
   locals.voxi:30:1: equations of cases have different numbers of parameters
   [1]
 
-`main` takes the command-line arguments and may only require standard
-capabilities.
+`main` takes the command-line arguments, returns `()` or an `Int` exit
+status, and may only require standard capabilities.
+
+  $ voxi check main_int.voxi
+
+  $ voxi check main_text.voxi
+  main_text.voxi:1:1: main must have type List Text -> () or List Text -> Int
+  [1]
+
+  $ voxi check main_bool.voxi
+  main_bool.voxi:1:1: main must have type List Text -> () or List Text -> Int
+  [1]
 
   $ voxi check main.voxi
-  main.voxi:6:1: main must have type List Text -> ()
+  main.voxi:6:1: main must have type List Text -> () or List Text -> Int
   main.voxi:6:17: main may only require standard capabilities, not Audit
   main.voxi:6:24: main may only require standard capabilities, not Ord
   [1]
