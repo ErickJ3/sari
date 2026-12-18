@@ -221,6 +221,14 @@ let rec drop count items =
   | _ :: rest when count > 0L -> drop (Int64.pred count) rest
   | _ -> items
 
+external fixed : int64 -> float -> string = "sari_float_fixed"
+
+let float_integer rounding =
+  function1 (fun value ->
+      let x = rounding (float value) in
+      if x >= -0x1p63 && x < 0x1p63 then !just (Int (Int64.of_float x))
+      else !nothing)
+
 let primitives =
   [
     ( "List.map",
@@ -261,6 +269,12 @@ let primitives =
           | Some x -> !just (Float x)
           | None -> !nothing) );
     ("Float.from_int", function1 (fun n -> Float (Int64.to_float (int n))));
+    ("Float.sqrt", function1 (fun x -> Float (Float.sqrt (float x))));
+    ("Float.round", float_integer Float.round);
+    ("Float.floor", float_integer Float.floor);
+    ("Float.ceil", float_integer Float.ceil);
+    ("Float.is_nan", function1 (fun x -> bool (Float.is_nan (float x))));
+    ("Float.fixed", function2 (fun n x -> Text (fixed (int n) (float x))));
     ( "Text.byte_length",
       function1 (fun s -> Int (Int64.of_int (String.length (text s)))) );
     ( "Text.byte_at",

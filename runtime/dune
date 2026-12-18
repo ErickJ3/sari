@@ -4,7 +4,7 @@
 
 (rule
  (target runtime.h)
- (deps value.c memory.c call.c int.c float.c equal.c primitives.h)
+ (deps value.c memory.c call.c int.c fixed.h float.c equal.c primitives.h)
  (action
   (with-stdout-to
    %{target}
