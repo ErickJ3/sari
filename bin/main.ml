@@ -203,6 +203,25 @@ let format ~check path source =
       prerr_endline (path ^ ": not formatted, run voxi fmt");
       1
 
+let help =
+  {|usage: voxi COMMAND ...
+
+  check FILE                   type-check FILE and every module it uses
+  run FILE [ARGS...]           run the main of FILE on the interpreter
+  test FILE                    run the tests of FILE
+  build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
+  fmt [--check] FILE           print FILE in the canonical layout, or check it
+  fetch [DIR]                  download the dependencies of the package in DIR
+  lex FILE                     print the tokens of FILE
+  parse FILE                   print the syntax tree of FILE
+  lsp                          serve the language server on stdin and stdout
+  --help, -h                   print this help
+
+Build flags: --debug checks memory at run time, --emit-c keeps the C file,
+--emit-ir and --emit-rc print the intermediate code and stop.
+The C compiler is $CC, or cc when CC is not set.
+|}
+
 let () =
   (* 64 MiB of stack holds over 300,000 non-tail calls and overflows in
      under a second; the default gigabyte takes minutes to fill. *)
@@ -226,6 +245,9 @@ let () =
   | "build" :: arguments when Option.is_some (build_arguments arguments) ->
       let options, path = Option.get (build_arguments arguments) in
       run (build options) path
+  | [ ("--help" | "-h") ] ->
+      print_string help;
+      exit 0
   | [ "lsp" ] ->
       set_binary_mode_in stdin true;
       set_binary_mode_out stdout true;

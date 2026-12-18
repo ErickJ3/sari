@@ -1,0 +1,30 @@
+`voxi --help` and `voxi -h` print one line per command on stdout and exit 0.
+
+  $ voxi --help
+  usage: voxi COMMAND ...
+  
+    check FILE                   type-check FILE and every module it uses
+    run FILE [ARGS...]           run the main of FILE on the interpreter
+    test FILE                    run the tests of FILE
+    build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
+    fmt [--check] FILE           print FILE in the canonical layout, or check it
+    fetch [DIR]                  download the dependencies of the package in DIR
+    lex FILE                     print the tokens of FILE
+    parse FILE                   print the syntax tree of FILE
+    lsp                          serve the language server on stdin and stdout
+    --help, -h                   print this help
+  
+  Build flags: --debug checks memory at run time, --emit-c keeps the C file,
+  --emit-ir and --emit-rc print the intermediate code and stop.
+  The C compiler is $CC, or cc when CC is not set.
+  $ voxi -h > short
+  $ voxi --help | cmp - short
+
+Arguments that match no command print the usage on stderr and exit 2.
+
+  $ voxi --hlep
+  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [DIR] | voxi lsp
+  [2]
+  $ voxi --help extra 2>&1 >/dev/null
+  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [DIR] | voxi lsp
+  [2]

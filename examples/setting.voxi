@@ -1,0 +1,81 @@
+use Stdin, Stdout, Stderr, Text
+
+type Problem
+  = Usage
+  | Missing Text
+  | Malformed Int
+  | Unreadable Text
+  | Unwritable Text
+
+entry : Int -> Text -> Result (Maybe (Text, Text)) Problem
+entry number line =
+  content = Text.trim line
+  if content == "" or Text.byte_at 0 content == Just 35 then Ok Nothing
+  else
+    when Text.split_once "=" content is
+      Just (key, value) ->
+        name = Text.trim key
+        if name == "" then Err (Malformed number)
+        else Ok (Just (name, Text.trim value))
+      Nothing -> Err (Malformed number)
+
+first : Text -> Maybe Text -> Maybe (Text, Text) -> Maybe Text
+first wanted found pair =
+  when (found, pair) is
+    (Nothing, Just (key, value)) ->
+      if key == wanted then Just value
+      else Nothing
+    _ -> found
+
+lookup : Stdin => Text -> Int -> Maybe Text -> Result Text Problem
+lookup wanted number found =
+  when Stdin.line () is
+    Err problem -> Err (Unreadable (Stdin.describe problem))
+    Ok Nothing ->
+      when found is
+        Just value -> Ok value
+        Nothing -> Err (Missing wanted)
+    Ok (Just line) ->
+      pair = try entry number line
+      lookup wanted (number + 1) (first wanted found pair)
+
+setting : Stdin, Stdout => List Text -> Result () Problem
+setting arguments =
+  when arguments is
+    [key] ->
+      value = try lookup key 1 Nothing
+      when Stdout.write "{value}\n" is
+        Ok () -> Ok ()
+        Err problem -> Err (Unwritable (Stdout.describe problem))
+    _ -> Err Usage
+
+describe : Problem -> Text
+describe problem =
+  when problem is
+    Usage -> "usage: setting KEY < FILE"
+    Missing key -> "missing \"{key}\""
+    Malformed number -> "line {number}: expected key=value"
+    Unreadable reason -> "cannot read the input: {reason}"
+    Unwritable reason -> "cannot write the value: {reason}"
+
+main : Stdin, Stdout, Stderr => List Text -> Int
+main arguments =
+  when setting arguments is
+    Ok () -> 0
+    Err problem ->
+      _ = Stderr.write "setting: {describe problem}\n"
+      1
+
+test "blank lines and comments are skipped" =
+  entry 1 "  # port=1" == Ok Nothing and entry 2 " \t" == Ok Nothing
+
+test "keys and values are trimmed and keep every = after the first" =
+  entry 1 " query = a=b " == Ok (Just ("query", "a=b"))
+
+test "the first line with the key wins" =
+  first "port" Nothing (Just ("port", "1")) == Just "1"
+    and first "port" (Just "1") (Just ("port", "2")) == Just "1"
+    and first "port" Nothing (Just ("host", "a")) == Nothing
+
+test "a line without = or with an empty key is reported by number" =
+  entry 3 "port" == Err (Malformed 3) and entry 4 " = 80" == Err (Malformed 4)

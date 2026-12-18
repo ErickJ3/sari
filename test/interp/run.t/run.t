@@ -85,6 +85,11 @@ Every example with tests passes them.
   7 passed, 0 failed
   ok a timeout is reported as dead
   1 passed, 0 failed
+  ok blank lines and comments are skipped
+  ok keys and values are trimmed and keep every = after the first
+  ok the first line with the key wins
+  ok a line without = or with an empty key is reported by number
+  4 passed, 0 failed
   ok areas add up
   ok count ignores the shape
   2 passed, 0 failed
