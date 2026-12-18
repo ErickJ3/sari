@@ -6,6 +6,30 @@ let lock_file = Manifest.lock_file
 let has_manifest directory =
   Sys.file_exists (Filename.concat directory manifest_file)
 
+(* The search climbs the physical parents of the file, so a path through a
+   symbolic link finds the package the file lives in. The root keeps the
+   spelling of the given path when that names the same directory, so module
+   paths in messages stay relative; otherwise it is the real path. *)
+let root file =
+  let real directory =
+    try Some (Unix.realpath directory) with Unix.Unix_error _ -> None
+  in
+  let spelled_parent directory =
+    match Filename.basename directory with
+    | "." when directory = Filename.current_dir_name -> Filename.parent_dir_name
+    | "." | ".." -> Filename.concat directory Filename.parent_dir_name
+    | _ -> Filename.dirname directory
+  in
+  let rec up spelled physical =
+    if has_manifest physical then
+      Some (if real spelled = Some physical then spelled else physical)
+    else
+      let parent = Filename.dirname physical in
+      if parent = physical then None else up (spelled_parent spelled) parent
+  in
+  let directory = Filename.dirname file in
+  Option.bind (real directory) (up directory)
+
 let lock_of directory = parse_lock (Filename.concat directory lock_file)
 
 let guarded run =

@@ -8,19 +8,19 @@ let stamp path : stamp =
 
 (* Resolving packages may run git, so it is done again only when the manifest
    or the lock of the directory change. *)
-let packages state directory =
-  if not (Package.has_manifest directory) then Ok (fun _ -> [])
-  else
-    let stamps =
-      ( stamp (Filename.concat directory Package.manifest_file),
-        stamp (Filename.concat directory Package.lock_file) )
-    in
-    match Hashtbl.find_opt state.packages directory with
-    | Some (seen, packages) when seen = stamps -> packages
-    | _ ->
-        let packages = Package.packages directory in
-        Hashtbl.replace state.packages directory (stamps, packages);
-        packages
+let packages state = function
+  | None -> Ok (fun _ -> [])
+  | Some directory -> (
+      let stamps =
+        ( stamp (Filename.concat directory Package.manifest_file),
+          stamp (Filename.concat directory Package.lock_file) )
+      in
+      match Hashtbl.find_opt state.packages directory with
+      | Some (seen, packages) when seen = stamps -> packages
+      | _ ->
+          let packages = Package.packages directory in
+          Hashtbl.replace state.packages directory (stamps, packages);
+          packages)
 
 let analysis state document =
   match document.analysis with
@@ -32,13 +32,14 @@ let analysis state document =
           (fun other -> other.source.text)
           (List.assoc_opt (Loader.canonical path) buffers)
       in
+      let root = Package.root document.path in
       let analysis =
-        match packages state (Filename.dirname document.path) with
+        match packages state root with
         | Error message -> Error message
         | Ok packages -> (
             try
               Ok
-                (Program.program ~packages ~buffer document.path
+                (Program.program ~packages ~buffer ?root document.path
                    document.source.text)
             with error ->
               Error

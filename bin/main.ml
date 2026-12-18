@@ -47,17 +47,18 @@ let report_all (result : Program.result) = report_files result.files
 
 (* The checked program, or the status to exit with after its errors. *)
 let program path source =
-  let directory = Filename.dirname path in
+  let root = Package.root path in
   let packages =
-    if Package.has_manifest directory then Package.packages directory
-    else Ok (fun _ -> [])
+    match root with
+    | Some root -> Package.packages root
+    | None -> Ok (fun _ -> [])
   in
   match packages with
   | Error message ->
       prerr_endline ("voxi: " ^ message);
       Error 1
   | Ok packages ->
-      let result = Program.program ~packages path source in
+      let result = Program.program ~packages ?root path source in
       let status = report_all result in
       if status = 0 then Ok result.modules else Error status
 
