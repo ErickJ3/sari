@@ -343,6 +343,17 @@ that `voxi check` prints as a note.
   Lib.voxi:2:9: note: greet declares this parameter type
   [1]
 
+An unused capability diagnostic spans just the capability in the context.
+
+  $ session <<'JSON' | grep publishDiagnostics
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"initialized","params":{}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/format.voxi","text":"format : Net => Text -> Text\nformat text = text\n"}}}
+  > {"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/format.voxi","diagnostics":[{"range":{"start":{"line":0,"character":9},"end":{"line":0,"character":12}},"severity":1,"source":"voxi","message":"unused capability Net in the context of format"}]}}
+
 A standard module has no file an editor can open, so a note into one is not a
 related location: its text goes at the end of the message, where `voxi check`
 prints it as a note on `<std>/Console.voxi`.

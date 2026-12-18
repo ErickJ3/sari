@@ -1,0 +1,66 @@
+use Missing
+
+format : Net, Process => Text -> Text
+format text = text
+
+offline : Net => Text -> Result Net.Response Net.Problem
+offline url =
+  with Net.offline
+  Net.get url
+
+fetch : Net => Text -> Result Net.Response Net.Problem
+fetch url = Net.get url
+
+masked : Net => Text -> Result Net.Response Net.Problem
+masked url =
+  with Net.offline
+  fetch url
+
+deferred : Net => Text -> Result Net.Response Net.Problem
+deferred url =
+  run h =
+    with h
+    Net.get url
+  run Net.offline
+
+value : Net => Net
+value = Net.offline
+
+describe : Net => Net.Problem -> Text
+describe problem = Net.describe problem
+
+loop : Net => Int -> Int
+loop 0 = 0
+loop n = loop (n - 1)
+
+left : Net, Console => Int -> ()
+left n = right n
+
+right : Net, Console => Int -> ()
+right 0 = Console.print "done"
+right n = left (n - 1)
+
+check : Net, Net => Text -> Result Net.Response Net.Problem
+check url = Net.get url
+
+twice : Net, Net.Net => Net
+twice = Net.offline
+
+main : Net => List Text -> ()
+main _ = ()
+
+unknown : Net => Int
+unknown = missing
+
+invalid : Net => ()
+invalid =
+  with 1
+  ()
+
+wrong : Net => Console
+wrong =
+  Console where
+    print _ = 1
+
+imported : Net => Text -> Text
+imported text = Missing.format text

@@ -9,6 +9,7 @@ type env = {
           module, as if that root were checked alone, mapped to whether every
           such program declares the name. *)
   std_names : string list;
+  mutable unchecked_names : Span.t list;
 }
 
 type 'a found = Found of 'a | Missing | Ambiguous | Unchecked

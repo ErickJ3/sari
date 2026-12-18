@@ -7,7 +7,14 @@ let num_class = "Prelude.Num"
 let append_class = "Prelude.Append"
 let show_class = "Prelude.Show"
 
-type entry = Capability of string | Class of string * string
+type requirement = {
+  capability : string;
+  span : Span.t;
+  mutable needed : bool;
+  mutable callers : requirement list;
+}
+
+type entry = Capability of requirement | Class of string * string
 type scheme = { variables : string list; context : entry list; type_ : T.t }
 
 type definition =

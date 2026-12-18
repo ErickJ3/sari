@@ -48,11 +48,7 @@ let finish st =
   List.iter
     (fun (type_, span) -> ignore (with_handler st type_ span ~final:true))
     (List.rev st.withs);
-  List.iter
-    (fun need ->
-      if supplied st need.capability need.sources = Some false then
-        report_need st need)
-    (List.rev st.needs);
+  List.iter (resolve_need st) (List.rev st.needs);
   List.iter (solve st) (List.rev st.classes);
   st.fields <- [];
   st.tries <- [];
@@ -61,7 +57,7 @@ let finish st =
   st.classes <- []
 
 let entry_name = function
-  | Capability capability -> capability
+  | Capability entry -> entry.capability
   | Class (class_, variable) -> class_ ^ " " ^ variable
 
 let checked names g env context check =
@@ -107,7 +103,50 @@ let declare_names g env names type_id definition =
 let no_scope =
   { locals = []; capabilities = []; return = None; returns = []; owner = None }
 
-let check_module g (env : Resolve.env) : Typed.module_ =
+let collect_requirements requirements (env : Resolve.env)
+    (signature : signature) (equations : equation list) entries =
+  let invalid =
+    match List.rev equations with
+    | [] -> true
+    | last :: _ ->
+        let inside (span : Span.t) =
+          signature.span.start <= span.start && span.start < last.span.stop
+        in
+        List.exists inside env.unchecked_names
+        || List.exists
+             (fun (d : Diagnostic.t) -> inside d.span)
+             !(env.module_.errors)
+  in
+  let name = signature.value.subject.value in
+  List.iter
+    (fun entry ->
+      if invalid then entry.needed <- true;
+      requirements := (env, name, entry) :: !requirements)
+    entries
+
+let check_requirements requirements =
+  let pending = Queue.create () in
+  List.iter
+    (fun (_, _, entry) -> if entry.needed then Queue.add entry pending)
+    requirements;
+  while not (Queue.is_empty pending) do
+    let entry = Queue.take pending in
+    List.iter
+      (fun caller ->
+        if not caller.needed then (
+          caller.needed <- true;
+          Queue.add caller pending))
+      entry.callers
+  done;
+  List.iter
+    (fun (env, name, entry) ->
+      if not entry.needed then
+        report env entry.span
+          (sprintf "unused capability %s in the context of %s"
+             (T.short entry.capability) name))
+    requirements
+
+let check_module g requirements (env : Resolve.env) : Typed.module_ =
   let here = env.module_.name in
   let names = ref [] in
   let checked g env context check = checked names g env context check in
@@ -143,12 +182,17 @@ let check_module g (env : Resolve.env) : Typed.module_ =
                           {
                             no_scope with
                             capabilities =
-                              List.map (fun id -> T.Con id) capabilities;
+                              List.map
+                                (fun entry -> Incoming entry)
+                                capabilities;
                             owner = Some signature;
                           }
                           ~signature:(qualify env name) equations scheme.type_
                           name)
                 in
+                if capabilities <> [] then
+                  collect_requirements requirements env signature equations
+                    capabilities;
                 keep
                   (Typed.Function
                      {
@@ -361,7 +405,6 @@ let package ?std ?packages ?buffer ?root ~entry roots =
   List.iter (register_signatures g) envs;
   List.iter (register_instances g) envs;
   find_no_eq g;
-  let modules = List.map (check_module g) envs in
   let std_modules =
     List.filter_map
       (fun (env : Resolve.env) ->
@@ -372,6 +415,9 @@ let package ?std ?packages ?buffer ?root ~entry roots =
     (fun index (path, _) ->
       if entry path then check_main g (List.nth envs index) std_modules)
     roots;
+  let requirements = ref [] in
+  let modules = List.map (check_module g requirements) envs in
+  check_requirements !requirements;
   { files = Resolve.errors envs; modules; envs }
 
 let program ?std ?packages ?buffer ?root ?(entry = true) root_path root_source =

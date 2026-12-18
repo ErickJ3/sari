@@ -18,6 +18,7 @@ type env = {
   prelude : interface option;
   all_fields : (string, bool) Hashtbl.t;
   std_names : string list;
+  mutable unchecked_names : Span.t list;
 }
 
 (* [Unchecked] is a name reached through a module that could not be loaded:
@@ -175,7 +176,8 @@ let qualified env qualifiers member span =
   let names = qualifiers @ [ member ] in
   let name = dotted names in
   match lookup_member env qualifiers member with
-  | Found _ | Unchecked -> ()
+  | Found _ -> ()
+  | Unchecked -> env.unchecked_names <- span :: env.unchecked_names
   | Ambiguous -> report env span ("ambiguous name " ^ name)
   | Missing -> (
       match shadowing env names with
@@ -203,7 +205,9 @@ let type_name env position names span =
     | Handler_head -> "unknown capability "
   in
   match lookup_type env names with
-  | Unchecked -> None
+  | Unchecked ->
+      env.unchecked_names <- span :: env.unchecked_names;
+      None
   | Missing ->
       (match (names, shadowing env names) with
       | _ :: _ :: _, Some local -> report_shadowed env span names local
@@ -488,7 +492,9 @@ let resolve ~prelude ~all_fields ~std_names module_ =
         module_.std_imports
   in
   let prelude = if module_ == prelude then None else Some prelude.interface in
-  let env = { module_; imports; prelude; all_fields; std_names } in
+  let env =
+    { module_; imports; prelude; all_fields; std_names; unchecked_names = [] }
+  in
   List.iter (declaration env) module_.file.declarations;
   List.iter
     (fun (entry : import_entry) ->
