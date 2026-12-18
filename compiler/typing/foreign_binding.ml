@@ -1,7 +1,7 @@
 open Ast
 open Printf
 
-type shape = Int | Float | Bool | Unit | Text | Bytes
+type shape = Int | Float | Bool | Unit | Text | Bytes | Maybe of shape
 type trust = Trusted_pure | Operation of string
 
 type t = {
@@ -19,15 +19,20 @@ let trusted_pure =
     ("sqrt", ([ Float ], Float));
     ("sr_host_is_nan", ([ Float ], Bool));
     ("sr_host_float_of_int", ([ Int ], Float));
+    ("sr_host_round", ([ Float ], Maybe Int));
+    ("sr_host_floor", ([ Float ], Maybe Int));
+    ("sr_host_ceil", ([ Float ], Maybe Int));
+    ("sr_host_fixed", ([ Int; Float ], Text));
   ]
 
-let show_shape = function
+let rec show_shape = function
   | Int -> "Int"
   | Float -> "Float"
   | Bool -> "Bool"
   | Unit -> "()"
   | Text -> "Text"
   | Bytes -> "Bytes"
+  | Maybe shape -> "Maybe " ^ show_shape shape
 
 let show_shapes (arguments, result) =
   String.concat " -> " (List.map show_shape (arguments @ [ result ]))
@@ -54,6 +59,8 @@ let check env trust (signature : signature) (symbol : name) type_ =
     | Con "Prelude.Text" -> Text
     | Con "Bytes.Bytes" -> Bytes
     | Con "()" -> Unit
+    | App (Con "Prelude.Maybe", Con "Prelude.Int") when position = "result" ->
+        Maybe Int
     | other ->
         let reason =
           match other with

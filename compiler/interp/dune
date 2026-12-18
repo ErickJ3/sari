@@ -3,13 +3,10 @@
  (wrapped false)
  (foreign_stubs
   (language c)
-  (names float_stubs foreign_stubs monotonic net_stubs process_stubs)
-  (extra_deps fixed.h http.c math.c process.c))
+  (names foreign_stubs monotonic net_stubs process_stubs)
+  (extra_deps http.c math.c process.c))
  (libraries typing unix)
  (c_library_flags -lcurl))
-
-(rule
- (copy %{project_root}/runtime/fixed.h fixed.h))
 
 (rule
  (copy %{project_root}/runtime/http.c http.c))

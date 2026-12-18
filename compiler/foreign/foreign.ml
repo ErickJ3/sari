@@ -40,8 +40,27 @@ let c_type = function
   | Float -> "double"
   | Bool -> "_Bool"
   | Unit -> "void"
-  | (Text | Bytes) as shape ->
+  | Text -> "sr_owned_text"
+  | Maybe Int -> "sr_maybe_int"
+  | (Bytes | Maybe _) as shape ->
       failwith (show_shape shape ^ " cannot cross the C boundary yet")
+
+let c_argument = function
+  | (Text | Maybe _) as shape ->
+      failwith (show_shape shape ^ " cannot be a foreign argument yet")
+  | shape -> c_type shape
+
+(* The C types of results that are not scalars, shared by the host
+   adapters and both backends' wrappers. An owned text is the receiver's,
+   which frees it with free(); an adapter that cannot allocate returns NULL
+   data with a nonzero length. *)
+let abi =
+  {|#include <stddef.h>
+#include <stdint.h>
+typedef struct { char *data; size_t len; } sr_owned_text;
+enum { SR_FOREIGN_NOTHING = 0, SR_FOREIGN_JUST = 1 };
+typedef struct { uint8_t tag; int64_t value; } sr_maybe_int;
+|}
 
 (* A unit argument has no C value: a function of only unit takes void. *)
 let c_arguments binding = List.filter (( <> ) Unit) binding.arguments
@@ -70,7 +89,7 @@ let prototypes bindings =
            (c_type binding.result) binding.symbol
            (match c_arguments binding with
            | [] -> "void"
-           | shapes -> String.concat ", " (List.map c_type shapes)))
+           | shapes -> String.concat ", " (List.map c_argument shapes)))
        (distinct bindings))
 
 let pure bindings =
@@ -78,6 +97,24 @@ let pure bindings =
   |> List.map (fun { binding; _ } -> binding)
 
 let stub_name binding = "sari_foreign_" ^ binding.symbol
+
+(* An OCaml allocation failure ends the run, so the text needs no cleanup
+   on that path. *)
+let interp_conversions =
+  {|static value sari_foreign_text(sr_owned_text out) {
+  if (out.len && !out.data) caml_raise_out_of_memory();
+  value text = caml_alloc_initialized_string(out.len, out.len ? out.data : "");
+  free(out.data);
+  return text;
+}
+
+static value sari_foreign_maybe_int(sr_maybe_int out) {
+  if (out.tag == SR_FOREIGN_NOTHING) return Val_none;
+  if (out.tag != SR_FOREIGN_JUST)
+    caml_failwith("a foreign function returned an invalid Maybe tag");
+  return caml_alloc_some(caml_copy_int64(out.value));
+}
+|}
 
 (* An OCaml stub reads its arguments before it allocates its result, so it
    holds no value across an allocation and needs no roots. *)
@@ -95,7 +132,7 @@ let interp_stubs bindings =
              | Float -> [ Printf.sprintf "Double_val(a%d)" i ]
              | Bool -> [ Printf.sprintf "Bool_val(a%d)" i ]
              | Unit -> []
-             | Text | Bytes -> [ c_type shape ])
+             | Text | Bytes | Maybe _ -> [ c_argument shape ])
            binding.arguments)
     in
     let call =
@@ -108,16 +145,21 @@ let interp_stubs bindings =
       | Float -> "return caml_copy_double(" ^ call ^ ")"
       | Bool -> "return Val_bool(" ^ call ^ ")"
       | Unit -> call ^ ";\n  return Val_unit"
-      | Text | Bytes -> c_type binding.result)
+      | Text -> "return sari_foreign_text(" ^ call ^ ")"
+      | Maybe Int -> "return sari_foreign_maybe_int(" ^ call ^ ")"
+      | (Bytes | Maybe _) as shape -> c_type shape)
   in
   let bindings = distinct (pure bindings) in
   String.concat ""
     ([
        "#define CAML_NAME_SPACE\n";
        "#include <caml/alloc.h>\n";
+       "#include <caml/fail.h>\n";
        "#include <caml/mlvalues.h>\n";
+       abi;
        "#include \"math.c\"\n";
        prototypes bindings;
+       interp_conversions;
      ]
     @ List.map stub bindings)
 
@@ -126,7 +168,9 @@ let ocaml_type = function
   | Float -> "float"
   | Bool -> "bool"
   | Unit -> "unit"
-  | (Text | Bytes) as shape -> c_type shape
+  | Text -> "string"
+  | Maybe Int -> "int64 option"
+  | (Bytes | Maybe _) as shape -> c_type shape
 
 (* The interpreter's function of each pure binding, by its Sari name. *)
 let interp_table bindings =
@@ -153,7 +197,7 @@ let interp_table bindings =
           | Float -> Printf.sprintf "(Primitives.float a%d)" i
           | Bool -> Printf.sprintf "(truth a%d)" i
           | Unit -> "()"
-          | Text | Bytes -> c_type shape)
+          | Text | Bytes | Maybe _ -> c_argument shape)
         binding.arguments
     in
     let call =
@@ -174,10 +218,16 @@ let interp_table bindings =
       | Float -> "Float (" ^ call ^ ")"
       | Bool -> "bool (" ^ call ^ ")"
       | Unit -> call ^ "; Unit"
-      | Text | Bytes -> c_type binding.result)
+      | Text -> Printf.sprintf "checked_text %S (%s)" binding.symbol call
+      | Maybe Int -> "Primitives.maybe (fun n -> Int n) (" ^ call ^ ")"
+      | (Bytes | Maybe _) as shape -> c_type shape)
   in
   String.concat ""
-    (("open Value\n\n" :: List.map external_ (distinct bindings))
+    ("open Value\n\n"
+     :: "let checked_text symbol text =\n\
+        \  if String.is_valid_utf_8 text then Text text\n\
+        \  else failwith (symbol ^ \" returned invalid UTF-8\")\n\n"
+     :: List.map external_ (distinct bindings)
     @ [ "\nlet functions =\n  [\n" ]
     @ List.map entry bindings @ [ "  ]\n" ])
 
@@ -206,7 +256,8 @@ let generate ~grants roots =
         ""
     | [| _; "stubs" |] -> interp_stubs bindings
     | [| _; "table" |] -> interp_table bindings
-    | _ -> failwith "usage: generate [inventory | stubs | table]"
+    | [| _; "abi" |] -> abi
+    | _ -> failwith "usage: generate [inventory | stubs | table | abi]"
   with
   | generated -> print_string generated
   | exception Failure message ->

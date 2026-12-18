@@ -35,8 +35,8 @@ let create ~debug ~main =
       memory_c;
       call_c;
       int_c;
-      fixed_h;
       float_c;
+      Foreign.abi;
       math_c;
       equal_c;
       primitives_h;

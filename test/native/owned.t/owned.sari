@@ -1,0 +1,9 @@
+total : Int -> Int -> Int
+total n sum =
+  if n == 0 then sum
+  else total (n - 1) (sum + Text.byte_length (Float.fixed 3 (Float.from_int n)))
+
+main : Console => List Text -> ()
+main args =
+  count = args |> List.map (\arg -> Maybe.with_default 0 (Text.Parse.int arg)) |> List.fold (\a b -> a + b) 0
+  Console.print "{total count 0}"

@@ -10,7 +10,7 @@ let boxed binding = "sr_foreign_" ^ binding.symbol
 let scalar = function
   | Int -> Some Ir.Int64
   | Float -> Some Ir.Double
-  | Bool | Unit | Text | Bytes -> None
+  | Bool | Unit | Text | Bytes | Maybe _ -> None
 
 let direct binding =
   scalar binding.result <> None
@@ -43,7 +43,7 @@ let helper binding =
            | Int | Float -> [ Printf.sprintf "a%d" i ]
            | Bool -> [ Printf.sprintf "(a%d == SR_TRUE)" i ]
            | Unit -> []
-           | Text | Bytes -> [ Foreign.c_type shape ])
+           | Text | Bytes | Maybe _ -> [ Foreign.c_argument shape ])
          binding.arguments)
   in
   let call =
@@ -57,7 +57,9 @@ let helper binding =
     | Int | Float -> call
     | Bool -> "SR_BOOL(" ^ call ^ ")"
     | Unit -> "(" ^ call ^ ", SR_UNIT)"
-    | Text | Bytes -> Foreign.c_type binding.result)
+    | Text -> "sr_foreign_text(" ^ call ^ ")"
+    | Maybe Int -> "sr_foreign_maybe_int(" ^ call ^ ")"
+    | (Bytes | Maybe _) as shape -> Foreign.c_type shape)
 
 let wrapper binding =
   let arguments =
@@ -77,11 +79,41 @@ let wrapper binding =
     | Some scalar -> Printf.sprintf "%s(%s)" (Unbox.boxer scalar) call
     | None -> call)
 
+(* A defect in an adapter's result aborts the run. *)
+let conversions =
+  [
+    ( Text,
+      {|static V sr_foreign_text(sr_owned_text out) {
+  if (out.len && !out.data) sr_abort("sari: out of memory\n");
+  if (!sr_valid_utf8((const unsigned char *)out.data, out.len)) {
+    free(out.data);
+    sr_abort("sari: a foreign function returned invalid UTF-8\n");
+  }
+  V text = sr_text_of(out.len ? out.data : "", out.len);
+  free(out.data);
+  return text;
+}
+|}
+    );
+    ( Maybe Int,
+      {|static V sr_foreign_maybe_int(sr_maybe_int out) {
+  if (out.tag == SR_FOREIGN_NOTHING) return SR_ENUM(SR_TAG_NOTHING);
+  if (out.tag != SR_FOREIGN_JUST)
+    sr_abort("sari: a foreign function returned an invalid Maybe tag\n");
+  return sr_just(sr_mkint(out.value));
+}
+|}
+    );
+  ]
+
 let definitions bindings =
   let bindings = Foreign.distinct bindings in
+  let used (result, _) =
+    List.exists (fun binding -> binding.result = result) bindings
+  in
   String.concat ""
-    (Foreign.prototypes bindings
-    :: List.map
-         (fun binding ->
-           (if direct binding then "" else helper binding) ^ wrapper binding)
-         bindings)
+    ((Foreign.prototypes bindings :: List.map snd (List.filter used conversions))
+    @ List.map
+        (fun binding ->
+          (if direct binding then "" else helper binding) ^ wrapper binding)
+        bindings)

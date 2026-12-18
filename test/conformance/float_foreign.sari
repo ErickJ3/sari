@@ -1,6 +1,12 @@
 apply : (a -> b) -> a -> b
 apply f x = f x
 
+integer : Maybe Int -> Text
+integer value =
+  when value is
+    Just n -> "{n}"
+    Nothing -> "none"
+
 nan_count : List Float -> Int
 nan_count xs = List.fold (\n x -> if Float.is_nan x then n + 1 else n) 0 xs
 
@@ -20,3 +26,9 @@ main _ =
   Console.print "{root 2.25} {apply Float.sqrt 6.25} {apply Float.from_int 7}"
   Console.print "{(Float.from_int >> Float.sqrt >> Float.is_nan) -1}"
   Console.print "{nan_count (List.map (\n -> Float.sqrt (Float.from_int n)) [-2, -1, 0, 1])}"
+  [2.5, -2.5, 0.0 / 0.0, inf, 9223372036854775807.0, -9223372036854775808.0]
+    |> List.map Float.round
+    |> List.each (\m -> Console.print (integer m))
+  to_text = Float.fixed
+  Console.print "{integer (apply Float.floor -0.5)} {integer (apply Float.ceil -0.5)} {apply (to_text 1) 0.25}"
+  Console.print "{(Float.from_int >> Float.fixed 1) 3} {(Float.sqrt >> Float.ceil >> integer) 2.0}"

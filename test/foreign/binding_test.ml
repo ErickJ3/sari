@@ -40,6 +40,9 @@ let () =
   expect "sr_host_is_nan must have type Float -> Bool"
     (private_source
        {|foreign trusted_pure is_nan : Float -> Float = "sr_host_is_nan"|});
+  expect "sr_host_round must have type Float -> Maybe Int"
+    (private_source
+       {|foreign trusted_pure round : Int -> Maybe Int = "sr_host_round"|});
   expect
     "foreign argument 1 of f has type Bytes: this type cannot cross the C \
      boundary"
@@ -92,6 +95,18 @@ foreign capability FileIO
       ( "Int -> List Int",
         "foreign result of f has type List Int: this type cannot cross the C \
          boundary" );
+      ( "Int -> Maybe (List Int)",
+        "foreign result of f has type Maybe (List Int): this type cannot cross \
+         the C boundary" );
+      ( "Int -> Maybe (Maybe Int)",
+        "foreign result of f has type Maybe (Maybe Int): this type cannot \
+         cross the C boundary" );
+      ( "Int -> Maybe Float",
+        "foreign result of f has type Maybe Float: this type cannot cross the \
+         C boundary" );
+      ( "Maybe Int -> Int",
+        "foreign argument 1 of f has type Maybe Int: this type cannot cross \
+         the C boundary" );
     ];
   expect
     "foreign argument 1 of f has type Point: this type cannot cross the C \
