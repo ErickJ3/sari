@@ -64,7 +64,7 @@ let entry_name = function
   | Capability capability -> capability
   | Class (class_, variable) -> class_ ^ " " ^ variable
 
-let checked g env context check =
+let checked names g env context check =
   let st =
     {
       g;
@@ -75,16 +75,41 @@ let checked g env context check =
       tries = [];
       withs = [];
       needs = [];
+      names;
     }
   in
   let result = check st in
   finish st;
   result
 
+let declare_names g env names type_id definition =
+  let declare (name : name) type_ =
+    names := (name.span, name.value, type_) :: !names
+  in
+  match (definition, Hashtbl.find_opt g.types type_id) with
+  | Variants variants, Some { definition = Sum _; parameters; _ } ->
+      let result =
+        T.apply (T.Con type_id) (List.map (fun p -> T.Rigid p) parameters)
+      in
+      List.iter
+        (fun ((variant : name), _) ->
+          match Hashtbl.find_opt g.constructors (qualify env variant.value) with
+          | Some { arguments; _ } -> declare variant (arrows arguments result)
+          | None -> ())
+        variants
+  | Fields fields, Some { definition = Record types; _ } ->
+      List.iter
+        (fun ((field : name), _) ->
+          Option.iter (declare field) (List.assoc_opt field.value types))
+        fields
+  | _ -> ()
+
 let no_scope = { locals = []; capabilities = []; return = None }
 
 let check_module g (env : Resolve.env) : Typed.module_ =
   let here = env.module_.name in
+  let names = ref [] in
+  let checked g env context check = checked names g env context check in
   let rec walk declarations =
     match declarations with
     | [] -> []
@@ -226,8 +251,9 @@ let check_module g (env : Resolve.env) : Typed.module_ =
                        operations;
                  })
               rest
-        | Type { name; _ } ->
+        | Type { name; definition; _ } ->
             let type_id = qualify env name.value in
+            declare_names g env names type_id definition;
             let constructor tag (variant, arguments) fields =
               {
                 Typed.constructor = qualify env variant;
@@ -253,7 +279,8 @@ let check_module g (env : Resolve.env) : Typed.module_ =
             keep (Typed.Type { name = type_id; constructors }) rest
         | Equation _ -> walk rest)
   in
-  { name = here; declarations = walk env.module_.file.declarations }
+  let declarations = walk env.module_.file.declarations in
+  { name = here; declarations; names = !names }
 
 let check_main g (env : Resolve.env) std_modules =
   List.iter

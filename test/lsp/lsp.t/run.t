@@ -18,9 +18,10 @@ The fixtures are copied, because the test sees them as read-only links.
 An editor opens Lib.voxi with an unsaved `shout`, and main.voxi with a lex, a
 parse, a name and a type error. Every open file gets its diagnostics after each
 change; the unknown name after "é😀 " is at UTF-16 column 19. Hover shows the
-inferred type of a local and the signature of a top-level name, and definition
-goes to a local binding and to `shout` in the unsaved buffer of Lib.voxi, also
-with the caret just after the name. Formatting gives no edit while main.voxi
+inferred type of a local and of a top-level name where it is used and the
+signature where it is declared. Definition goes to a local binding and to
+`shout` in the unsaved buffer of Lib.voxi, also with the caret just after the
+name. Formatting gives no edit while main.voxi
 has errors, and one whole-file edit once a change fixes them. Closing Lib.voxi
 drops its buffer, so main.voxi sees Lib.voxi on disk, which has no `shout`, and
 `greet` leads to the file on disk.
@@ -161,6 +162,72 @@ percent-coded both ways.
   {"jsonrpc":"2.0","id":8,"result":{"contents":{"kind":"markdown","value":"```voxi\nprint : Text -> ()\n```"},"range":{"start":{"line":12,"character":13},"end":{"line":12,"character":26}}}}
   {"jsonrpc":"2.0","id":9,"result":null}
   {"jsonrpc":"2.0","id":20,"result":null}
+
+Hover answers on every name of a file, not only on the names of expressions.
+A type, written or declared, shows its declaration, and a class or a
+capability its first line. A constructor or field where its type declares it,
+a parameter, a variable of a pattern or a lambda, the name of a binding and a
+field of an update show their type as the checker inferred it, and so does a
+global where it is used: instantiated, so `fold` on a list of Int shows Int. A
+method in an instance shows the type of that instance. A module of `use`
+shows its name, also under its alias. A word that only holds other
+expressions, such as `when` or `with`, has no hover.
+
+  $ session <<'JSON'
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/hover.voxi","languageId":"voxi","version":1,"text":"use List, Clock, Text.Parse as Parse\n\ntype Config =\n  port : Int\n\ntype Problem\n  = Missing Text\n\ncapability Log\n  write : Text -> ()\n\nclass Describe a\n  describe : a -> Text\n\ninstance Describe Problem\n  describe (Missing name) = name\n\ncount : Clock => Config -> Result Int Problem -> Config\ncount config result =\n  started = Clock.now ()\n  when result is\n    Ok port -> config with port = List.fold (\\sum n -> sum + n) port [started.millis]\n    Err _ -> config\n\nparse : Text -> Maybe Int\nparse text = Parse.int text\n"}}}
+  > {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":0,"character":22}}}
+  > {"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":0,"character":31}}}
+  > {"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":2,"character":5}}}
+  > {"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":3,"character":2}}}
+  > {"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":6,"character":4}}}
+  > {"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":8,"character":0}}}
+  > {"jsonrpc":"2.0","id":8,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":9,"character":2}}}
+  > {"jsonrpc":"2.0","id":9,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":11,"character":6}}}
+  > {"jsonrpc":"2.0","id":10,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":14,"character":0}}}
+  > {"jsonrpc":"2.0","id":11,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":14,"character":9}}}
+  > {"jsonrpc":"2.0","id":12,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":15,"character":2}}}
+  > {"jsonrpc":"2.0","id":13,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":15,"character":20}}}
+  > {"jsonrpc":"2.0","id":14,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":17,"character":8}}}
+  > {"jsonrpc":"2.0","id":15,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":17,"character":27}}}
+  > {"jsonrpc":"2.0","id":16,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":17,"character":34}}}
+  > {"jsonrpc":"2.0","id":17,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":18,"character":6}}}
+  > {"jsonrpc":"2.0","id":18,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":19,"character":2}}}
+  > {"jsonrpc":"2.0","id":19,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":21,"character":7}}}
+  > {"jsonrpc":"2.0","id":20,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":21,"character":27}}}
+  > {"jsonrpc":"2.0","id":21,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":21,"character":39}}}
+  > {"jsonrpc":"2.0","id":22,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":21,"character":46}}}
+  > {"jsonrpc":"2.0","id":23,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":21,"character":30}}}
+  > {"jsonrpc":"2.0","id":24,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/hover.voxi"},"position":{"line":21,"character":22}}}
+  > {"jsonrpc":"2.0","id":99,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/hover.voxi","diagnostics":[]}}
+  {"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```voxi\nmodule Text.Parse\n```"},"range":{"start":{"line":0,"character":17},"end":{"line":0,"character":27}}}}
+  {"jsonrpc":"2.0","id":3,"result":{"contents":{"kind":"markdown","value":"```voxi\nmodule Text.Parse\n```"},"range":{"start":{"line":0,"character":31},"end":{"line":0,"character":36}}}}
+  {"jsonrpc":"2.0","id":4,"result":{"contents":{"kind":"markdown","value":"```voxi\ntype Config =\n  port : Int\n```"}}}
+  {"jsonrpc":"2.0","id":5,"result":{"contents":{"kind":"markdown","value":"```voxi\nport : Int\n```"},"range":{"start":{"line":3,"character":2},"end":{"line":3,"character":6}}}}
+  {"jsonrpc":"2.0","id":6,"result":{"contents":{"kind":"markdown","value":"```voxi\nMissing : Text -> Problem\n```"},"range":{"start":{"line":6,"character":4},"end":{"line":6,"character":11}}}}
+  {"jsonrpc":"2.0","id":7,"result":{"contents":{"kind":"markdown","value":"```voxi\ncapability Log\n```"}}}
+  {"jsonrpc":"2.0","id":8,"result":{"contents":{"kind":"markdown","value":"```voxi\nwrite : Text -> ()\n```"}}}
+  {"jsonrpc":"2.0","id":9,"result":{"contents":{"kind":"markdown","value":"```voxi\nclass Describe a\n```"}}}
+  {"jsonrpc":"2.0","id":10,"result":{"contents":{"kind":"markdown","value":"```voxi\ninstance Describe Problem\n```"}}}
+  {"jsonrpc":"2.0","id":11,"result":{"contents":{"kind":"markdown","value":"```voxi\nclass Describe a\n```"},"range":{"start":{"line":14,"character":9},"end":{"line":14,"character":17}}}}
+  {"jsonrpc":"2.0","id":12,"result":{"contents":{"kind":"markdown","value":"```voxi\ndescribe : Problem -> Text\n```"},"range":{"start":{"line":15,"character":2},"end":{"line":15,"character":10}}}}
+  {"jsonrpc":"2.0","id":13,"result":{"contents":{"kind":"markdown","value":"```voxi\nname : Text\n```"},"range":{"start":{"line":15,"character":20},"end":{"line":15,"character":24}}}}
+  {"jsonrpc":"2.0","id":14,"result":{"contents":{"kind":"markdown","value":"```voxi\ncapability Clock\n```"},"range":{"start":{"line":17,"character":8},"end":{"line":17,"character":13}}}}
+  {"jsonrpc":"2.0","id":15,"result":{"contents":{"kind":"markdown","value":"```voxi\ntype Result a e\n  = Ok a\n  | Err e\n```"},"range":{"start":{"line":17,"character":27},"end":{"line":17,"character":33}}}}
+  {"jsonrpc":"2.0","id":16,"result":{"contents":{"kind":"markdown","value":"```voxi\ntype Int\n```"},"range":{"start":{"line":17,"character":34},"end":{"line":17,"character":37}}}}
+  {"jsonrpc":"2.0","id":17,"result":{"contents":{"kind":"markdown","value":"```voxi\nconfig : Config\n```"},"range":{"start":{"line":18,"character":6},"end":{"line":18,"character":12}}}}
+  {"jsonrpc":"2.0","id":18,"result":{"contents":{"kind":"markdown","value":"```voxi\nstarted : Duration\n```"},"range":{"start":{"line":19,"character":2},"end":{"line":19,"character":9}}}}
+  {"jsonrpc":"2.0","id":19,"result":{"contents":{"kind":"markdown","value":"```voxi\nport : Int\n```"},"range":{"start":{"line":21,"character":7},"end":{"line":21,"character":11}}}}
+  {"jsonrpc":"2.0","id":20,"result":{"contents":{"kind":"markdown","value":"```voxi\nport : Int\n```"},"range":{"start":{"line":21,"character":27},"end":{"line":21,"character":31}}}}
+  {"jsonrpc":"2.0","id":21,"result":{"contents":{"kind":"markdown","value":"```voxi\nfold : (Int -> Int -> Int) -> Int -> List Int -> Int\n```"},"range":{"start":{"line":21,"character":34},"end":{"line":21,"character":43}}}}
+  {"jsonrpc":"2.0","id":22,"result":{"contents":{"kind":"markdown","value":"```voxi\nsum : Int\n```"},"range":{"start":{"line":21,"character":46},"end":{"line":21,"character":49}}}}
+  {"jsonrpc":"2.0","id":23,"result":{"contents":{"kind":"markdown","value":"```voxi\nport : Int\n```"},"range":{"start":{"line":21,"character":27},"end":{"line":21,"character":31}}}}
+  {"jsonrpc":"2.0","id":24,"result":null}
+  {"jsonrpc":"2.0","id":99,"result":null}
 
 app requires Json by the path "../json". The open buffer of json/Json.voxi
 comes before the file on disk, and definition leads to it, not to a path

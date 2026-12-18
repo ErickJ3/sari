@@ -151,10 +151,13 @@ let innermost (module_ : Typed.module_) offset =
       List.fold_left visit best (declaration_bodies declaration))
     None module_.declarations
 
-let is_name (expression : Typed.expression) =
+let name_of (expression : Typed.expression) =
   match expression.kind with
-  | Local _ | Global _ | Method _ | Operation _ | Constructor _ -> true
-  | _ -> false
+  | Local name | Method { name; _ } | Operation { name; _ } -> Some name
+  | Global { name; _ } | Constructor { name; _ } -> Some (Types.short name)
+  | _ -> None
+
+let is_name expression = Option.is_some (name_of expression)
 
 (* A caret just after a name, as editors place it, still points at it. *)
 let expression_at module_ offset =
@@ -250,45 +253,166 @@ let text_document_position state params =
               offset document.source ~line ~character )
       | _ -> None)
 
-let hover state params =
-  let markdown text =
-    Json.Object
-      [
-        ("kind", String "markdown");
-        ("value", String ("```voxi\n" ^ text ^ "\n```"));
-      ]
+let typed name type_ = name ^ " : " ^ Types.show type_
+
+(* An expression that only holds others, such as a block, has no hover, since
+   its type belongs to the whole expression. The caller handles a caret just
+   after a name. *)
+let expression_hover module_ offset =
+  Option.bind (innermost module_ offset) (fun (expression : Typed.expression) ->
+      let answer text = Some (text, Some expression.span) in
+      match (name_of expression, expression.kind) with
+      | Some name, _ -> answer (typed name expression.type_)
+      | None, Field (target, name) when offset >= target.span.stop ->
+          answer (typed name expression.type_)
+      | None, Field_function name ->
+          answer (typed ("." ^ name) expression.type_)
+      | None, (Int _ | Float _ | Text _ | Unit) ->
+          answer (Types.show expression.type_)
+      | None, _ -> None)
+
+let name_hover (module_ : Typed.module_) offset =
+  List.find_map
+    (fun (span, name, type_) ->
+      if contains span offset then Some (typed name type_, Some span) else None)
+    module_.names
+
+(* Where the head of a declaration ends, and where its hover text ends: a type
+   shows its whole definition, a class or capability its first line. *)
+let head (declaration : Ast.declaration) =
+  match declaration.value with
+  | Type { name; _ } -> Some (Some name, name.span.stop, declaration.span.stop)
+  | Class { name; parameter; _ } ->
+      Some (Some name, parameter.span.stop, parameter.span.stop)
+  | Capability { name; _ } -> Some (Some name, name.span.stop, name.span.stop)
+  | Instance { instance_type; _ } ->
+      Some (None, instance_type.span.stop, instance_type.span.stop)
+  | Signature _ | Equation _ | Test _ -> None
+
+let slice (env : Resolve.env) start stop =
+  String.sub env.module_.source start (stop - start)
+
+let declaration_head (env : Resolve.env) offset =
+  List.find_map
+    (fun (declaration : Ast.declaration) ->
+      match head declaration with
+      | Some (_, head_stop, text_stop)
+        when declaration.span.start <= offset && offset < head_stop ->
+          Some (slice env declaration.span.start text_stop, None)
+      | _ -> None)
+    env.module_.file.declarations
+
+let rec type_name_at offset (type_ : Ast.type_) =
+  if not (contains type_.span offset) then None
+  else
+    match type_.value with
+    | Type_name names -> Some (names, type_.span)
+    | Type_application (head, arguments) ->
+        List.find_map (type_name_at offset) (head :: arguments)
+    | Function_type (argument, result) ->
+        List.find_map (type_name_at offset) [ argument; result ]
+    | Tuple_type types -> List.find_map (type_name_at offset) types
+    | Type_variable _ | Unit_type -> None
+
+let written_types (declaration : Ast.declaration) =
+  let signature (signature : Ast.signature) =
+    signature.value.signature_type :: signature.value.context
   in
+  match declaration.value with
+  | Signature found -> signature found
+  | Type { definition = Variants variants; _ } -> List.concat_map snd variants
+  | Type { definition = Fields fields; _ } -> List.map snd fields
+  | Capability { operations; _ } -> List.concat_map signature operations
+  | Class { methods; _ } ->
+      List.concat_map (fun (found, _) -> signature found) methods
+  | Instance { class_name; instance_type; _ } ->
+      [
+        { value = Type_name class_name.value; span = class_name.span };
+        instance_type;
+      ]
+  | Type { definition = Primitive; _ } | Equation _ | Test _ -> []
+
+let type_hover (result : Program.result) (root : Resolve.env) offset =
+  let declared id =
+    Option.bind
+      (module_named result (Program.module_of id))
+      (fun (env : Resolve.env) ->
+        List.find_map
+          (fun (declaration : Ast.declaration) ->
+            match head declaration with
+            | Some (Some name, _, text_stop) when name.value = Types.short id ->
+                Some (slice env declaration.span.start text_stop)
+            | _ -> None)
+          env.module_.file.declarations)
+  in
+  Option.bind
+    (List.find_map (type_name_at offset)
+       (List.concat_map written_types root.module_.file.declarations))
+    (fun (names, span) ->
+      match Resolve.lookup_type root names with
+      | Found { id; _ } ->
+          Option.map (fun text -> (text, Some span)) (declared id)
+      | Missing | Ambiguous | Unchecked -> None)
+
+let module_hover (root : Resolve.env) offset =
+  List.find_map
+    (fun ({ module_name; alias } : Ast.import) ->
+      let spans =
+        module_name.span
+        :: Option.to_list
+             (Option.map (fun (name : Ast.name) -> name.span) alias)
+      in
+      List.find_map
+        (fun span ->
+          if contains span offset then
+            Some ("module " ^ Ast.dotted module_name.value, Some span)
+          else None)
+        spans)
+    root.module_.file.imports
+
+let signature_hover result (root : Resolve.env) offset =
+  Option.bind (declared_at root.module_.file offset) (fun member ->
+      Option.map
+        (fun text -> (text, None))
+        (signature_text result (root.module_.name, member)))
+
+let hover state params =
   match text_document_position state params with
   | None -> Json.Null
   | Some (document, result, root, typed, offset) -> (
-      let answer text span =
-        Json.Object
-          [ ("contents", markdown text); ("range", range document.source span) ]
+      let at offset =
+        List.find_map
+          (fun find -> find offset)
+          [
+            expression_hover typed;
+            signature_hover result root;
+            name_hover typed;
+            type_hover result root;
+            declaration_head root;
+            module_hover root;
+          ]
       in
-      let typed_of name (expression : Typed.expression) =
-        name ^ " : " ^ Types.show expression.type_
+      let found =
+        match at offset with None -> at (offset - 1) | found -> found
       in
-      match expression_at typed offset with
-      | Some expression ->
-          let text =
-            match (expression.kind, target expression) with
-            | Local name, _ -> typed_of name expression
-            | Constructor { name; _ }, _ ->
-                typed_of (Types.short name) expression
-            | _, Some target -> (
-                match signature_text result target with
-                | Some text -> text
-                | None -> typed_of (snd target) expression)
-            | _ -> Types.show expression.type_
+      match found with
+      | None -> Json.Null
+      | Some (text, span) ->
+          let contents =
+            ( "contents",
+              Json.Object
+                [
+                  ("kind", String "markdown");
+                  ("value", String ("```voxi\n" ^ text ^ "\n```"));
+                ] )
           in
-          answer text expression.span
-      | None -> (
-          match declared_at root.module_.file offset with
-          | Some member -> (
-              match signature_text result (root.module_.name, member) with
-              | Some text -> Json.Object [ ("contents", markdown text) ]
-              | None -> Json.Null)
-          | None -> Json.Null))
+          let range =
+            Option.to_list
+              (Option.map
+                 (fun span -> ("range", range document.source span))
+                 span)
+          in
+          Json.Object (contents :: range))
 
 let definition state params =
   match text_document_position state params with

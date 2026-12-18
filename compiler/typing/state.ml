@@ -53,9 +53,13 @@ type state = {
   mutable tries : pending_try list;
   mutable withs : (T.t * Span.t) list;
   mutable needs : pending_capability list;
+  names : (Span.t * string * T.t) list ref;
 }
 
 type bound = { mutable bindings : (string * T.t) list; mutable complete : bool }
+
+let name_type st span name type_ =
+  st.names := (span, name, type_) :: !(st.names)
 
 let node kind type_ span = { Typed.kind; type_; span }
 let invalid span = node Typed.Invalid T.Error span
