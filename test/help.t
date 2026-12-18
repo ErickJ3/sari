@@ -6,7 +6,8 @@
     check FILE                   type-check FILE and every module it uses
     check DIR                    type-check every source of the package of DIR
     run FILE [ARGS...]           run the main of FILE on the interpreter
-    test FILE                    run the tests of FILE
+    test [FLAGS] FILE            run the tests of FILE
+    test [FLAGS] DIR             run the tests of the package of DIR
     build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
     fmt FILE                     print FILE in the canonical layout
     fmt --check FILE|DIR         list FILE or the package sources not formatted
@@ -24,6 +25,8 @@
   terminal, one line each otherwise; --rich-errors or --short-errors before the
   command forces either form.
   
+  Test flags: --filter TEXT runs only the tests whose name contains TEXT, and
+  --list prints the selected tests as FILE:LINE NAME without running them.
   Build flags: --debug checks memory at run time, --emit-c keeps the C file,
   --emit-ir and --emit-rc print the intermediate code and stop.
   The C compiler is $CC, or cc when CC is not set.
@@ -35,8 +38,8 @@
 Arguments that match no command print the usage on stderr and exit 2.
 
   $ voxi --hlep
-  usage: voxi (lex | parse | check | fmt | test) FILE | voxi check DIR | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
+  usage: voxi (lex | parse | check | fmt) FILE | voxi check DIR | voxi test [--filter TEXT] [--list] (FILE | DIR) | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
   [2]
   $ voxi --help extra 2>&1 >/dev/null
-  usage: voxi (lex | parse | check | fmt | test) FILE | voxi check DIR | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
+  usage: voxi (lex | parse | check | fmt) FILE | voxi check DIR | voxi test [--filter TEXT] [--list] (FILE | DIR) | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
   [2]

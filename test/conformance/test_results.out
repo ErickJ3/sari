@@ -1,7 +1,7 @@
 ok arithmetic holds
-FAIL a false test fails
-FAIL an overflowing test fails
-FAIL a constant that depends on itself fails
+FAIL test_results.voxi:19 a false test fails
+FAIL test_results.voxi:21 an overflowing test fails
+FAIL test_results.voxi:29 a constant that depends on itself fails
 ok the run goes on after an overflow
 ok a test supplies its handlers with with
 3 passed, 3 failed

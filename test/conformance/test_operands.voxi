@@ -1,0 +1,41 @@
+type Color = Red | Green
+
+instance Show Color
+  show Red = "red"
+  show Green = "green"
+
+type Box = Box Int (Maybe Text)
+
+capability Count
+  tick : () -> Int
+
+counter : Int -> Count
+counter start =
+  Count where
+    tick _ = start + 1
+
+ticked : Count => Int
+ticked = Count.tick ()
+
+test "equal operands pass" = [1, 2] == [1, 2]
+
+test "integers show both operands" = 2 + 2 == 5
+
+test "texts are quoted and escaped" = "tab\t \"quote\" \\ \{brace}\n" == ""
+
+test "a type with Show prints through show" = Red == Green
+
+test "values without Show print as written" =
+  [Box -1 (Just "x"), Box 2 Nothing] == [Box 1 Nothing]
+
+test "tuples, floats and unit" = (1.5, -0.5, ()) == (0.1, 2.0, ())
+
+test "booleans and results" = (True, Ok 1) == (False, Err "no")
+
+test "an operand under a handler shows its value" =
+  with counter 41
+  ticked == 41
+
+test "a comparison shows no operands" = 1 > 2
+
+test "a negated equality shows no operands" = 1 != 1

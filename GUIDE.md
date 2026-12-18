@@ -33,7 +33,8 @@ usage: voxi COMMAND ...
 
   check FILE                   type-check FILE and every module it uses
   run FILE [ARGS...]           run the main of FILE on the interpreter
-  test FILE                    run the tests of FILE
+  test [FLAGS] FILE            run the tests of FILE
+  test [FLAGS] DIR             run the tests of the package of DIR
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
   fmt FILE                     print FILE in the canonical layout
   fmt --check FILE|DIR         list FILE or the package sources not formatted
@@ -179,6 +180,23 @@ $ voxi fmt --check .
 ```
 
 `--write` only replaces files whose layout changes, keeping their permissions. It refuses a file with errors, a read-only file and a symbolic link, leaves each one unchanged, names it and exits with 1.
+
+`voxi test` also takes a directory: it runs the tests of every source of the package, file by file in path order. A failing test shows where it is and, when its body is an equality, the value on each side. After changing the greeting to `"Hello, {name}!"`:
+
+```console
+$ voxi test .
+FAIL main.voxi:7 greeting names the package
+  left:  "Hello, Shop!"
+  right: "Hello from Shop!"
+0 passed, 1 failed
+```
+
+`--filter TEXT` runs only the tests whose name contains `TEXT`, so a failing test can be rerun alone while editing, and `--list` shows which tests a filter selects without running them:
+
+```console
+$ voxi test --list --filter greeting .
+main.voxi:7 greeting names the package
+```
 
 ## Run the test suite
 

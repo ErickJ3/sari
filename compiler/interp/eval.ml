@@ -450,13 +450,99 @@ let run_main modules arguments =
           | Int _ -> 1
           | _ -> 0)
 
+type verdict = Passed | Failed | Unequal of string * string
+
+let escaped text =
+  String.concat ""
+    (List.map
+       (function
+         | '"' -> "\\\""
+         | '\\' -> "\\\\"
+         | '\n' -> "\\n"
+         | '\t' -> "\\t"
+         | '{' -> "\\{"
+         | c -> String.make 1 c)
+       (List.of_seq (String.to_seq text)))
+
+(* A value as source text would write it. An operand of [==] holds no function
+   or handler, which have no [Eq]. *)
+let rec written ?(nested = false) value =
+  let wrap text = if nested then "(" ^ text ^ ")" else text in
+  let signed text =
+    if String.starts_with ~prefix:"-" text then wrap text else text
+  in
+  let each = List.map (fun item -> written item) in
+  match value with
+  | Int n -> signed (Int64.to_string n)
+  | Float x -> signed (show_float x)
+  | Text text -> "\"" ^ escaped text ^ "\""
+  | Unit -> "()"
+  | Tuple items -> "(" ^ String.concat ", " (each items) ^ ")"
+  | List items -> "[" ^ String.concat ", " (each items) ^ "]"
+  | Data { name; arguments = []; _ } -> Types.short name
+  | Data { name; arguments; _ } ->
+      wrap
+        (String.concat " "
+           (Types.short name :: List.map (written ~nested:true) arguments))
+  | Function _ | Dictionary _ | Handler _ -> assert false
+
+let show_class = "Prelude.Show"
+
+(* [show] when the type has a [Show] instance, except a [Text], which is
+   quoted so that spaces and an empty text stay visible. *)
+let printed p (type_ : Types.t) value =
+  match Types.spine (Types.zonk type_) with
+  | Types.Con id, _
+    when Types.Con id <> Types.text && Hashtbl.mem p.instances (show_class, id)
+    -> (
+      match apply (member (dictionary p show_class id) "show") [ value ] with
+      | Text text -> text
+      | _ -> assert false)
+  | _ -> written value
+
+(* A final [a == b], in the body or after its [with] statements, as the pair
+   [(a, b)] with the type of [a]: each operand is evaluated once and both stay
+   at hand. *)
+let rec operands (body : Typed.expression) =
+  match body.kind with
+  | Equal (left, right) ->
+      Some ({ body with kind = Tuple [ left; right ] }, left.type_)
+  | Block statements -> (
+      match List.rev statements with
+      | Typed.Expression last :: before ->
+          Option.map
+            (fun (last, type_) ->
+              ( {
+                  body with
+                  kind = Block (List.rev (Typed.Expression last :: before));
+                },
+                type_ ))
+            (operands last)
+      | _ -> None)
+  | _ -> None
+
+let verdict p (body : Typed.expression) =
+  match operands body with
+  | None ->
+      let body = value p body in
+      fun () -> if truth (body Env.empty) then Passed else Failed
+  | Some (pair, type_) -> (
+      let pair = value p pair in
+      fun () ->
+        match pair Env.empty with
+        | Tuple [ left; right ] when equal left right -> Passed
+        | Tuple [ left; right ] ->
+            Unequal (printed p type_ left, printed p type_ right)
+        | _ -> assert false)
+
+(* Each program is loaded when its first test runs, so the tests of several
+   programs can be listed before any of them runs. *)
 let tests (modules : Typed.module_ list) =
-  let p = load modules in
+  let p = lazy (load modules) in
   List.filter_map
     (function
-      | Typed.Test { description; body } ->
-          let body = value p body in
-          Some (description, fun () -> truth (body Env.empty))
+      | Typed.Test { description; span; body } ->
+          Some (description, span, fun () -> verdict (Lazy.force p) body ())
       | _ -> None)
     (List.hd modules).declarations
 
