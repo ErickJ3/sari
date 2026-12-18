@@ -14,6 +14,61 @@ to_float : Value -> Maybe Float
 to_float (Number spelling) = Text.Parse.float spelling
 to_float _ = Nothing
 
+encode : Value -> Text
+encode value = Text.join "" (List.reverse (written value []))
+
+-- Pieces go onto one reversed list, joined once, so each byte is copied
+-- twice whatever the nesting depth.
+written : Value -> List Text -> List Text
+written value done =
+  when value is
+    Null -> ["null" | done]
+    Boolean flag -> [if flag then "true" else "false" | done]
+    Number spelling -> [spelling | done]
+    String content -> quote content done
+    Array items -> ["]" | separated written items ["[" | done]]
+    Object members -> ["}" | separated member members ["\{" | done]]
+
+separated : (a -> List Text -> List Text) -> List a -> List Text -> List Text
+separated write items done =
+  when items is
+    [] -> done
+    [first | rest] ->
+      comma so_far item = write item ["," | so_far]
+      List.fold comma (write first done) rest
+
+member : (Text, Value) -> List Text -> List Text
+member (key, item) done = written item [":" | quote key done]
+
+quote : Text -> List Text -> List Text
+quote content done =
+  run start end = Maybe.with_default "" (Text.byte_slice start end content)
+  scan pieces start at =
+    when Text.byte_at at content is
+      Nothing -> ["\"", run start at | pieces]
+      Just code ->
+        when escape code is
+          Nothing -> scan pieces start (at + 1)
+          Just escaped ->
+            next = at + 1
+            scan [escaped, run start at | pieces] next next
+  scan ["\"" | done] 0 0
+
+escape : Int -> Maybe Text
+escape code =
+  digits = "0123456789abcdef"
+  hex digit = Maybe.with_default "" (Text.byte_slice digit (digit + 1) digits)
+  when code is
+    34 -> Just "\\\""
+    92 -> Just "\\\\"
+    8 -> Just "\\b"
+    12 -> Just "\\f"
+    10 -> Just "\\n"
+    13 -> Just "\\r"
+    9 -> Just "\\t"
+    _ -> if code < 32 then Just "\\u00{hex (code / 16)}{hex (code % 16)}"
+      else Nothing
+
 test "an integer spelling gives its Int" =
   to_int (Number "-42") == Just -42 and to_int (Number "0") == Just 0
 

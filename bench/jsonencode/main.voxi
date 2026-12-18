@@ -1,0 +1,28 @@
+use Json
+
+wrap : Int -> Json.Value -> Json.Value
+wrap depth value =
+  if depth == 0 then value
+  else wrap (depth - 1) (Json.Array [value])
+
+copies : Int -> Text -> Text
+copies n piece =
+  go done left = if left == 0 then done else go [piece | done] (left - 1)
+  Text.join "" (go [] n)
+
+timed : Timer => Json.Value -> Int
+timed value =
+  started = Timer.elapsed ()
+  _ = Text.byte_length (Json.encode value)
+  (Timer.elapsed () - started).millis
+
+main : Console, Timer => List Text -> Int
+main arguments =
+  when Text.Parse.int (Text.join "" arguments) is
+    Just length ->
+      flat = Json.String (copies length "x")
+      Console.print "flat {timed flat} ms, deep {timed (wrap 512 flat)} ms"
+      0
+    Nothing ->
+      Console.print "usage: jsonencode LENGTH"
+      1

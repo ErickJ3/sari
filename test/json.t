@@ -44,14 +44,30 @@ sandbox and voxi refuses a linked manifest, so the test works on a copy.
   ok 512 nested arrays parse
   ok the 513th nested array is rejected where it opens
   ok objects count toward the same depth
-  39 passed, 0 failed
+  ok encoding a parsed fixture gives its canonical form
+  ok a parsed fixture with non-ASCII text and a large integer round-trips
+  ok the canonical form is a fixed point
+  ok strings escape quote, backslash and control characters, and nothing else
+  ok empty texts, arrays and objects and every literal
+  ok members are written in their stored order, duplicates included
+  ok a record reads field by field
+  ok a wrong type deep inside reports its path
+  ok a missing field is reported at its own path
+  ok nested arrays read by index
+  ok an index outside the array, negative included, is missing
+  ok reading a field or an index of the wrong kind names the kind found
+  ok a number that is not an Int shows its spelling
+  ok an optional field may be absent or null
+  ok a key that is not a plain name is quoted in the path
+  ok the first of duplicate keys is read
+  55 passed, 0 failed
   $ voxi fmt --check json
 
 Both backends parse the same inputs the same way: 512 nested arrays and
 objects, one level more, a broken escape after non-ASCII text (its offset
 counts bytes), a large integer and a fraction kept as spelled, and an object
-with a duplicate key, its members in source order. The native build checks
-its memory too.
+with a duplicate key, its members in source order, and a string with control
+characters and escapes, each value written back by the encoder. The native build checks its memory too.
 
   $ mkdir probe && printf 'package Probe\nrequire Json path "../json"\n' > probe/voxi.pkg
   $ cat > probe/main.voxi <<'VOXI'
@@ -68,28 +84,17 @@ its memory too.
   > depth (Json.Object _) = 1
   > depth _ = 0
   > 
-  > summary : Json.Value -> Text
-  > summary value =
-  >   when value is
-  >     Json.Null -> "null"
-  >     Json.Boolean flag -> if flag then "true" else "false"
-  >     Json.Number spelling -> spelling
-  >     Json.String text -> "\"" ++ text ++ "\""
-  >     Json.Array items -> "[" ++ Text.join "," (List.map summary items) ++ "]"
-  >     Json.Object members ->
-  >       "\{" ++ Text.join "," (List.map (\(key, item) -> "{key}:{summary item}") members) ++ "}"
-  > 
   > report : Text -> Text
   > report text =
   >   when Json.Parse.parse text is
-  >     Ok value -> if depth value > 2 then "ok depth {show (depth value)}" else "ok {summary value}"
+  >     Ok value -> if depth value > 2 then "ok depth {show (depth value)}" else "ok {Json.encode value}"
   >     Err problem -> "error at {show problem.offset}: {problem.reason}"
   > 
   > main : Console => List Text -> ()
   > main _ =
   >   arrays n = repeat n "[" ++ repeat n "]"
   >   objects n = repeat (n - 1) "\{\"a\":" ++ "\{}" ++ repeat (n - 1) "}"
-  >   inputs = [arrays 512, objects 512, arrays 513, objects 513, "[\"é😀\\q\"]", "[12345678901234567890, 1.50]", "\{\"b\":1,\"a\":[true,null],\"b\":\"é\"}"]
+  >   inputs = [arrays 512, objects 512, arrays 513, objects 513, "[\"é😀\\q\"]", "[12345678901234567890, 1.50]", "\{\"b\":1,\"a\":[true,null],\"b\":\"é\"}", "\"\\u0001\\n\\t\\\"\\\\\\/€\""]
   >   List.each (\input -> Console.print (report input)) inputs
   > VOXI
   $ voxi run probe/main.voxi > run.out && cat run.out
@@ -99,6 +104,39 @@ its memory too.
   error at 2560: nesting deeper than 512
   error at 8: invalid escape
   ok [12345678901234567890,1.50]
-  ok {b:1,a:[true,null],b:"é"}
+  ok {"b":1,"a":[true,null],"b":"é"}
+  ok "\u0001\n\t\"\\/€"
   $ voxi build --debug probe/main.voxi -o probe/main && ./probe/main > build.out
   $ diff run.out build.out
+
+A long string with escapes and non-ASCII text inside 512 nested arrays
+encodes to its own encoding plus one bracket on each side per level, and
+parses back to the same value, in both backends. `bench/jsonencode` times
+the same nesting against the flat string.
+
+  $ cat > probe/deep.voxi <<'VOXI'
+  > use Json
+  > use Json.Parse
+  > 
+  > wrap : Int -> Json.Value -> Json.Value
+  > wrap depth value = if depth == 0 then value else wrap (depth - 1) (Json.Array [value])
+  > 
+  > copies : Int -> Text -> Text
+  > copies n piece =
+  >   go done left = if left == 0 then done else go [piece | done] (left - 1)
+  >   Text.join "" (go [] n)
+  > 
+  > main : Console => List Text -> ()
+  > main _ =
+  >   flat = Json.String (copies 10000 "é\"x\n😀")
+  >   deep = wrap 512 flat
+  >   encoded = Json.encode deep
+  >   Console.print "{Text.byte_length (Json.encode flat)} {Text.byte_length encoded}"
+  >   Console.print (if Json.Parse.parse encoded == Ok deep then "round trip" else "changed")
+  > VOXI
+  $ voxi run probe/deep.voxi
+  110002 111026
+  round trip
+  $ voxi build --debug probe/deep.voxi -o probe/deep && ./probe/deep
+  110002 111026
+  round trip

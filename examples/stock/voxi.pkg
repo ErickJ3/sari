@@ -1,0 +1,2 @@
+package Stock
+require Json path "../../packages/json"

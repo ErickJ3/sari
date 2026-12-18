@@ -1,0 +1,118 @@
+use Json
+
+type Step
+  = Key Text
+  | Index Int
+
+type Error =
+  path : List Step
+  expected : Text
+  found : Text
+
+describe : Error -> Text
+describe error =
+  "expected {error.expected} at {location error.path}, found {error.found}"
+
+location : List Step -> Text
+location steps =
+  step (Key key) = if plain key then ".{key}"
+    else "[{Json.encode (Json.String key)}]"
+  step (Index at) = "[{at}]"
+  "$" ++ Text.join "" (List.map step steps)
+
+plain : Text -> Bool
+plain key =
+  letter code = code == 95
+    or code >= 65 and code <= 90
+    or code >= 97 and code <= 122
+  digit code = code >= 48 and code <= 57
+  next ok code = ok and (letter code or digit code)
+  when Text.byte_at 0 key is
+    Just first -> letter first and Text.fold next True key
+    Nothing -> False
+
+kind : Json.Value -> Text
+kind value =
+  when value is
+    Json.Null -> "Null"
+    Json.Boolean _ -> "Boolean"
+    Json.Number spelling -> "Number {spelling}"
+    Json.String _ -> "String"
+    Json.Array _ -> "Array"
+    Json.Object _ -> "Object"
+
+mismatch : Text -> Json.Value -> Result a Error
+mismatch expected value = Err (Error [] expected (kind value))
+
+missing : Step -> Result a Error
+missing step = Err (Error [step] "a value" "nothing")
+
+within : Step -> Result a Error -> Result a Error
+within step result =
+  result |> Result.map_error (\error -> error with path = [step | error.path])
+
+text : Json.Value -> Result Text Error
+text (Json.String content) = Ok content
+text value = mismatch "Text" value
+
+bool : Json.Value -> Result Bool Error
+bool (Json.Boolean flag) = Ok flag
+bool value = mismatch "Bool" value
+
+int : Json.Value -> Result Int Error
+int value =
+  when Json.to_int value is
+    Just number -> Ok number
+    Nothing -> mismatch "Int" value
+
+float : Json.Value -> Result Float Error
+float value =
+  when Json.to_float value is
+    Just number -> Ok number
+    Nothing -> mismatch "Float" value
+
+list : (Json.Value -> Result a Error) -> Json.Value -> Result (List a) Error
+list read value =
+  each done at rest =
+    when rest is
+      [] -> Ok (List.reverse done)
+      [item | more] ->
+        read_item = try (read item |> within (Index at))
+        each [read_item | done] (at + 1) more
+  when value is
+    Json.Array items -> each [] 0 items
+    _ -> mismatch "Array" value
+
+index : Int -> (Json.Value -> Result a Error) -> Json.Value -> Result a Error
+index at read value =
+  when value is
+    Json.Array items ->
+      rest = if at < 0 then [] else List.drop at items
+      when rest is
+        [item | _] -> read item |> within (Index at)
+        [] -> missing (Index at)
+    _ -> mismatch "Array" value
+
+member : Text -> Json.Value -> Result (Maybe Json.Value) Error
+member key value =
+  when value is
+    Json.Object members ->
+      List.find (\(name, _) -> name == key) members
+        |> Maybe.map (\(_, item) -> item)
+        |> Ok
+    _ -> mismatch "Object" value
+
+field : Text -> (Json.Value -> Result a Error) -> Json.Value -> Result a Error
+field key read value =
+  when try member key value is
+    Just item -> read item |> within (Key key)
+    Nothing -> missing (Key key)
+
+optional : Text -> (Json.Value -> Result a Error) -> Json.Value -> Result (Maybe a) Error
+optional key read value =
+  when try member key value is
+    Just Json.Null -> Ok Nothing
+    Just item -> read item
+      |> within (Key key)
+      |> Result.map Just
+    Nothing -> Ok Nothing

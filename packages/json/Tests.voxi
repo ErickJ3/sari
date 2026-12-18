@@ -1,5 +1,6 @@
 use Json
 use Json.Parse as Parse
+use Json.Read as Read
 
 scalar : Int -> Text
 scalar code = Maybe.with_default "" (Text.from_scalar code)
@@ -154,3 +155,133 @@ test "objects count toward the same depth" =
   deeper = repeat 512 "\{\"a\":" ++ "[1]" ++ repeat 512 "}"
   Result.map (\_ -> ()) (Parse.parse deep) == Ok ()
     and Parse.parse deeper == Err (Parse.Problem 2560 "nesting deeper than 512")
+
+fixture : Text
+fixture =
+  "\{ \"name\": \"Café € 😀\", \"id\": 12345678901234567890,\n  \"tags\": [\"\\u00e9\\uD83D\\uDE00\", \"a\\/b\"], \"ratio\": 1.50E+2,\n  \"none\": null, \"ok\": true, \"nested\": \{\"\": [[], \{}]} }\n"
+
+canonical : Text
+canonical =
+  "\{\"name\":\"Café € 😀\",\"id\":12345678901234567890,\"tags\":[\"é😀\",\"a/b\"],\"ratio\":1.50E+2,\"none\":null,\"ok\":true,\"nested\":\{\"\":[[],\{}]}}"
+
+test "encoding a parsed fixture gives its canonical form" =
+  Result.map Json.encode (Parse.parse fixture) == Ok canonical
+
+test "a parsed fixture with non-ASCII text and a large integer round-trips" =
+  when Parse.parse fixture is
+    Ok value -> Parse.parse (Json.encode value) == Ok value
+    Err _ -> False
+
+test "the canonical form is a fixed point" =
+  Result.map Json.encode (Parse.parse canonical) == Ok canonical
+
+test "strings escape quote, backslash and control characters, and nothing else" =
+  raw = "\"\\/{scalar 8}{scalar 12}\n{scalar 13}\t{scalar 0}{scalar 31}{scalar 127}é€😀"
+  Json.encode (Json.String raw)
+    == "\"\\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f{scalar 127}é€😀\""
+    and Parse.parse (Json.encode (Json.String raw)) == Ok (Json.String raw)
+
+test "empty texts, arrays and objects and every literal" =
+  values = [
+    Json.String "",
+    Json.Array [],
+    Json.Object [],
+    Json.Null,
+    Json.Boolean False
+  ]
+  Json.encode (Json.Array values) == "[\"\",[],\{},null,false]"
+
+test "members are written in their stored order, duplicates included" =
+  members = [
+    ("b", Json.Number "1"),
+    ("a", Json.Number "-0"),
+    ("b", Json.Number "2e3")
+  ]
+  Json.encode (Json.Object members) == "\{\"b\":1,\"a\":-0,\"b\":2e3}"
+
+items : Json.Value
+items =
+  text =
+    "\{\"items\": [\{\"name\": \"a\", \"count\": 1}, \{\"name\": \"b\", \"count\": \"2\"}, \{\"name\": \"c\"}],\n \"grid\": [[1, 2], [3, true]], \"note\": null, \"a b\": \{\"1x\": []}}"
+  when Parse.parse text is
+    Ok value -> value
+    Err _ -> Json.Null
+
+type Item =
+  name : Text
+  count : Int
+
+item : Json.Value -> Result Item Read.Error
+item value =
+  name = try Read.field "name" Read.text value
+  count = try Read.field "count" Read.int value
+  Ok (Item name count)
+
+failure : Result a Read.Error -> Text
+failure result =
+  when result is
+    Ok _ -> "no error"
+    Err error -> Read.describe error
+
+test "a record reads field by field" =
+  value = Json.Object [("count", Json.Number "3"), ("name", Json.String "é")]
+  item value == Ok (Item "é" 3)
+
+test "a wrong type deep inside reports its path" =
+  result = Read.field "items" (Read.list item) items
+  failure result == "expected Int at $.items[1].count, found String"
+    and Result.map_error .path result
+      == Err [Read.Key "items", Read.Index 1, Read.Key "count"]
+
+test "a missing field is reported at its own path" =
+  failure (Read.field "items" (Read.index 2 item) items)
+    == "expected a value at $.items[2].count, found nothing"
+
+test "nested arrays read by index" =
+  one = Json.Object [("grid", Json.Array [Json.Array [Json.Number "1"]])]
+  Read.field "grid" (Read.index 1 (Read.index 1 Read.bool)) items == Ok True
+    and Read.field "grid" (Read.list (Read.list Read.int)) one == Ok [[1]]
+    and failure (Read.field "grid" (Read.list (Read.list Read.int)) items)
+      == "expected Int at $.grid[1][1], found Boolean"
+
+test "an index outside the array, negative included, is missing" =
+  failure (Read.field "grid" (Read.index 2 Read.int) items)
+    == "expected a value at $.grid[2], found nothing"
+    and failure (Read.field "grid" (Read.index -1 Read.int) items)
+      == "expected a value at $.grid[-1], found nothing"
+
+test "reading a field or an index of the wrong kind names the kind found" =
+  failure (Read.field "grid" (Read.field "x" Read.int) items)
+    == "expected Object at $.grid, found Array"
+    and failure (Read.index 0 Read.int items)
+      == "expected Array at $, found Object"
+    and failure (Read.list Read.int (Json.String "x"))
+      == "expected Array at $, found String"
+
+test "a number that is not an Int shows its spelling" =
+  failure (Read.int (Json.Number "1.5"))
+    == "expected Int at $, found Number 1.5"
+    and Read.float (Json.Number "1.5") == Ok 1.5
+    and failure (Read.float Json.Null) == "expected Float at $, found Null"
+    and failure (Read.text (Json.Number "1"))
+      == "expected Text at $, found Number 1"
+    and failure (Read.bool (Json.String "true"))
+      == "expected Bool at $, found String"
+
+test "an optional field may be absent or null" =
+  Read.optional "note" Read.text items == Ok Nothing
+    and Read.optional "absent" Read.text items == Ok Nothing
+    and Read.optional "items" (Read.index 0 item) items
+      == Ok (Just (Item "a" 1))
+    and failure (Read.optional "grid" Read.text items)
+      == "expected Text at $.grid, found Array"
+
+test "a key that is not a plain name is quoted in the path" =
+  failure (Read.field "a b" (Read.field "1x" Read.int) items)
+    == "expected Int at $[\"a b\"][\"1x\"], found Array"
+    and failure (Read.field "é" Read.int (Json.Object []))
+      == "expected a value at $[\"é\"], found nothing"
+
+test "the first of duplicate keys is read" =
+  twice = Json.Object [("a", Json.Number "1"), ("a", Json.Number "2")]
+  Read.field "a" Read.int twice == Ok 1
