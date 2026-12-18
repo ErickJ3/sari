@@ -1,5 +1,5 @@
 (cram
- (applies_to conformance)
+ (applies_to conformance conformance_release)
  (deps
   %{bin:voxi}
   (source_tree conformance)))
