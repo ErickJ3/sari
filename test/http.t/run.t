@@ -215,6 +215,51 @@ cancelled after a second and `/ok`, behind them, never starts.
   timeout
   200 active 0, peak 2, replies none
 
+`examples/links_batch.voxi` checks the same links as one `Fetch.get_all`
+batch, `LINKS_LIMIT` at a time (4 when unset), all within
+`LINKS_TIMEOUT_MS` milliseconds when it is set. It prints a line per URL in
+the order of the URLs, without the time each took, and the count, and
+exits as `links.voxi` does. With a limit of 2 the server answers two
+requests at once and never three, and the reports keep the order of the
+URLs although each pair replies in reverse. A program that made one
+request at a time would leave `/hold/1` waiting past the 5 second
+deadline: every link would be dead. On the deadline the two `/slow` are
+cancelled, `/ok` behind them never starts, and the server is left
+answering nothing. A malformed setting or a limit below 1 starts nothing
+and exits 2.
+
+  $ voxi build --debug ../../examples/links_batch.voxi
+  $ for links in "voxi run ../../examples/links_batch.voxi" ./links_batch; do
+  >   LINKS_LIMIT=2 LINKS_TIMEOUT_MS=5000 $links $base/hold/1 $base/hold/2 \
+  >     $base/hold/3 $base/hold/4 $base/missing; echo "exit $?"
+  >   ./batch 1 - $base/state
+  >   LINKS_LIMIT=2 LINKS_TIMEOUT_MS=1000 $links $base/slow $base/slow $base/ok
+  >   echo "exit $?"
+  >   ./batch 1 - $base/state
+  >   LINKS_LIMIT=0 $links $base/ok; echo "exit $?"
+  >   LINKS_TIMEOUT_MS=soon $links $base/ok; echo "exit $?"
+  > done 2>&1 | sed -E "s/:$http\//:PORT\//" > both; sed -n 1,18p both
+  http://127.0.0.1:PORT/hold/1	200
+  http://127.0.0.1:PORT/hold/2	200
+  http://127.0.0.1:PORT/hold/3	200
+  http://127.0.0.1:PORT/hold/4	200
+  http://127.0.0.1:PORT/missing	404
+  5 alive, 0 dead
+  exit 0
+  200 active 0, peak 2, replies 2 1 4 3
+  http://127.0.0.1:PORT/slow	DEAD	timeout
+  http://127.0.0.1:PORT/slow	DEAD	timeout
+  http://127.0.0.1:PORT/ok	DEAD	timeout
+  0 alive, 3 dead
+  exit 1
+  200 active 0, peak 2, replies none
+  links_batch: the limit must be at least 1, not 0
+  exit 2
+  links_batch: LINKS_TIMEOUT_MS is not an integer
+  exit 2
+  $ sed -n 1,18p both > interpreted; sed -n 19,36p both | diff interpreted - && echo same
+  same
+
 A deadline of 1 ms can pass while 50 requests are being set up. The
 clock is read before each request starts, so the requests not started by
 then give a timeout and the others a timeout or their response.

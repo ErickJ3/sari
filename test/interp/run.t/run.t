@@ -97,6 +97,11 @@ Every example with tests passes them.
   ok a timeout is reported as dead
   ok any response is alive, with the time it took
   2 passed, 0 failed
+  ok the reports keep the order of the URLs
+  ok a deadline of zero leaves every link dead
+  ok LINKS_LIMIT below 1 stops the batch
+  ok a malformed LINKS_TIMEOUT_MS stops the batch
+  4 passed, 0 failed
   ok blank lines and comments are skipped
   ok keys and values are trimmed and keep every = after the first
   ok the first line with the key wins
