@@ -40,6 +40,18 @@ static V vx_bytes_to_list(V bytes) {
   return list;
 }
 
+static V vx_bytes_concat(V parts) {
+  int64_t len = 0;
+  for (V c = parts; c != VX_NIL; c = VX_F(c, 1)) len += vx_txt(VX_F(c, 0))->len;
+  V b = vx_bytes_new(len);
+  char *p = (char *)vx_txt(b)->bytes;
+  for (V c = parts; c != VX_NIL; c = VX_F(c, 1)) {
+    memcpy(p, vx_txt(VX_F(c, 0))->bytes, (size_t)vx_txt(VX_F(c, 0))->len);
+    p += vx_txt(VX_F(c, 0))->len;
+  }
+  return b;
+}
+
 static V vx_bytes_from_text(V text) {
   return vx_bytes_of(vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
 }

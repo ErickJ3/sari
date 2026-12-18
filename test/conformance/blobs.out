@@ -1,0 +1,51 @@
+read mixed: Ok 5 [610062ff63]
+read empty: Ok 0 []
+read scalars: Ok 9 [c3a9e282acf09f9880]
+read missing: Missing
+read locked: Denied
+read folder: Failed is a directory
+read through a file: Failed Not a directory
+read with NUL: Missing
+read empty path: Missing
+write raw: Ok
+read raw: Ok 5 [00ff800a00]
+write empty: Ok
+read raw again: Ok 0 []
+write missing directory: Missing
+write locked: Denied
+write folder: Failed is a directory
+write with NUL: Missing
+fold mixed 1: Ok [61, 00, 62, ff, 63]
+fold mixed 2: Ok [6100, 62ff, 63]
+fold mixed 5: Ok [610062ff63]
+fold mixed 6: Ok [610062ff63]
+fold mixed huge: Ok [610062ff63]
+fold scalars 1: Ok [c3, a9, e2, 82, ac, f0, 9f, 98, 80]
+fold scalars 3: Ok [c3a9e2, 82acf0, 9f9880]
+fold scalars 4: Ok [c3a9e282, acf09f98, 80]
+fold empty: Ok []
+fold first: Ok [6100]
+fold until 255: Ok [6100, 62ff]
+fold until last: Ok [6100, 62ff, 63]
+fold size 0: Failed chunk size is not positive
+fold size -1: Failed chunk size is not positive
+fold missing: Missing
+fold locked: Denied
+fold folder: Failed is a directory
+fold with NUL: Missing
+replace new: Ok
+read new: Ok 2 [00ff]
+replace kept: Ok
+read kept: Ok 3 [6e0077]
+replace empty: Ok
+read emptied: Ok 0 []
+replace in folder: Ok
+replace folder: Failed is a directory
+replace link: Failed is a symbolic link
+replace missing directory: Missing
+replace through a file: Failed Not a directory
+replace empty path: Missing
+replace with NUL: Missing
+read kept after: Ok 3 [6e0077]
+hidden files left: 0
+folder: inner.bin

@@ -1,0 +1,20 @@
+first : Int -> Bytes -> Blobs.Step Int
+first total chunk = Blobs.Stop (total + Bytes.length chunk)
+
+-- Opens the file, and the directory that fails after it is opened, again
+-- and again, stopping the fold of the file at its first byte.
+stops : Blobs => Int -> Int -> Int
+stops times total =
+  if times == 0 then total
+  else
+    _ = Blobs.fold "." 1 0 first
+    when Blobs.fold "fixture.bin" 1 0 first is
+      Ok stopped -> stops (times - 1) (total + stopped)
+      Err _ -> total
+
+main : Blobs, Console => List Text -> ()
+main _ =
+  Console.print "{stops 200 0} early stops"
+  when Blobs.read "stops.voxi" is
+    Ok bytes -> Console.print "then read {Bytes.length bytes} bytes"
+    Err problem -> Console.print "then failed: {Files.describe problem}"

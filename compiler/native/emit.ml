@@ -321,6 +321,7 @@ let standard_tags =
     ("DIRECTORY", "Dirs.Directory");
     ("LINK", "Dirs.Link");
     ("OTHER", "Dirs.Other");
+    ("STOP", "Blobs.Stop");
     ("STDIN_FAILED", "Stdin.Failed");
     ("STDOUT_CLOSED", "Stdout.Closed");
     ("STDOUT_FAILED", "Stdout.Failed");

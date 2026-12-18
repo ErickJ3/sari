@@ -74,6 +74,7 @@ let primitives =
     ("Bytes.from_list", ("vx_bytes_from_list", 1, true));
     ("Bytes.to_list", ("vx_bytes_to_list", 1, true));
     ("Bytes.from_text", ("vx_bytes_from_text", 1, true));
+    ("Bytes.concat", ("vx_bytes_concat", 1, true));
     ("Bytes.to_text", ("vx_bytes_to_text", 1, true));
   ]
 
@@ -123,6 +124,13 @@ let handlers =
         ("entries", ("vx_dirs_entries", 1));
         ("kind", ("vx_dirs_kind", 1));
         ("create", ("vx_dirs_create", 1));
+      ] );
+    ( "Blobs.Blobs",
+      [
+        ("read", ("vx_blobs_read", 1));
+        ("write", ("vx_files_write", 2));
+        ("fold", ("vx_blobs_fold", 4));
+        ("replace", ("vx_blobs_replace", 2));
       ] );
     ("Stdin.Stdin", [ ("line", ("vx_stdin_line", 1)) ]);
     ( "Stdout.Stdout",

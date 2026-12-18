@@ -335,6 +335,9 @@ let primitives =
                (fun c -> Int (Int64.of_int (Char.code c)))
                (List.of_seq (String.to_seq (bytes b))))) );
     ("Bytes.from_text", function1 (fun s -> Bytes (text s)));
+    ( "Bytes.concat",
+      function1 (fun parts ->
+          Bytes (String.concat "" (List.map bytes (list parts)))) );
     ( "Bytes.to_text",
       function1 (fun b ->
           let s = bytes b in

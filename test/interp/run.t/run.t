@@ -85,6 +85,8 @@ Every example with tests passes them.
   ok an empty key is reported by number
   ok a malformed port is reported
   7 passed, 0 failed
+  ok the chunk lengths add up
+  1 passed, 0 failed
   ok a timeout is reported as dead
   ok any response is alive, with the time it took
   2 passed, 0 failed

@@ -1,0 +1,8 @@
+printf 'a\000b\377c' > mixed.bin
+: > empty.bin
+printf 'é€😀' > scalars.txt
+printf 'secret' > locked.bin
+chmod 000 locked.bin
+mkdir folder
+printf 'old' > kept.bin
+ln -s kept.bin link.bin
