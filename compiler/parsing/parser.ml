@@ -62,15 +62,51 @@ let class_declaration state start =
   in
   finish state start (Class { name; parameter; methods })
 
+let foreign_binding state =
+  let start = start state in
+  let subject = lower state "a binding name" in
+  expect state (Token.Symbol ":") "':'";
+  let signature_type = type_ state in
+  expect state (Token.Symbol "=") "'='";
+  let letter = function 'A' .. 'Z' | 'a' .. 'z' | '_' -> true | _ -> false in
+  let valid c = letter c || ('0' <= c && c <= '9') in
+  match peek state with
+  | Text value
+    when value <> "" && letter value.[0] && String.for_all valid value ->
+      let symbol = Some { value; span = current_span state } in
+      advance state;
+      finish state start { subject; context = []; signature_type; symbol }
+  | _ -> fail_expected state "a literal C identifier"
+
+let capability state start operation =
+  advance state;
+  let name = upper state "a capability name" in
+  let operations = block state operation in
+  finish state start (Capability { name; operations })
+
 let declaration state =
   let start = start state in
   match peek state with
   | Token.Keyword "type" -> type_declaration state start
-  | Keyword "capability" ->
+  | Keyword "capability" -> capability state start signature
+  | Lower "foreign" when peek_at state 1 = Keyword "capability" ->
       advance state;
-      let name = upper state "a capability name" in
-      let operations = block state signature in
-      finish state start (Capability { name; operations })
+      capability state start foreign_binding
+  | Lower "foreign"
+    when peek_at state 1 = Lower "trusted_pure" && peek_at state 3 = Symbol ":"
+    ->
+      advance state;
+      advance state;
+      let binding = foreign_binding state in
+      finish state start (Signature binding)
+  | Lower "foreign" when peek_at state 2 = Symbol ":" -> (
+      advance state;
+      match peek state with
+      | Lower name ->
+          fail state
+            ("foreign " ^ name
+           ^ " needs a capability or the trusted_pure marker")
+      | _ -> fail_expected state "a binding name")
   | Keyword "class" -> class_declaration state start
   | Keyword "instance" ->
       advance state;

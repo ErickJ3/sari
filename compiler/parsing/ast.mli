@@ -71,6 +71,7 @@ and signature_fields = {
   subject : name;
   context : type_ list;
   signature_type : type_;
+  symbol : name option;
 }
 
 type declaration = declaration_kind node
@@ -100,6 +101,7 @@ and definition =
 type import = { module_name : path; alias : name option }
 type file = { imports : import list; declarations : declaration list }
 
+val foreign_operations : signature list -> bool
 val show : file -> string
 val dotted : string list -> string
 val quote : string -> string

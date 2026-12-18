@@ -429,7 +429,7 @@ let declaration env (declaration : declaration) =
       | Fields fields ->
           List.iter (fun (_, field) -> type_ env variables field) fields
       | Primitive ->
-          if not env.module_.std then
+          if env.module_.origin <> Standard then
             report env name.span ("type " ^ name.value ^ " has no definition"))
   | Capability { operations; _ } -> List.iter (signature env) operations
   | Class { name; methods; _ } ->
@@ -521,13 +521,7 @@ let resolve ~prelude ~all_fields ~std_names module_ =
 
 (* Loads the program and resolves its names. The modules of the roots come
    first, in their order, the others follow, the standard ones included. *)
-let program ?(std = Std_modules.modules) ?(packages = fun _ -> [])
-    ?(buffer = fun _ -> None) ?root roots =
-  let root =
-    match root with
-    | Some root -> root
-    | None -> Filename.dirname (fst (List.hd roots))
-  in
+let resolve_roots ~std ~packages ~buffer ~root roots =
   let prelude, modules = load ~std ~packages ~buffer ~root roots in
   List.iter build_interface modules;
   let reach root =
@@ -587,6 +581,22 @@ let program ?(std = Std_modules.modules) ?(packages = fun _ -> [])
       resolve ~prelude ~all_fields:(all_fields module_)
         ~std_names:(List.map fst std) module_)
     modules
+
+let program ?(std = Std_modules.modules) ?(packages = fun _ -> [])
+    ?(buffer = fun _ -> None) ?root roots =
+  let root =
+    match root with
+    | Some root -> root
+    | None -> Filename.dirname (fst (List.hd roots))
+  in
+  resolve_roots ~std ~packages ~buffer ~root
+    (List.map (fun file -> File file) roots)
+
+let providers roots =
+  resolve_roots ~std:Std_modules.modules
+    ~packages:(fun _ -> [])
+    ~buffer:(fun _ -> None)
+    ~root:"." roots
 
 let errors envs =
   List.map

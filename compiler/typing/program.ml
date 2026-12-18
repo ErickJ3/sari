@@ -148,6 +148,13 @@ let check_requirements requirements =
 
 let check_module g requirements (env : Resolve.env) : Typed.module_ =
   let here = env.module_.name in
+  let foreign = ref [] in
+  let binding trust signature symbol type_ =
+    if env.module_.origin <> User then
+      Option.iter
+        (fun item -> foreign := item :: !foreign)
+        (Foreign_binding.check env trust signature symbol type_)
+  in
   let names = ref [] in
   let checked g env context check = checked names g env context check in
   let rec walk declarations =
@@ -156,6 +163,14 @@ let check_module g requirements (env : Resolve.env) : Typed.module_ =
     | (declaration : declaration) :: rest -> (
         let keep typed rest = typed :: walk rest in
         match declaration.value with
+        | Signature
+            ({ value = { symbol = Some symbol; subject; _ }; _ } as signature)
+          ->
+            (match Hashtbl.find_opt g.values (qualify env subject.value) with
+            | Some (Function scheme) ->
+                binding Trusted_pure signature symbol scheme.type_
+            | _ -> ());
+            walk rest
         | Signature signature -> (
             let name = signature.value.subject.value in
             let rec take equations = function
@@ -277,7 +292,7 @@ let check_module g requirements (env : Resolve.env) : Typed.module_ =
                         (List.assoc_opt method_ info.methods))
                     groups
                 in
-                if not env.module_.std then
+                if env.module_.origin <> Standard then
                   List.iter
                     (fun (method_, _) ->
                       if
@@ -291,10 +306,23 @@ let check_module g requirements (env : Resolve.env) : Typed.module_ =
                     info.methods;
                 keep (Typed.Instance { class_; type_ = type_id; methods }) rest)
         | Capability { name; operations } ->
+            let id = qualify env name.value in
+            if foreign_operations operations then
+              List.iter
+                (fun (operation : signature) ->
+                  let schemes = Hashtbl.find g.capabilities id in
+                  match
+                    ( operation.value.symbol,
+                      List.assoc_opt operation.value.subject.value schemes )
+                  with
+                  | Some symbol, Some scheme ->
+                      binding (Operation id) operation symbol scheme.type_
+                  | _ -> ())
+                operations;
             keep
               (Typed.Capability
                  {
-                   name = qualify env name.value;
+                   name = id;
                    operations =
                      List.map
                        (fun (operation : signature) ->
@@ -331,7 +359,7 @@ let check_module g requirements (env : Resolve.env) : Typed.module_ =
         | Equation _ -> walk rest)
   in
   let declarations = walk env.module_.file.declarations in
-  { name = here; declarations; names = !names }
+  { name = here; declarations; foreign = List.rev !foreign; names = !names }
 
 let check_main g (env : Resolve.env) std_modules =
   List.iter
@@ -379,11 +407,7 @@ type result = {
   envs : Resolve.env list;
 }
 
-let package ?std ?packages ?buffer ?root ~entry roots =
-  let envs =
-    Timings.measure "loading" (fun () ->
-        Resolve.program ?std ?packages ?buffer ?root roots)
-  in
+let check_program ~entry roots envs =
   Timings.measure "typing" @@ fun () ->
   let g =
     {
@@ -407,7 +431,7 @@ let package ?std ?packages ?buffer ?root ~entry roots =
   let std_modules =
     List.filter_map
       (fun (env : Resolve.env) ->
-        if env.module_.std then Some env.module_.name else None)
+        if env.module_.origin = Standard then Some env.module_.name else None)
       envs
   in
   find_no_eq g ~std_modules;
@@ -419,6 +443,16 @@ let package ?std ?packages ?buffer ?root ~entry roots =
   let modules = List.map (check_module g requirements) envs in
   check_requirements !requirements;
   { files = Resolve.errors envs; modules; envs }
+
+let providers roots =
+  check_program ~entry:(fun _ -> false) [] (Resolve.providers roots)
+
+let package ?std ?packages ?buffer ?root ~entry roots =
+  let envs =
+    Timings.measure "loading" (fun () ->
+        Resolve.program ?std ?packages ?buffer ?root roots)
+  in
+  check_program ~entry roots envs
 
 let program ?std ?packages ?buffer ?root ?(entry = true) root_path root_source =
   package ?std ?packages ?buffer ?root

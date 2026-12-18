@@ -1,0 +1,6 @@
+(rule
+ (target inventory)
+ (action
+  (with-stdout-to
+   %{target}
+   (run %{exe:../../compiler/foreign/generate.exe}))))

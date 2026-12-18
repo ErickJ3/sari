@@ -69,4 +69,4 @@ let signature state =
         | _ -> fail_expected state "'=>' after the context")
     | _ -> ([], type_ state)
   in
-  finish state start { subject; context; signature_type }
+  finish state start { subject; context; signature_type; symbol = None }

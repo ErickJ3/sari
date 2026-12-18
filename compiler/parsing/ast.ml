@@ -71,6 +71,7 @@ and signature_fields = {
   subject : name;
   context : type_ list;
   signature_type : type_;
+  symbol : name option;
 }
 
 type declaration = declaration_kind node
@@ -224,15 +225,28 @@ and equation_sexp (equation : equation) =
   in
   node ~keep:2 "=" [ head; expression_sexp body ]
 
+let foreign_operations = function
+  | { value = { symbol = Some _; _ }; _ } :: _ -> true
+  | _ -> false
+
 let signature_sexp (signature : signature) =
-  let { subject; context; signature_type } = signature.value in
+  let { subject; context; signature_type; symbol } = signature.value in
   let context =
     match context with
     | [] -> []
     | constraints -> [ node "context" (List.map type_sexp constraints) ]
   in
-  node ~keep:2 "signature"
-    ((Atom subject.value :: context) @ [ type_sexp signature_type ])
+  match symbol with
+  | Some symbol ->
+      node ~keep:2 "binding"
+        [
+          Atom subject.value;
+          type_sexp signature_type;
+          Atom (quote symbol.value);
+        ]
+  | None ->
+      node ~keep:2 "signature"
+        ((Atom subject.value :: context) @ [ type_sexp signature_type ])
 
 let declaration_sexp (declaration : declaration) =
   match declaration.value with
@@ -264,7 +278,9 @@ let declaration_sexp (declaration : declaration) =
       in
       node ~keep:2 "type" (head :: items)
   | Capability { name; operations } ->
-      node ~keep:2 "capability"
+      node ~keep:2
+        (if foreign_operations operations then "foreign capability"
+         else "capability")
         (Atom name.value :: List.map signature_sexp operations)
   | Class { name; parameter; methods } ->
       node ~keep:3 "class"
@@ -279,6 +295,8 @@ let declaration_sexp (declaration : declaration) =
         (Atom (dotted class_name.value)
         :: type_sexp instance_type
         :: List.map equation_sexp equations)
+  | Signature ({ value = { symbol = Some _; _ }; _ } as binding) ->
+      node "foreign trusted_pure" [ signature_sexp binding ]
   | Signature signature -> signature_sexp signature
   | Equation equation -> equation_sexp equation
   | Test { description; body } ->

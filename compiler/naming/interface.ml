@@ -17,12 +17,14 @@ type interface = {
   fields : (string, unit) Hashtbl.t;
 }
 
+type origin = User | Standard | Private
+
 type module_ = {
   name : string;
   path : string;
   source : string;
   file : file;
-  std : bool;
+  origin : origin;
   errors : Diagnostic.t list ref;
   (* Each use of a local name, with the span of the binding it resolves to. *)
   local_uses : (Span.t * Span.t) list ref;
@@ -75,12 +77,19 @@ let rec pair_signatures module_ declarations =
   match declarations with
   | { value = Signature signature; _ } :: rest ->
       let subject = signature.value.subject in
-      let after = equations_named subject.value rest in
+      let after =
+        if signature.value.symbol = None then equations_named subject.value rest
+        else rest
+      in
       (match Hashtbl.find_opt values subject.value with
       | Some first -> duplicate module_ subject.span subject.value ~first
       | None ->
           Hashtbl.add values subject.value subject.span;
-          if after == rest && not module_.std then
+          if
+            after == rest
+            && signature.value.symbol = None
+            && module_.origin <> Standard
+          then
             error module_ subject.span
               ("signature of " ^ subject.value ^ " has no equations"));
       pair_signatures module_ after
@@ -96,6 +105,30 @@ let rec pair_signatures module_ declarations =
   | _ :: rest -> pair_signatures module_ rest
   | [] -> ()
 
+let check_origin module_ (declaration : declaration) =
+  let deny () =
+    let start = declaration.span.start in
+    error module_
+      { start; stop = start + String.length "foreign" }
+      "foreign declarations are only allowed in the bundled standard library"
+  in
+  match declaration.value with
+  | Signature { value = { symbol = Some _; _ }; _ } when module_.origin = User
+    ->
+      deny ()
+  | Capability { name; operations } when foreign_operations operations -> (
+      match module_.origin with
+      | User -> deny ()
+      | Standard ->
+          error module_ name.span
+            ("foreign capability " ^ name.value
+           ^ " is only allowed in a private provider")
+      | Private -> ())
+  | Instance { class_name; _ } when module_.origin = Private ->
+      error module_ class_name.span
+        "a private provider cannot declare instances"
+  | _ -> ()
+
 let build_interface module_ =
   let { values; constructors; types; fields; _ } = module_.interface in
   let declare_type (name : name) kind members =
@@ -105,6 +138,7 @@ let build_interface module_ =
   in
   List.iter
     (fun declaration ->
+      check_origin module_ declaration;
       match declaration.value with
       | Type { name; definition; _ } -> (
           declare_type name Type_kind [];

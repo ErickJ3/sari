@@ -4,6 +4,8 @@ type result = {
   envs : Resolve.env list;
 }
 
+val providers : Loader.root list -> result
+
 val program :
   ?std:(string * string) list ->
   ?packages:(string -> (string * string) list) ->

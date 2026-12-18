@@ -1,0 +1,32 @@
+(rule
+ (target fixture.ml)
+ (deps Host.sari)
+ (action
+  (with-stdout-to
+   %{target}
+   (run %{exe:../../std/embed.exe} --providers %{deps}))))
+
+(executable
+ (name generate)
+ (modules generate fixture)
+ (libraries foreign))
+
+(rule
+ (target inventory)
+ (action
+  (with-stdout-to
+   %{target}
+   (run %{exe:generate.exe}))))
+
+(rule
+ (alias runtest)
+ (action
+  (diff expected inventory)))
+
+(cram
+ (deps %{bin:sari} Host.sari))
+
+(test
+ (name binding_test)
+ (modules binding_test)
+ (libraries foreign))

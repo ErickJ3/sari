@@ -398,3 +398,19 @@ and write the lock at the package root.
   Steady
   $ test -e sub/Deep/Er/sari.lock
   [1]
+
+Neither a path dependency nor a fetched git module can bind C functions,
+even when imported under an alias.
+
+  $ mkdir foreign libpath libgit
+  $ echo 'package Local' > libpath/sari.pkg && echo 'package Remote' > libgit/sari.pkg
+  $ echo 'foreign trusted_pure sqrt : Float -> Float = "sqrt"' > libpath/Local.sari
+  $ cp libpath/Local.sari libgit/Remote.sari && repository libgit
+  $ printf 'package App\nrequire Local path "../libpath"\nrequire Remote git "file://%s/libgit" "main"\n' "$PWD" > foreign/sari.pkg
+  $ printf 'use Local as Host, Remote\nf : Float -> Float\nf x = Host.sqrt (Remote.sqrt x)\n' > foreign/main.sari
+  $ sari fetch foreign
+  $ sari check foreign/main.sari 2> errors
+  [1]
+  $ sed 's|.*/Remote.sari|Remote.sari|' errors | sort
+  Remote.sari:1:1: foreign declarations are only allowed in the bundled standard library
+  foreign/../libpath/Local.sari:1:1: foreign declarations are only allowed in the bundled standard library

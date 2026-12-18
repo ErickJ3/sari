@@ -119,7 +119,7 @@ let load ~packages ~root name =
     Loader.load ~std:Std_modules.modules ~packages
       ~buffer:(fun _ -> None)
       ~root
-      [ (path, "use " ^ name ^ "\n") ]
+      [ Loader.File (path, "use " ^ name ^ "\n") ]
   in
   match modules with
   | { imports = [ (_, Some found) ]; _ } :: _ -> Ok found

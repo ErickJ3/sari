@@ -77,11 +77,17 @@ let rec pattern_text state min (pattern : pattern) =
   Type_text.parenthesize_below min level text
 
 let signature_doc (signature : signature) =
-  let { subject; context; signature_type } = signature.value in
+  let { subject; context; signature_type; symbol } = signature.value in
   let head = subject.value ^ " : " in
   let body = Type_text.type_text 0 signature_type in
   match context with
-  | [] -> Text (head ^ body)
+  | [] ->
+      let suffix =
+        Option.fold ~none:""
+          ~some:(fun symbol -> " = " ^ quote symbol.value)
+          symbol
+      in
+      Text (head ^ body ^ suffix)
   | first :: rest ->
       let entry constraint_ =
         Group (Cat [ Line ""; Text (", " ^ Type_text.type_text 1 constraint_) ])
@@ -394,7 +400,9 @@ let declaration_doc state (declaration : declaration) =
   | Capability { name; operations } ->
       Cat
         [
-          Text ("capability " ^ name.value);
+          Text
+            ((if foreign_operations operations then "foreign " else "")
+            ^ "capability " ^ name.value);
           block state (List.map signature_item operations);
         ]
   | Class { name; parameter; methods } ->
@@ -418,6 +426,8 @@ let declaration_doc state (declaration : declaration) =
       | [] -> head
       | _ ->
           Cat [ head; block state (List.map (equation_item state) equations) ])
+  | Signature ({ value = { symbol = Some _; _ }; _ } as binding) ->
+      Cat [ Text "foreign trusted_pure "; signature_doc binding ]
   | Signature signature -> signature_doc signature
   | Equation equation -> equation_doc state equation
   | Test { description; body = result } ->
