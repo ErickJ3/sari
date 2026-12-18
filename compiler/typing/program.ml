@@ -404,13 +404,13 @@ let package ?std ?packages ?buffer ?root ~entry roots =
   List.iter (register g) envs;
   List.iter (register_signatures g) envs;
   List.iter (register_instances g) envs;
-  find_no_eq g;
   let std_modules =
     List.filter_map
       (fun (env : Resolve.env) ->
         if env.module_.std then Some env.module_.name else None)
       envs
   in
+  find_no_eq g ~std_modules;
   List.iteri
     (fun index (path, _) ->
       if entry path then check_main g (List.nth envs index) std_modules)

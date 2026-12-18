@@ -65,8 +65,9 @@ type globals = {
   (* The class, type and type variables of each well-formed instance, by
      module and declaration offset. *)
   heads : (string * int, string * string * string list) Hashtbl.t;
-  (* The types whose definition keeps them from having Eq whatever their
-     type arguments are, with the reason. *)
+  (* The types that have no Eq whatever their type arguments are, with the
+     reason: the standard Dict and Set, and types whose definition keeps
+     them from it. *)
   no_eq : (string, eq_failure) Hashtbl.t;
   (* The signature of each function, method and operation, by id, with the
      path of its module. An operation's id is its capability's, then its

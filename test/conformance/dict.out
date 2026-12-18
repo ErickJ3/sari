@@ -1,6 +1,6 @@
 ascending: size 15000, found 15000, missing True, height 20, balanced True
 descending: size 15000, found 15000, missing True, height 20, balanced True
-same pairs True True, same tree False
+same pairs True True
 persistent True True 15000
 equal True True False
 lengths True False False

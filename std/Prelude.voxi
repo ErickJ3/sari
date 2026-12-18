@@ -24,7 +24,8 @@ type Result a e
   = Ok a
   | Err e
 
--- Values that == compares.
+-- Values that == compares: every type that holds no function, handler, Dict
+-- or Set. Eq is built in, so no instance declares it.
 class Eq a
   equal : a -> a -> Bool
 

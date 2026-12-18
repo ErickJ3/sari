@@ -1,0 +1,7 @@
+type Dict k v = Dict k v
+
+mine : Dict Int Int -> Bool
+mine x = x == Dict 1 2
+
+standard : Bool
+standard = Set.member 1 Set.empty

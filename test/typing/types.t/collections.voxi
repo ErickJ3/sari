@@ -1,0 +1,87 @@
+use Dict as Map
+
+type Row =
+  data : Dict Int Int
+
+type Event
+  = Saved Row
+  | Dropped
+
+type Tag a = Tag Int
+
+type Wrap f = Wrap (f Int)
+
+type Tree
+  = Leaf
+  | Branch (List Tree) (Set Text)
+
+same : Eq a => a -> a -> Bool
+same a b = a == b
+
+direct : Dict Int Int -> Bool
+direct x = x == x
+
+unequal : Set Int -> Bool
+unequal x = x != x
+
+listed : List (Dict Int Int) -> Bool
+listed xs = xs == []
+
+paired : (Int, Set Int) -> Bool
+paired x = x == x
+
+field : Row -> Bool
+field r = r == r
+
+variant : Event -> Bool
+variant e = e == Dropped
+
+nested : List (Maybe (Dict Int Int)) -> Bool
+nested xs = xs == []
+
+generic : Dict Int Int -> Bool
+generic x = same x x
+
+maybe_set : Ord a => Maybe (Set a) -> Bool
+maybe_set m = m == Nothing
+
+aliased : Map.Dict Int Int -> Bool
+aliased x = x == x
+
+phantom : Tag (Dict Int Int) -> Bool
+phantom t = t == t
+
+partial : Wrap (Dict Int) -> Bool
+partial w = w == w
+
+recursive : Tree -> Bool
+recursive t = t == Leaf
+
+entries : Dict Int Int -> Bool
+entries x = Dict.to_list x == Dict.to_list x
+
+primitives : Int -> Text -> Bool
+primitives n t = n == n and t != t and 0.0 / 0.0 == 0.0 / 0.0
+
+type First =
+  x : Second
+  y : Dict Int Int
+
+type Second =
+  b : Set Int
+
+type Alpha =
+  x : Zeta
+  y : Int -> Int
+
+type Zeta =
+  z : Dict Int Int
+
+first : First -> Bool
+first v = v == v
+
+alpha : Alpha -> Bool
+alpha v = v == v
+
+values : Dict Int (Dict Int Int) -> Bool
+values d = Dict.equal d d

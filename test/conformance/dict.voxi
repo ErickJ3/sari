@@ -156,7 +156,7 @@ main _ =
   describe "descending" n descending
   up = count_up 0 4 Dict.empty
   down = count_down 3 Dict.empty
-  Console.print "same pairs {Dict.to_list up == Dict.to_list down} {Dict.to_list ascending == Dict.to_list descending}, same tree {up == down}"
+  Console.print "same pairs {Dict.to_list up == Dict.to_list down} {Dict.to_list ascending == Dict.to_list descending}"
   changed = Dict.insert 5 -1 ascending
   Console.print "persistent {Dict.get 5 ascending == Just 10} {Dict.get 5 changed == Just -1} {Dict.size changed}"
   Console.print "equal {Dict.equal up down} {Dict.equal ascending descending} {Dict.equal ascending changed}"
