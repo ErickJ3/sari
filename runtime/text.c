@@ -26,8 +26,9 @@ static int vx_text_is(V v, const char *bytes, int64_t len) {
   return vx_txt(v)->len == len && memcmp(vx_txt(v)->bytes, bytes, len) == 0;
 }
 
-/* Borrows its parts. */
-static V vx_concat(int n, const V *parts) {
+/* Borrows its parts. Text interpolations call vx_concat and vx_show_int at
+   every site; out of line they cost a call each but cut clang -O2 time. */
+__attribute__((noinline)) static V vx_concat(int n, const V *parts) {
   int64_t len = 0;
   for (int i = 0; i < n; i++) len += vx_txt(parts[i])->len;
   V t = vx_text_new(len);
@@ -62,7 +63,7 @@ static V vx_text_append(V a, V b) {
   return t;
 }
 
-static V vx_show_int(V v) {
+__attribute__((noinline)) static V vx_show_int(V v) {
   char buffer[24];
   int len = snprintf(buffer, sizeof buffer, "%lld", (long long)vx_int(v));
   return vx_text_of(buffer, (size_t)len);
