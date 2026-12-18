@@ -77,7 +77,12 @@ Every example with tests passes them.
   $ for example in ../../../examples/*.voxi; do voxi test $example; done
   ok a missing host is reported
   ok escapes keep braces and quotes
-  2 passed, 0 failed
+  ok pairs are trimmed and blank lines and comments skipped
+  ok a value keeps every = after the first
+  ok a line without = is reported by number
+  ok an empty key is reported by number
+  ok a malformed port is reported
+  7 passed, 0 failed
   ok a timeout is reported as dead
   1 passed, 0 failed
   ok areas add up
@@ -90,3 +95,20 @@ dead.
   $ voxi run ../../../examples/links.voxi https://example.org
   https://example.org  DEAD  network access is not available
   0 alive, 1 dead
+
+`config.voxi` reads `key=value` lines from the file named by its first
+argument and prints the host and port, or the first problem.
+
+  $ voxi run ../../../examples/config.voxi ../../../examples/settings.txt
+  example.org:8080
+
+  $ printf 'host=example.org\nport=http\n' > bad-port.txt
+  $ printf 'host=example.org\n\nport\n' > bad-line.txt
+  $ printf 'host=example.org\n=8080\n' > empty-key.txt
+  $ for file in bad-port.txt bad-line.txt empty-key.txt missing.txt; do voxi run ../../../examples/config.voxi $file; done
+  bad port: http
+  line 3: expected key=value
+  line 2: expected key=value
+  missing.txt: missing
+  $ voxi run ../../../examples/config.voxi
+  usage: config FILE
