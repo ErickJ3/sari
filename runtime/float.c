@@ -32,3 +32,21 @@ static int sr_double_order(double x, double y) {
 static int sr_float_order(V a, V b) {
   return sr_double_order(sr_double(a), sr_double(b));
 }
+
+static V sr_float_sqrt(V x) { return sr_mkfloat(sqrt(sr_double(x))); }
+static V sr_float_is_nan(V x) { return SR_BOOL(isnan(sr_double(x))); }
+
+static V sr_float_integer(double x) {
+  if (x >= -0x1p63 && x < 0x1p63) return sr_just(sr_mkint((int64_t)x));
+  return SR_ENUM(SR_TAG_NOTHING);
+}
+
+static V sr_float_round(V x) { return sr_float_integer(round(sr_double(x))); }
+static V sr_float_floor(V x) { return sr_float_integer(floor(sr_double(x))); }
+static V sr_float_ceil(V x) { return sr_float_integer(ceil(sr_double(x))); }
+
+static V sr_float_fixed(V places, V x) {
+  char buffer[SR_FIXED_SIZE];
+  int len = sr_format_fixed(buffer, sr_int(places), sr_double(x));
+  return sr_text_of(buffer, (size_t)len);
+}

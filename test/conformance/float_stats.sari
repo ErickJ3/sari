@@ -1,0 +1,57 @@
+integer : Maybe Int -> Text
+integer value =
+  when value is
+    Just n -> "{n}"
+    Nothing -> "none"
+
+report : Console => Float -> ()
+report x =
+  Console.print "{Float.fixed 3 x} {Float.is_nan x} {integer (Float.round x)} {integer (Float.floor x)} {integer (Float.ceil x)}"
+
+main : Console => List Text -> ()
+main _ =
+  inf = 1.0 / 0.0
+  nan = Float.sqrt -1.0
+  limit = Float.from_int 9223372036854775807
+  inputs = [
+    0.0,
+    -0.0,
+    Float.sqrt -0.0,
+    Float.sqrt 2.0,
+    Float.sqrt inf,
+    nan,
+    0.0 / 0.0,
+    -1.0 / 0.0,
+    0.49999999999999994,
+    0.5,
+    -0.5,
+    2.5,
+    -2.5,
+    3.5,
+    -3.5,
+    1.25,
+    -1.25,
+    0.00000000000000000001,
+    -0.00000000000000000001,
+    limit - 1024.0,
+    limit,
+    0.0 - limit,
+    0.0 - limit - 2048.0
+  ]
+  List.each report inputs
+  List.each (\x -> Console.print
+    "{Float.fixed 0 x} {Float.fixed 1 x} {Float.fixed 2 x}") [
+    2.5,
+    -3.5,
+    1.25,
+    -1.75,
+    0.125,
+    -0.375,
+    9.999
+  ]
+  Console.print (Float.fixed -1 2.5)
+  Console.print (Float.fixed 60 0.1)
+  Console.print "{Text.byte_length (Float.fixed 9223372036854775807 1.0)}"
+  large = Maybe.with_default 0.0 (Text.Parse.float "1e308")
+  Console.print (Float.fixed 1074 large)
+  Console.print (Float.fixed 1074 (0.0 - large))

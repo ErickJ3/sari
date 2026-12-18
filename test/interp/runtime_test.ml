@@ -35,3 +35,29 @@ main _ =
   in
   let modules = (Program.program "discard.sari" source).modules in
   if Eval.run_main modules [] <> 0 then failwith "Process.Discard"
+
+let () =
+  let open Value in
+  let call name args = apply (List.assoc name Primitives.primitives) args in
+  let check name args expected =
+    if not (Primitives.equal (call name args) expected) then (
+      Printf.eprintf "FAIL %s\n" name;
+      exit 1)
+  in
+  check "Float.sqrt" [ Float 9. ] (Float 3.);
+  check "Float.is_nan" [ call "Float.sqrt" [ Float (-1.) ] ] (bool true);
+  check "Float.round" [ Float (-2.5) ] (!just (Int (-3L)));
+  check "Float.floor" [ Float (-1.25) ] (!just (Int (-2L)));
+  check "Float.ceil" [ Float (-1.25) ] (!just (Int (-1L)));
+  List.iter
+    (fun name ->
+      check name [ Float (-0x1p63) ] (!just (Int Int64.min_int));
+      List.iter
+        (fun x -> check name [ Float x ] !nothing)
+        [ Float.nan; Float.infinity; Float.neg_infinity; 0x1p63 ])
+    [ "Float.round"; "Float.floor"; "Float.ceil" ];
+  check "Float.fixed" [ Int 2L; Float 0.125 ] (Text "0.12");
+  check "Float.fixed" [ Int Int64.min_int; Float (-0.) ] (Text "-0");
+  check "Float.fixed"
+    [ Int Int64.max_int; Float (-.Float.max_float) ]
+    (Text (Printf.sprintf "%.1074f" (-.Float.max_float)))
