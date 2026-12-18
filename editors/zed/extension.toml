@@ -1,0 +1,12 @@
+id = "voxi"
+name = "Voxi"
+version = "0.1.0"
+schema_version = 1
+description = "Voxi language support"
+repository = "https://github.com/ErickJ3/voxi"
+authors = ["Erick Jesus"]
+
+[grammars.voxi]
+repository = "https://github.com/ErickJ3/voxi"
+rev = "f02e7787d6d30a7421a717c174f38afe592e6cda"
+path = "editors/tree-sitter-voxi"
