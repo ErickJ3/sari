@@ -1,0 +1,31 @@
+commit   a9004a4
+date     2026-12-18 07:29 UTC
+machine  Apple M1 Pro, arm64
+os       Darwin 27.2.0
+cc       Apple clang version 21.0.0 (clang-2100.5.3.3)
+package  50 modules of 200 lines, 10153 lines in all
+
+Seconds are the total that VOXI_TIMINGS reports, the best of 3 runs except
+check-cold. Memory is the peak resident set size in KiB of voxi and the C
+compiler, and heap the peak heap of voxi in MiB. Each phase is in seconds;
+loads counts the programs loaded, and c_bytes the size of the emitted C.
+
+case           seconds      kib   heap  loading   typing lowering emission       cc  loads   c_bytes
+check-cold      0.4028    72368   60.1   0.3233   0.0769        -        -        -     52         -
+check           0.3998    72368   60.1   0.3207   0.0768        -        -        -     52         -
+check-leaf      0.4210    72400   60.1   0.3390   0.0790        -        -        -     52         -
+check-shared    0.4323    72384   60.1   0.3471   0.0817        -        -        -     52         -
+build          12.6086   627424   21.7   0.0658   0.0117   0.0301   0.0176  12.4820      1   1915733
+single-check    0.0021    10128    1.0   0.0013   0.0006        -        -        -      1         -
+single-build    0.3954    71040    1.2   0.0013   0.0005   0.0010   0.0006   0.3913      1    129570
+
+LSP refreshes, the best of 3 sessions: documents rechecked of those open.
+
+event         rechecked   open  seconds
+open-main             1      1   0.0703
+open-shared           2      2   0.0672
+open-root             3      3   0.0677
+open-other            4      4   0.0764
+open-leaf             5      5   0.0867
+edit-leaf             5      5   0.0858
+edit-shared           5      5   0.0858

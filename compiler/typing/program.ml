@@ -337,8 +337,10 @@ type result = {
 
 let program ?std ?packages ?buffer ?root ?(entry = true) root_path root_source =
   let envs =
-    Resolve.program ?std ?packages ?buffer ?root root_path root_source
+    Timings.measure "loading" (fun () ->
+        Resolve.program ?std ?packages ?buffer ?root root_path root_source)
   in
+  Timings.measure "typing" @@ fun () ->
   let g =
     {
       types = Hashtbl.create 64;

@@ -491,3 +491,27 @@ lines `voxi doc Text` prints for `slice`.
   slice : Int -> Int -> Text -> Maybe Text
   $ grep -cFe "$(awk '{ gsub(/"/, "\\\""); printf "%s%s", (NR > 1 ? "\\n" : ""), $0 }' slice)" hover
   1
+
+With VOXI_TIMINGS set, the server prints on standard error how long each
+refresh took and how many of the open documents it rechecked, then at exit
+the total time of each phase.
+
+  $ export VOXI_TIMINGS=1
+  $ session <<'JSON' | grep '^stderr' | sed -E 's/ [0-9.]+ / N /'
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"initialized","params":{}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/one.voxi","text":"one : Int\none = 1\n"}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/two.voxi","text":"two : Int\ntwo = 2\n"}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file://ROOT/one.voxi","version":2},"contentChanges":[{"text":"one : Int\none = 3\n"}]}}
+  > {"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  stderr: timing refresh N s rechecked 1 of 1 documents
+  stderr: timing refresh N s rechecked 2 of 2 documents
+  stderr: timing refresh N s rechecked 2 of 2 documents
+  stderr: timing loading N s 5 calls
+  stderr: timing typing N s 5 calls
+  stderr: timing refresh N s 3 calls
+  stderr: timing total N s
+  stderr: timing peak-heap N MiB
+  $ unset VOXI_TIMINGS

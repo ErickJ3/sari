@@ -1,3 +1,4 @@
 (library
  (name parsing)
- (wrapped false))
+ (wrapped false)
+ (libraries unix))

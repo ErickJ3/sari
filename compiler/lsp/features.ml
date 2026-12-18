@@ -141,7 +141,13 @@ let refresh state =
       (List.of_seq (Hashtbl.to_seq_values state.documents))
   in
   List.iter (fun document -> document.analysis <- None) documents;
-  List.iter (publish state) documents
+  let stale =
+    List.filter (fun document -> Option.is_none document.analysis) documents
+  in
+  Timings.measure_each "refresh"
+    (Printf.sprintf "rechecked %d of %d documents" (List.length stale)
+       (List.length documents))
+    (fun () -> List.iter (publish state) documents)
 
 let children (expression : Typed.expression) =
   let bodies clauses =

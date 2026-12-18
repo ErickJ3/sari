@@ -59,6 +59,8 @@ Test flags: --filter TEXT runs only the tests whose name contains TEXT, and
 Build flags: --debug checks memory at run time, --emit-c keeps the C file,
 --emit-ir and --emit-rc print the intermediate code and stop.
 The C compiler is $CC, or cc when CC is not set.
+With VOXI_TIMINGS set, every command prints the wall time of each compiler
+phase on standard error.
 Without DIR, fetch and update work on the package that encloses the current
 directory.
 ```

@@ -61,3 +61,34 @@ _build/default/bin/main.exe run bench/jsonencode/main.voxi 100000
 ```
 
 `textbuild` cannot check the length of what it builds, since `Text` has no length function yet.
+
+## Compile time
+
+`bench/compile/` measures how long the compiler takes to check and build a package, and how long the language server takes to refresh after an edit. After `dune build`, from the repository root:
+
+```sh
+sh bench/compile/run.sh
+```
+
+`bench/compile/generate.sh DIR [MODULES [LINES]]` writes a package to `DIR/package`: `MODULES` modules `Lib/M1` to `Lib/MN` (50 by default) of about `LINES` lines each (200 by default), a module `Shared` of the same size that every one of them uses, and a `main` that uses them all. Each `Lib/Mi` also uses its parent `Lib/M(i/2)`, so the modules form a binary tree, and those above `N/2`, such as `Lib/MN`, are leaves that only `main` uses. It also writes a single file, `DIR/single.voxi`, of about `LINES` lines. Every file is in the canonical layout.
+
+The runner generates the package in a temporary directory and runs `voxi` on it with `VOXI_TIMINGS=1`, which makes `voxi` print the wall time of each phase (loading, typing, lowering, emission and `cc`), its total and its peak heap on standard error. It records, for each case, the total in seconds, the peak resident set size in KiB of `voxi` and the C compiler it ran, the peak heap of `voxi` in MiB, each phase in seconds, how many programs were loaded and, for a build, the size of the emitted C in bytes:
+
+- `check-cold`: the first `voxi check` of the package after it was written, one run.
+- `check`: `voxi check` again, the best of 3 runs.
+- `check-leaf` and `check-shared`: `voxi check` after adding a function to the leaf `Lib/MN` or to `Shared`, the best of 3 edits.
+- `build`: `voxi build --emit-c` of the package's `main`, the best of 3 runs.
+- `single-check` and `single-build`: the same for the single file.
+
+Then it runs 3 sessions of `voxi lsp`, driven by `test/lsp/lsp_frame.exe`, which open `main.voxi`, `Shared.voxi`, `Lib/M1.voxi`, `Lib/M(N-1).voxi` and `Lib/MN.voxi` one after another, then change `Lib/MN.voxi` and then `Shared.voxi`. For each of these events it records how many open documents the server checked again and how long the refresh took, the best of the 3 sessions.
+
+It writes `bench/results/compile/COMMIT.txt`, named and headed like the results of the runtime suite, and compares it with the results of the most recent earlier commit in that directory: for each case the new time, memory and C size divided by the old, and for each LSP event the time divided by the old and the documents rechecked before and after. To compare a change with its parent, run the command on the parent, then on the change.
+
+The options are:
+
+- `--results DIR` writes and compares results in `DIR` instead of `bench/results/compile/`.
+- `--modules N` and `--lines N` change the size of the package and the files.
+
+`VOXI` names the compiler and `LSP_FRAME` the session driver. They default to `_build/default/bin/main.exe` and `_build/default/test/lsp/lsp_frame.exe`.
+
+`compile.t` checks that the generated package and file check, are in the canonical layout and run, and that `VOXI_TIMINGS` prints the expected phases.
