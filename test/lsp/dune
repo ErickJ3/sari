@@ -10,3 +10,8 @@
 
 (cram
  (deps %{bin:voxi} lsp_frame.exe))
+
+(test
+ (name position_test)
+ (modules position_test)
+ (libraries lsp parsing))

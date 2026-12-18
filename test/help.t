@@ -14,6 +14,10 @@
     lsp                          serve the language server on stdin and stdout
     --help, -h                   print this help
   
+  Errors show their source line and an underline when standard error is a
+  terminal, one line each otherwise; --rich-errors or --short-errors before the
+  command forces either form.
+  
   Build flags: --debug checks memory at run time, --emit-c keeps the C file,
   --emit-ir and --emit-rc print the intermediate code and stop.
   The C compiler is $CC, or cc when CC is not set.
