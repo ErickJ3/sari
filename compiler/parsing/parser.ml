@@ -147,8 +147,10 @@ let file state =
       "expected a declaration, found end of file";
   { imports = List.rev imports; declarations = List.rev declarations }
 
-let parse source =
-  let { Lexer.tokens; errors = lexical_errors; _ } = Lexer.tokenize source in
+let parse ~path source =
+  let { Lexer.tokens; errors = lexical_errors; _ } =
+    Lexer.tokenize ~path source
+  in
   let state =
     {
       tokens = Array.of_list tokens;
@@ -157,6 +159,9 @@ let parse source =
       errors = ref [];
       wildcards = ref [];
       end_of_input = "end of file";
+      path;
+      source;
+      quiet_lines = ref [];
     }
   in
   let file = file state in
@@ -165,6 +170,14 @@ let parse source =
     !(state.wildcards);
   let errors =
     List.stable_sort Diagnostic.by_start
-      (lexical_errors @ List.rev !(state.errors))
+      (lexical_errors
+      @ List.filter
+          (fun ({ span; _ } : Diagnostic.t) ->
+            not
+              (List.exists
+                 (fun (quiet : Span.t) ->
+                   span.start >= quiet.start && span.start < quiet.stop)
+                 !(state.quiet_lines)))
+          (List.rev !(state.errors)))
   in
   (file, errors)

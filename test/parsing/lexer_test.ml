@@ -1,7 +1,7 @@
 let failures = ref 0
 
 let check name source expected_tokens expected_errors =
-  let { Lexer.tokens; errors; _ } = Lexer.tokenize source in
+  let { Lexer.tokens; errors; _ } = Lexer.tokenize ~path:"test.voxi" source in
   let actual_tokens =
     String.concat " " (List.map (fun (token, _) -> Token.show token) tokens)
   in
@@ -48,16 +48,19 @@ let () =
     [];
 
   check "lexing continues after each error" "a = \"oops\nb = 1 ; c\n\tz\n"
-    "a = NEWLINE b = 1 c z EOF"
+    "a = NEWLINE b = 1 c INDENT z DEDENT EOF"
     [
       "unterminated text";
       "unexpected character";
       "tabs are not allowed, indent with spaces";
     ];
 
-  check "a dedent to an unknown level is reported" "a =\n    b\n  c\n"
-    "a = INDENT b DEDENT NEWLINE c EOF"
-    [ "indentation does not match an enclosing block" ];
+  check "a dedent between two levels stays in the inner block"
+    "a =\n    b\n  c\n" "a = INDENT b NEWLINE c DEDENT EOF"
+    [
+      "expected this line at column 5, like the rest of its block, or at \
+       column 1 to close the block";
+    ];
 
   check "a minus before a digit is a negative literal"
     "a = f -1 (-1) [-1, 2] -2.5\n" "a = f -1 ( -1 ) [ -1 , 2 ] -2.5 EOF" [];
@@ -91,7 +94,9 @@ let () =
         (fun (place, before, after, expected_tokens) ->
           let source = before ^ bytes ^ after in
           let offset = String.length before in
-          let { Lexer.tokens; errors; _ } = Lexer.tokenize source in
+          let { Lexer.tokens; errors; _ } =
+            Lexer.tokenize ~path:"test.voxi" source
+          in
           let actual_tokens =
             String.concat " "
               (List.map (fun (token, _) -> Token.show token) tokens)
@@ -131,12 +136,14 @@ let () =
   check "a valid non-ASCII character between tokens is unexpected"
     "a = \xE2\x82\xAC b\n" "a = b EOF" [ "unexpected character" ];
 
-  let { Lexer.tokens; _ } = Lexer.tokenize "try as" in
+  let { Lexer.tokens; _ } = Lexer.tokenize ~path:"test.voxi" "try as" in
   if List.map fst tokens <> Token.[ Keyword "try"; Keyword "as"; Eof ] then (
     incr failures;
     prerr_endline "FAIL try and as are keywords");
 
-  let { Lexer.comments; _ } = Lexer.tokenize "-- a\nx = 1 -- b\n" in
+  let { Lexer.comments; _ } =
+    Lexer.tokenize ~path:"test.voxi" "-- a\nx = 1 -- b\n"
+  in
   if comments <> Span.[ { start = 0; stop = 4 }; { start = 11; stop = 15 } ]
   then (
     incr failures;
@@ -145,7 +152,7 @@ let () =
   let example =
     In_channel.with_open_bin "../../examples/links.voxi" In_channel.input_all
   in
-  let { Lexer.errors; _ } = Lexer.tokenize example in
+  let { Lexer.errors; _ } = Lexer.tokenize ~path:"test.voxi" example in
   if errors <> [] then (
     incr failures;
     prerr_endline "FAIL examples/links.voxi has lexical errors");

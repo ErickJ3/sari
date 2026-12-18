@@ -5,7 +5,7 @@ let fail name details =
   Printf.eprintf "FAIL %s\n%s\n" name details
 
 let format name source =
-  match Formatter.format source with
+  match Formatter.format ~path:"test.voxi" source with
   | Ok output -> Some output
   | Error errors ->
       fail name
@@ -13,7 +13,7 @@ let format name source =
            (List.map (fun { Diagnostic.message; _ } -> "  " ^ message) errors));
       None
 
-let tree source = Ast.show (fst (Parser.parse source))
+let tree source = Ast.show (fst (Parser.parse ~path:"test.voxi" source))
 let sorted_comments source = List.sort compare (Formatter.comments source)
 
 let check_properties name source =
@@ -157,14 +157,14 @@ let () =
     \  , Clock.fixed 0\n\
     \  1 == 1\n";
   (let attachments source =
-     Comments.attachments source (fst (Parser.parse source))
+     Comments.attachments source (fst (Parser.parse ~path:"test.voxi" source))
    in
    let source = "f x =\n  if c then\n    -- a\n    a\n  else\n    b\n" in
    let moved = "f x =\n  if c then\n    a\n  else\n    -- a\n    b\n" in
    if attachments moved = attachments source then
      fail "a comment moved to another statement is detected" "");
 
-  (match Formatter.format "f = )\n" with
+  (match Formatter.format ~path:"test.voxi" "f = )\n" with
   | Error [ { message = "expected an expression, found ')'"; _ } ] -> ()
   | _ -> fail "a file that does not parse is refused" "");
 

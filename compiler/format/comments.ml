@@ -142,7 +142,7 @@ let sequence ?(final = false) state items =
 
    A formatted file must pair the same comments with the same items. *)
 let attachments source (file : file) =
-  let { Lexer.tokens; comments; _ } = Lexer.tokenize source in
+  let { Lexer.tokens; comments; _ } = Lexer.tokenize ~path:"" source in
   let stops =
     tokens
     |> List.filter_map (fun (_, (span : Span.t)) ->

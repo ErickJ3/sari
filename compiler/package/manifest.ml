@@ -69,7 +69,7 @@ let parse_manifest path =
   | _ -> fail (path ^ " is not a regular file")
   | exception Unix.Unix_error (Unix.ENOENT, _, _) -> ());
   let text = read path in
-  let { Lexer.tokens; errors; _ } = Lexer.tokenize text in
+  let { Lexer.tokens; errors; _ } = Lexer.tokenize ~path text in
   let at = at path text in
   List.iter (fun { Diagnostic.span; message; _ } -> at span message) errors;
   let literal (token, span) =

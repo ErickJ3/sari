@@ -9,6 +9,9 @@ type state = {
   errors : Diagnostic.t list ref;
   wildcards : Span.t list ref;
   end_of_input : string;
+  path : string;
+  source : string;
+  quiet_lines : Span.t list ref;
 }
 
 let peek state = fst state.tokens.(state.position)
@@ -37,6 +40,26 @@ let join (first : Span.t) (last : Span.t) =
 
 let report state span message =
   state.errors := Diagnostic.make span message :: !(state.errors)
+
+(* The layout column, counted from 1, of the line holding [offset], and
+   whether tabs indent it. *)
+let indentation state offset =
+  let line_start =
+    match String.rindex_from_opt state.source (offset - 1) '\n' with
+    | Some newline -> newline + 1
+    | None -> 0
+  in
+  let rec first index =
+    if
+      index < offset
+      && (state.source.[index] = ' ' || state.source.[index] = '\t')
+    then first (index + 1)
+    else index
+  in
+  let blanks =
+    String.sub state.source line_start (first line_start - line_start)
+  in
+  (Lexer.width blanks + 1, String.contains blanks '\t')
 
 let describe state = function
   | Token.Newline -> "end of line"
@@ -128,13 +151,48 @@ let attempt state item =
     synchronize state;
     None
 
+(* The lexer opens a block on any deeper line; only here is it known that
+   nothing asked for one. *)
+let unexpected_block state ~closing ~block_start =
+  let line = snd (token_at state 1) in
+  let expected, tabbed = indentation state block_start in
+  let note =
+    if closing = Token.Dedent then
+      [
+        {
+          Diagnostic.path = state.path;
+          span = { start = block_start; stop = block_start };
+          message = "the block starts here";
+        };
+      ]
+    else []
+  in
+  state.errors :=
+    {
+      Diagnostic.span = line;
+      message =
+        Printf.sprintf
+          "this line is indented deeper than the line before but nothing opens \
+           a block there; expected it at column %d, like the rest of the %s%s"
+          expected
+          (if closing = Token.Dedent then "block" else "file")
+          (Lexer.tab_columns tabbed);
+      related = note;
+    }
+    :: !(state.errors)
+
 let sequence state item ~closing =
+  let block_start = start state in
   let rec next items =
     match peek state with
     | Token.Newline ->
         advance state;
         parse_item items
     | token when token = closing || token = Eof -> List.rev items
+    | Indent ->
+        unexpected_block state ~closing ~block_start;
+        synchronize state;
+        next items
     | token ->
         report state (error_span state)
           ("expected end of line, found " ^ describe state token);
@@ -145,8 +203,38 @@ let sequence state item ~closing =
   in
   parse_item []
 
+let is_layout = function
+  | Token.Newline | Indent | Dedent | Eof -> true
+  | _ -> false
+
+(* The next line is not deeper than the one that needs a block. Whatever goes
+   wrong on that line is most likely the same mistake, so it is not reported. *)
+let fail_shallow_block state what =
+  let rec index_from at accepts =
+    if
+      at < Array.length state.tokens - 1
+      && not (accepts (fst state.tokens.(at)))
+    then index_from (at + 1) accepts
+    else at
+  in
+  let first = index_from state.position (fun token -> not (is_layout token)) in
+  let stop = index_from first is_layout in
+  state.quiet_lines :=
+    {
+      Span.start = (snd state.tokens.(first)).start;
+      stop = (snd state.tokens.(stop)).start;
+    }
+    :: !(state.quiet_lines);
+  let column, tabbed = indentation state state.last_stop in
+  fail state
+    (Printf.sprintf "%s on the next line, deeper than column %d%s" what column
+       (Lexer.tab_columns tabbed))
+
 let block state item =
-  expect state Token.Indent "an indented block";
+  (match peek state with
+  | Token.Newline | Dedent ->
+      fail_shallow_block state "expected an indented block"
+  | _ -> expect state Token.Indent "an indented block");
   let items = sequence state item ~closing:Token.Dedent in
   expect state Token.Dedent "end of block";
   items

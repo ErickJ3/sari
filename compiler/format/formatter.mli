@@ -1,2 +1,2 @@
 val comments : string -> string list
-val format : string -> (string, Diagnostic.t list) result
+val format : path:string -> string -> (string, Diagnostic.t list) result

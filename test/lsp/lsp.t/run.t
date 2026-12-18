@@ -331,3 +331,18 @@ prints it as a note on `<std>/Console.voxi`.
   loud.voxi:4:24: expected Text, found Int
   <std>/Console.voxi:2:11: note: Console.print declares this parameter type
   [1]
+
+A misplaced line in a block is published with the line where the block starts
+as related information.
+
+  $ session <<'JSON'
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"initialized","params":{}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/case.voxi","text":"f : Int -> Int\nf x =\n  when x is\n    0 -> 1\n   _ -> 2\n"}}}
+  > AWAIT 1
+  > {"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/case.voxi","diagnostics":[{"range":{"start":{"line":4,"character":3},"end":{"line":4,"character":4}},"severity":1,"source":"voxi","message":"expected this line at column 5, like the rest of its block, or at column 3 to close the block","relatedInformation":[{"location":{"uri":"file://ROOT/case.voxi","range":{"start":{"line":3,"character":4},"end":{"line":3,"character":4}}},"message":"the block starts here"}]}]}}
+  {"jsonrpc":"2.0","id":2,"result":null}

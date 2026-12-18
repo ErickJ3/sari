@@ -30,12 +30,28 @@ let is_name_character character =
 let ends_operand character =
   is_name_character character || String.contains "\")]" character
 
+let is_blank character = character = ' ' || character = '\t'
+
+let width indentation =
+  String.fold_left
+    (fun width blank -> if blank = '\t' then (width / 8 * 8) + 8 else width + 1)
+    0 indentation
+
+let tab_columns tabbed =
+  if tabbed then ", counting a tab to the next multiple of 8 columns" else ""
+
 let is_utf8_continuation character = Char.code character land 0xC0 = 0x80
 
-let tokenize source =
+let tokenize ~path source =
   let length = String.length source in
   let tokens = ref [] and errors = ref [] and comments = ref [] in
-  let indents = ref [ 0 ] and bracket_depth = ref 0 in
+  (* Each open block: its column, counted from 0, where its first line starts
+     and whether tabs indent that line. *)
+  let indents = ref [ (0, 0, false) ] and bracket_depth = ref 0 in
+  let indent_of () =
+    let column, _, _ = List.hd !indents in
+    column
+  in
   let peek index = if index < length then source.[index] else '\000' in
   let rec skip_while accepts index =
     if index < length && accepts source.[index] then
@@ -132,26 +148,65 @@ let tokenize source =
             report start stop "invalid UTF-8";
             (None, stop)
   in
-  let layout indent first_token at =
+  (* A line between two levels stays in the inner block, so that the parser
+     reads it where it most likely belongs and reports nothing more. *)
+  let misaligned at stop =
+    match !indents with
+    | (column, block_start, tabbed) :: (enclosing, _, enclosing_tabbed) :: _ ->
+        errors :=
+          {
+            Diagnostic.span = { start = at; stop };
+            message =
+              Printf.sprintf
+                "expected this line at column %d, like the rest of its block, \
+                 or at column %d to close the block%s"
+                (column + 1) (enclosing + 1)
+                (tab_columns (tabbed || enclosing_tabbed));
+            related =
+              [
+                {
+                  path;
+                  span = { start = block_start; stop = block_start };
+                  message = "the block starts here";
+                };
+              ];
+          }
+          :: !errors
+    | _ -> ()
+  in
+  let layout ~tabbed indent first_token at stop =
     let continues =
       Option.fold ~none:false ~some:continues_previous_line first_token
     in
+    let rec close_blocks () =
+      match !indents with
+      | (column, _, _) :: ((enclosing, _, _) :: _ as rest)
+        when indent < column && indent <= enclosing ->
+          indents := rest;
+          emit Token.Dedent at at;
+          close_blocks ()
+      | _ -> ()
+    in
     if !tokens <> [] then
-      if indent > List.hd !indents then (
+      if indent > indent_of () then (
         if not continues then (
-          indents := indent :: !indents;
+          indents := (indent, at, tabbed) :: !indents;
           emit Token.Indent at at))
       else (
-        while indent < List.hd !indents do
-          indents := List.tl !indents;
-          emit Token.Dedent at at
-        done;
-        if indent > List.hd !indents then
-          report at at "indentation does not match an enclosing block";
+        close_blocks ();
+        if indent < indent_of () && not tabbed then misaligned at stop;
         if not continues then emit Token.Newline at at)
   in
   let push (token, stop) start =
     Option.iter (fun token -> emit token start stop) token;
+    stop
+  in
+  (* A run of blanks holding tabs is one mistake. Indentation with tabs is
+     still read, a tab reaching the next multiple of 8 columns, so that the
+     lines after it keep their blocks. *)
+  let report_tabs index =
+    let stop = skip_while is_blank index in
+    report index stop "tabs are not allowed, indent with spaces";
     stop
   in
   let rec scan index =
@@ -165,25 +220,27 @@ let tokenize source =
           comments := { Span.start = index; stop } :: !comments;
           check_utf8 index stop;
           scan stop
-      | '\t' ->
-          report index (index + 1) "tabs are not allowed, indent with spaces";
-          scan (index + 1)
+      | '\t' -> scan (report_tabs index)
       | _ -> scan (push (read_token index) index)
   and start_line line_start =
-    let first = skip_while (( = ) ' ') line_start in
+    let first = skip_while is_blank line_start in
     if first < length then
       match source.[first] with
       | '\n' -> start_line (first + 1)
-      | '\r' | '\t' -> scan first
+      | '\r' -> scan first
       | '-' when peek (first + 1) = '-' -> scan first
       | _ ->
+          let indentation = slice line_start first in
+          let tabbed = String.contains indentation '\t' in
+          if tabbed then
+            ignore (report_tabs (String.index_from source line_start '\t'));
           let token, stop = read_token first in
-          layout (first - line_start) token first;
+          layout ~tabbed (width indentation) token first stop;
           scan (push (token, stop) first)
   in
   start_line 0;
   List.iter
-    (fun indent -> if indent > 0 then emit Token.Dedent length length)
+    (fun (indent, _, _) -> if indent > 0 then emit Token.Dedent length length)
     !indents;
   emit Token.Eof length length;
   {

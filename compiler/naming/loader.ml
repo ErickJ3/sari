@@ -53,7 +53,7 @@ let load ~std ~packages ~buffer root_path root_source =
   let rec load_module ~key ~name ~path ~std ~stack ?(root = root_directory)
       source =
     Hashtbl.replace package_roots path root;
-    let file, errors = Parser.parse source in
+    let file, errors = Parser.parse ~path source in
     let module_ =
       {
         name;
