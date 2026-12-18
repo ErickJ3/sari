@@ -1,11 +1,12 @@
 `voxi --help` and `voxi -h` list the commands by group on stdout and exit 0.
 
   $ voxi --help
-  usage: voxi [--rich-errors | --short-errors] COMMAND [ARGS...]
+  usage: voxi [--rich-errors | --short-errors] FILE [ARGS...]
+         voxi [--rich-errors | --short-errors] COMMAND [ARGS...]
   
   Run and check:
     check   type-check a file, or every source of a package
-    run     run the main of a file on the interpreter
+    run     run the main of a file on the interpreter, same as voxi FILE
     test    run the tests of a file or of a package
     build   compile a file to an executable with the C compiler
   

@@ -429,7 +429,8 @@ let commands =
   [
     command run "check" "type-check a file, or every source of a package"
       [ "FILE|DIR" ];
-    command run "run" "run the main of a file on the interpreter"
+    command run "run"
+      "run the main of a file on the interpreter, same as voxi FILE"
       [ "FILE [ARGS...]" ];
     command run "test" "run the tests of a file or of a package"
       [ "[--filter TEXT] [--list] FILE|DIR" ]
@@ -495,7 +496,8 @@ let help =
              else None)
            commands)
   in
-  "usage: voxi [--rich-errors | --short-errors] COMMAND [ARGS...]\n\n"
+  "usage: voxi [--rich-errors | --short-errors] FILE [ARGS...]\n\
+  \       voxi [--rich-errors | --short-errors] COMMAND [ARGS...]\n\n"
   ^ String.concat "\n" (List.map group [ "Run and check"; "Packages"; "Tools" ])
   ^ {|
 Errors show their source line and an underline when standard error is a
@@ -521,6 +523,10 @@ let command_help command =
 
 let find_command name =
   List.find_opt (fun command -> command.name = name) commands
+
+let names_program word =
+  Filename.check_suffix word ".voxi"
+  || (Sys.file_exists word && not (Sys.is_directory word))
 
 let usage_error message =
   prerr_string message;
@@ -605,4 +611,6 @@ let () =
   | name :: _ -> (
       match find_command name with
       | Some command -> usage_error (usage command)
+      | None when names_program name ->
+          run (run_program (List.tl arguments)) name
       | None -> usage_error ("voxi: unknown command " ^ name ^ "\n"))

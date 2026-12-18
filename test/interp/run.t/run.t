@@ -1,9 +1,43 @@
-`voxi run` type-checks a file, then runs its `main` with the arguments after
-the file name.
+`voxi FILE` type-checks a file, then runs its `main` with the arguments
+after the file name. Flags after the file belong to the program.
 
-  $ voxi run hello.voxi world "two words"
+  $ voxi hello.voxi world "two words"
   hello, world
   hello, two words
+  $ voxi hello.voxi --help
+  hello, --help
+  $ voxi --short-errors hello.voxi a
+  hello, a
+
+`voxi run FILE` is the explicit form, for a file named like a command. A
+word that names a command is always that command; a path to the same file
+runs it, with or without `.voxi`.
+
+  $ cp hello.voxi check
+  $ voxi check
+  usage: voxi check FILE|DIR
+  Run voxi --help for all commands.
+  [2]
+  $ voxi ./check one
+  hello, one
+  $ voxi run check two
+  hello, two
+
+A missing file ending in `.voxi` reports it missing; any other word that is
+not a command or a file, a directory among them, is an unknown command.
+
+  $ voxi missing.voxi
+  voxi: missing.voxi: No such file or directory
+  [1]
+  $ voxi missing
+  voxi: unknown command missing
+  Run voxi --help for all commands.
+  [2]
+  $ mkdir folder
+  $ voxi folder
+  voxi: unknown command folder
+  Run voxi --help for all commands.
+  [2]
 
 A file with errors does not run: they print as with `voxi check`, exit 1.
 
