@@ -6,7 +6,11 @@ description = "Voxi language support"
 repository = "https://github.com/ErickJ3/voxi"
 authors = ["Erick Jesus"]
 
+[language_servers.voxi]
+name = "voxi"
+languages = ["Voxi"]
+
 [grammars.voxi]
 repository = "https://github.com/ErickJ3/voxi"
-rev = "f02e7787d6d30a7421a717c174f38afe592e6cda"
+rev = "9b9d8581592fa3b4ac30d13c4e50374435ee45f4"
 path = "editors/tree-sitter-voxi"
