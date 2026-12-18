@@ -1,5 +1,3 @@
-use Net, Clock, Console, List
-
 type Status
   = Alive Int Clock.Duration
   | Dead Text

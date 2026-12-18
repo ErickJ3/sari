@@ -1,5 +1,3 @@
-use Console, Files
-
 describe : Result Text Files.Problem -> Text
 describe result =
   when result is

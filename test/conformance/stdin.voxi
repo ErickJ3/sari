@@ -1,5 +1,3 @@
-use Console, Stdin, Text
-
 shown : Result (Maybe Text) Stdin.Problem -> Text
 shown result =
   when result is

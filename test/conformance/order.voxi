@@ -1,5 +1,3 @@
-use Console
-
 capability Log
   write : Text -> ()
 

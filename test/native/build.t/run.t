@@ -16,7 +16,7 @@ directory.
 A file with errors is not built: they print as with `voxi check`, exit 1.
 
   $ voxi build broken.voxi
-  broken.voxi:4:24: expected Text, found Int
+  broken.voxi:2:24: expected Text, found Int
   <std>/Console.voxi:2:11: note: Console.print declares this parameter type
   [1]
 
@@ -81,8 +81,6 @@ A cell may have more than 255 fields, and a closure more than 255 captured
 values: `==` sees every field and every value is released.
 
   $ {
-  >   echo 'use Console'
-  >   echo
   >   printf 'type W = W'; for i in $(seq 0 255); do printf ' Int'; done; echo
   >   echo
   >   echo 'main : Console => List Text -> ()'
@@ -127,8 +125,6 @@ A native executable runs `main` on a 64 MiB stack, so non-tail calls nest at
 least 300,000 deep, as in the interpreter.
 
   $ cat > deep.voxi <<'VOXI'
-  > use Console
-  > 
   > sum : Int -> Int
   > sum 0 = 0
   > sum n = n + sum (n - 1)

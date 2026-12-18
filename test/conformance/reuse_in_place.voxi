@@ -1,5 +1,3 @@
-use Console
-
 type Tree = Leaf Int | Node Tree Tree
 type Pair = Pair Tree Tree
 type Other = Other Tree Tree

@@ -1,5 +1,3 @@
-use Console, Text.Parse as Parse
-
 class Shape a
   area : a -> Int
   stretch : Int -> a -> Int
@@ -37,7 +35,7 @@ loop square rectangle circle i total =
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{loop (Square 7) (Rectangle 3 5) (Circle 4) n 0}"
     Nothing -> Console.print "usage: dispatch SIZE"
 main _ = Console.print "usage: dispatch SIZE"

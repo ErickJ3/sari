@@ -1,5 +1,3 @@
-use Console
-
 main : Console => List Text -> Int
 main _ =
   Console.print "300 is out of range"

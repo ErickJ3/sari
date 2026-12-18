@@ -1,5 +1,3 @@
-use Console, Text.Parse as Parse
-
 type Expr
   = Val Int
   | Var
@@ -71,7 +69,7 @@ nest n e = nest (n - 1) (d e)
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{count (nest n (powr Var Var))}"
     Nothing -> Console.print "usage: deriv SIZE"
 main _ = Console.print "usage: deriv SIZE"

@@ -1,5 +1,3 @@
-use Stdout, Stderr, Text
-
 doubled : Int -> Text -> Text
 doubled times text = if times == 0 then text
   else doubled (times - 1) (text ++ text)

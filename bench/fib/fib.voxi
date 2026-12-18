@@ -1,5 +1,3 @@
-use Console, Text.Parse as Parse
-
 fib : Int -> Int
 fib 0 = 0
 fib 1 = 1
@@ -7,7 +5,7 @@ fib n = fib (n - 1) + fib (n - 2)
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{fib n}"
     Nothing -> Console.print "usage: fib SIZE"
 main _ = Console.print "usage: fib SIZE"

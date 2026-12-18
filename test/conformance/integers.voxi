@@ -1,5 +1,3 @@
-use Console
-
 arithmetic : Int -> Int -> Text
 arithmetic a b = "{a + b} {a - b} {a * b} {a / b} {a % b} {a * b + a - b}"
 

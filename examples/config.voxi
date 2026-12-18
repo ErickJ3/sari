@@ -1,5 +1,3 @@
-use Console, Files, List, Text, Text.Parse as Parse
-
 type Config =
   port : Int
   host : Text
@@ -52,7 +50,7 @@ field pairs name =
 port_of : List (Text, Text) -> Result Int Problem
 port_of pairs =
   text = try field pairs "port"
-  when Parse.int text is
+  when Text.Parse.int text is
     Just port ->
       if port > 0 and port < 65536 then Ok port
       else Err (Invalid "port" text)

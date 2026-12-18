@@ -1,5 +1,3 @@
-use Console, List, Text
-
 char : Int -> Text
 char code =
   when Text.from_scalar code is

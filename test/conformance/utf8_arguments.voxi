@@ -1,4 +1,2 @@
-use Console
-
 main : Console => List Text -> ()
 main _ = Console.print "never"

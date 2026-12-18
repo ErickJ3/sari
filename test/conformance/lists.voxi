@@ -1,5 +1,3 @@
-use Console, List
-
 type Point =
   x : Int
   y : Int

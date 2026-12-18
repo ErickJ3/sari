@@ -1,5 +1,3 @@
-use Console
-
 loop : Int
 loop = helper 1
 

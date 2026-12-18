@@ -229,6 +229,36 @@ expressions, such as `when` or `with`, has no hover.
   {"jsonrpc":"2.0","id":24,"result":null}
   {"jsonrpc":"2.0","id":99,"result":null}
 
+A file with no `use` reaches standard modules by their names: hover shows
+`Clock.Duration`, the capability `Net` of a context, `Dict`, `Net.get`,
+`Dict.insert` and `Net.Response`, and a call of `Net.get` without `Net` in the
+context is the usual error. A standard module has no file, so definition on
+`Net.get` finds nothing.
+
+  $ session <<'JSON'
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/plain.voxi","languageId":"voxi","version":1,"text":"type Report =\n  waited : Clock.Duration\n\nrecord : Net, Console => Text -> Dict Text Int -> Dict Text Int\nrecord url seen =\n  when Net.get url is\n    Ok response -> Dict.insert url response.code seen\n    Err problem ->\n      Console.print (Net.describe problem)\n      seen\n\nfetch : Text -> Result Net.Response Net.Problem\nfetch url = Net.get url\n"}}}
+  > {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/plain.voxi"},"position":{"line":1,"character":20}}}
+  > {"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/plain.voxi"},"position":{"line":3,"character":9}}}
+  > {"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/plain.voxi"},"position":{"line":3,"character":33}}}
+  > {"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/plain.voxi"},"position":{"line":5,"character":12}}}
+  > {"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/plain.voxi"},"position":{"line":6,"character":24}}}
+  > {"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/plain.voxi"},"position":{"line":11,"character":28}}}
+  > {"jsonrpc":"2.0","id":8,"method":"textDocument/definition","params":{"textDocument":{"uri":"file://ROOT/plain.voxi"},"position":{"line":5,"character":12}}}
+  > {"jsonrpc":"2.0","id":99,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/plain.voxi","diagnostics":[{"range":{"start":{"line":12,"character":12},"end":{"line":12,"character":19}},"severity":1,"source":"voxi","message":"Net.get needs capability Net, which is not in scope","relatedInformation":[{"location":{"uri":"file://ROOT/plain.voxi","range":{"start":{"line":11,"character":0},"end":{"line":11,"character":47}}},"message":"fetch does not list Net in its context"}]}]}}
+  {"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```voxi\ntype Duration =\n  millis : Int\n```"},"range":{"start":{"line":1,"character":11},"end":{"line":1,"character":25}}}}
+  {"jsonrpc":"2.0","id":3,"result":{"contents":{"kind":"markdown","value":"```voxi\ncapability Net\n```"},"range":{"start":{"line":3,"character":9},"end":{"line":3,"character":12}}}}
+  {"jsonrpc":"2.0","id":4,"result":{"contents":{"kind":"markdown","value":"```voxi\ntype Dict k v\n  = Leaf\n  | Node Color (Dict k v) k v (Dict k v)\n```"},"range":{"start":{"line":3,"character":33},"end":{"line":3,"character":37}}}}
+  {"jsonrpc":"2.0","id":5,"result":{"contents":{"kind":"markdown","value":"```voxi\nget : Text -> Result Response Problem\n```"},"range":{"start":{"line":5,"character":7},"end":{"line":5,"character":14}}}}
+  {"jsonrpc":"2.0","id":6,"result":{"contents":{"kind":"markdown","value":"```voxi\ninsert : Text -> Int -> Dict Text Int -> Dict Text Int\n```"},"range":{"start":{"line":6,"character":19},"end":{"line":6,"character":30}}}}
+  {"jsonrpc":"2.0","id":7,"result":{"contents":{"kind":"markdown","value":"```voxi\ntype Response =\n  code : Int\n  body : Text\n```"},"range":{"start":{"line":11,"character":23},"end":{"line":11,"character":35}}}}
+  {"jsonrpc":"2.0","id":8,"result":null}
+  {"jsonrpc":"2.0","id":99,"result":null}
+
 A variable of a `[x | xs]` pattern shows its element or list type, and so
 does a name inside a `[x | xs]` expression.
 
@@ -320,15 +350,15 @@ prints it as a note on `<std>/Console.voxi`.
   $ session <<'JSON'
   > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
   > {"jsonrpc":"2.0","method":"initialized","params":{}}
-  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/loud.voxi","text":"use Console\n\nmain : Console => List Text -> ()\nmain _ = Console.print 1\n"}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/loud.voxi","text":"main : Console => List Text -> ()\nmain _ = Console.print 1\n"}}}
   > {"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}
   > {"jsonrpc":"2.0","method":"exit","params":null}
   > JSON
   {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
-  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/loud.voxi","diagnostics":[{"range":{"start":{"line":3,"character":23},"end":{"line":3,"character":24}},"severity":1,"source":"voxi","message":"expected Text, found Int (Console.print declares this parameter type in the standard module Console)"}]}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/loud.voxi","diagnostics":[{"range":{"start":{"line":1,"character":23},"end":{"line":1,"character":24}},"severity":1,"source":"voxi","message":"expected Text, found Int (Console.print declares this parameter type in the standard module Console)"}]}}
   {"jsonrpc":"2.0","id":2,"result":null}
-  $ printf 'use Console\n\nmain : Console => List Text -> ()\nmain _ = Console.print 1\n' > loud.voxi && voxi check loud.voxi
-  loud.voxi:4:24: expected Text, found Int
+  $ printf 'main : Console => List Text -> ()\nmain _ = Console.print 1\n' > loud.voxi && voxi check loud.voxi
+  loud.voxi:2:24: expected Text, found Int
   <std>/Console.voxi:2:11: note: Console.print declares this parameter type
   [1]
 

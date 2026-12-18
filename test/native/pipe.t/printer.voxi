@@ -1,5 +1,3 @@
-use Console
-
 forever : Console => Int -> ()
 forever n =
   Console.print "line {n}"

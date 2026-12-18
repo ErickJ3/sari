@@ -1,5 +1,3 @@
-use Console, Clock, Timer
-
 measure : Timer => () -> Clock.Duration
 measure () =
   started = Timer.elapsed ()

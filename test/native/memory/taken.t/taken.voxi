@@ -1,5 +1,3 @@
-use Console
-
 type Pair =
   left : Text
   right : Text

@@ -85,8 +85,6 @@ neither needs a network nor links libcurl, and `--emit-c` says when the C
 file needs it.
 
   $ cat > offline.voxi <<'VOXI'
-  > use Console, Net
-  > 
   > main : Console => List Text -> ()
   > main _ =
   >   with Net.offline

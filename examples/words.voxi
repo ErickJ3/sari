@@ -1,5 +1,3 @@
-use Dict, List, Maybe, Stdin, Stdout, Stderr, Text
-
 type Problem
   = Usage
   | Unreadable Text

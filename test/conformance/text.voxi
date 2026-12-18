@@ -1,5 +1,3 @@
-use Console
-
 main : Console => List Text -> ()
 main _ =
   name = "Voxi"

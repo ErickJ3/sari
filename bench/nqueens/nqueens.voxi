@@ -1,5 +1,3 @@
-use Console, Text.Parse as Parse
-
 type Stack a
   = Empty
   | Push a (Stack a)
@@ -33,7 +31,7 @@ length (Push _ rest) total = length rest (total + 1)
 
 main : Console => List Text -> ()
 main [argument] =
-  when Parse.int argument is
+  when Text.Parse.int argument is
     Just n -> Console.print "{length (find_solutions n n) 0}"
     Nothing -> Console.print "usage: nqueens SIZE"
 main _ = Console.print "usage: nqueens SIZE"

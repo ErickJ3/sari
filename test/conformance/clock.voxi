@@ -1,5 +1,3 @@
-use Console, Clock
-
 main : Clock, Console => List Text -> ()
 main _ =
   started = Clock.now ()

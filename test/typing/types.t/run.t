@@ -9,8 +9,8 @@ A copy of links.voxi whose `line` prints, while its signature does not name
 `Console`, is rejected at the call.
 
   $ voxi check links.voxi
-  links.voxi:26:3: Console.print needs capability Console, which is not in scope
-  links.voxi:24:1: note: line does not list Console in its context
+  links.voxi:24:3: Console.print needs capability Console, which is not in scope
+  links.voxi:22:1: note: line does not list Console in its context
   [1]
 
 Naming `Net` without a `use` grants no capability: `Net.get` in a function
@@ -104,20 +104,20 @@ equations see the capabilities around it, not itself. An operation defined
 twice is a duplicate.
 
   $ voxi check capabilities.voxi
-  capabilities.voxi:8:13: Log.write needs capability Log, which is not in scope
-  capabilities.voxi:7:1: note: note does not list Log in its context
-  capabilities.voxi:14:15: logged needs capability Log, which is not in scope
-  capabilities.voxi:13:1: note: caller does not list Log in its context
-  capabilities.voxi:17:21: logged needs capability Log, which is not in scope
-  capabilities.voxi:16:1: note: valued does not list Log in its context
-  capabilities.voxi:24:3: handler for Log does not define flush
-  capabilities.voxi:30:15: expected (), found Int
-  capabilities.voxi:4:19: note: write declares this result type
-  capabilities.voxi:40:8: with needs a handler, found Int
-  capabilities.voxi:49:18: Console.print needs capability Console, which is not in scope
-  capabilities.voxi:46:1: note: loud does not list Console in its context
-  capabilities.voxi:61:5: duplicate declaration of write
-  capabilities.voxi:59:5: note: first declared here
+  capabilities.voxi:6:13: Log.write needs capability Log, which is not in scope
+  capabilities.voxi:5:1: note: note does not list Log in its context
+  capabilities.voxi:12:15: logged needs capability Log, which is not in scope
+  capabilities.voxi:11:1: note: caller does not list Log in its context
+  capabilities.voxi:15:21: logged needs capability Log, which is not in scope
+  capabilities.voxi:14:1: note: valued does not list Log in its context
+  capabilities.voxi:22:3: handler for Log does not define flush
+  capabilities.voxi:28:15: expected (), found Int
+  capabilities.voxi:2:19: note: write declares this result type
+  capabilities.voxi:38:8: with needs a handler, found Int
+  capabilities.voxi:47:18: Console.print needs capability Console, which is not in scope
+  capabilities.voxi:44:1: note: loud does not list Console in its context
+  capabilities.voxi:59:5: duplicate declaration of write
+  capabilities.voxi:57:5: note: first declared here
   [1]
 
 Classes are resolved by type: instances, defaults, constraints in the
@@ -146,12 +146,12 @@ A field is looked up in the record type of its target, once that type is
 known.
 
   $ voxi check records.voxi
-  records.voxi:12:30: expected Int, found Text
-  records.voxi:15:23: Point has no field height
-  records.voxi:18:18: Int has no field x
-  records.voxi:21:46: cannot tell which record has field x
-  records.voxi:29:17: expected Int, found Text
-  records.voxi:35:7: Point takes 2 arguments, found 1
+  records.voxi:10:30: expected Int, found Text
+  records.voxi:13:23: Point has no field height
+  records.voxi:16:18: Int has no field x
+  records.voxi:19:46: cannot tell which record has field x
+  records.voxi:27:17: expected Int, found Text
+  records.voxi:33:7: Point takes 2 arguments, found 1
   [1]
 
 `try` needs a `Result` with the same error type or a `Maybe`, returned by the
@@ -190,9 +190,9 @@ status, and may only require standard capabilities.
   [1]
 
   $ voxi check main.voxi
-  main.voxi:6:1: main must have type List Text -> () or List Text -> Int
-  main.voxi:6:17: main may only require standard capabilities, not Audit
-  main.voxi:6:24: main may only require standard capabilities, not Ord
+  main.voxi:4:1: main must have type List Text -> () or List Text -> Int
+  main.voxi:4:17: main may only require standard capabilities, not Audit
+  main.voxi:4:24: main may only require standard capabilities, not Ord
   [1]
 
 A test body is a `Bool`.
@@ -268,8 +268,8 @@ An instance that defines a method twice is a duplicate declaration.
 the declaration.
 
   $ voxi check deferred.voxi
-  deferred.voxi:27:11: try on Maybe Int needs the function to return Maybe a, found Int
-  deferred.voxi:33:10: with needs a handler, found a
+  deferred.voxi:25:11: try on Maybe Int needs the function to return Maybe a, found Int
+  deferred.voxi:31:10: with needs a handler, found a
   [1]
 
 One mistake gives one error: an unknown name, a missing instance, a wrong

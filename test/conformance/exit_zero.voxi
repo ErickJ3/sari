@@ -1,5 +1,3 @@
-use Console
-
 main : Console => List Text -> Int
 main _ =
   Console.print "done"

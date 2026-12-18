@@ -1,5 +1,3 @@
-use Console
-
 type Stack
   = Empty
   | Push Int Stack

@@ -1,5 +1,3 @@
-use Console, Stdin, Text
-
 count : Stdin => Int -> Int -> (Int, Int)
 count lines bytes =
   when Stdin.line () is

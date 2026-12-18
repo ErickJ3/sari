@@ -1,4 +1,4 @@
-use Console, List, Text.Parse as Parse
+use Text.Parse as Parse
 
 safe : Int -> Int -> List Int -> Bool
 safe _ _ [] = True
