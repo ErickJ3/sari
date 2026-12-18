@@ -32,6 +32,24 @@
 #define O_CLOEXEC 0
 #endif
 
+/* The runtime has two parts, joined by the definitions of the configuration:
+
+     runtime.h   value.c ... primitives.h   types, macros, inline helpers;
+                                            in every C unit of a program
+     owner.c     io.c ... main.c            shared state and cold helpers;
+                                            in exactly one unit
+
+   VX_DECL declares in runtime.h what owner.c, or net.c for Net and Fetch,
+   defines with VX_DEF. A program built as one unit defines VX_SINGLE_UNIT
+   and keeps all of it static, so that clang sees every helper as local. */
+#ifdef VX_SINGLE_UNIT
+#define VX_DECL static
+#define VX_DEF static
+#else
+#define VX_DECL extern
+#define VX_DEF
+#endif
+
 typedef uintptr_t V;
 
 _Static_assert(sizeof(V) == 8, "voxi needs a 64-bit target");
@@ -89,6 +107,12 @@ typedef struct {
   const char *bytes;
 } vx_text;
 
+static inline vx_text *vx_txt(V v) { return (vx_text *)v; }
+
+static int vx_text_is(V v, const char *bytes, int64_t len) {
+  return vx_txt(v)->len == len && memcmp(vx_txt(v)->bytes, bytes, len) == 0;
+}
+
 typedef V (*vx_code)(V self, V *args);
 
 /* A closure owns [count] captured values. Arity 0 is a thunk, run where it
@@ -110,7 +134,7 @@ typedef struct {
 #define VX_FALSE VX_ENUM(VX_TAG_FALSE)
 #define VX_BOOL(c) ((c) ? VX_TRUE : VX_FALSE)
 #ifdef VX_DEBUG
-static void vx_freed_use(const char *operation);
+VX_DECL void vx_freed_use(const char *operation);
 static inline V vx_live_cell(V v) {
   if (((vx_header *)v)->rc < 0) vx_freed_use("field read");
   return v;
@@ -138,8 +162,8 @@ static inline int vx_is_ptr(V v) { return (v & 7) == 0; }
 
 /* Every generated function and recursive runtime routine checks the stack
    on entry: below [vx_stack_limit] it reports the overflow. */
-static uintptr_t vx_stack_limit;
-static void vx_stack_overflow(void);
+VX_DECL uintptr_t vx_stack_limit;
+VX_DECL void vx_stack_overflow(void) __attribute__((noinline, cold));
 #define VX_CHECK_STACK()                                                       \
   do {                                                                         \
     if ((uintptr_t)__builtin_frame_address(0) < vx_stack_limit)               \

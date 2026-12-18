@@ -3,9 +3,11 @@
 static V *vx_constants[VX_CONSTANTS + 1];
 static int vx_constant_count;
 
-static void vx_keep_constant(V *slot) { vx_constants[vx_constant_count++] = slot; }
+VX_DEF void vx_keep_constant(V *slot) {
+  vx_constants[vx_constant_count++] = slot;
+}
 
-static void vx_constant_cycle(const char *name) {
+VX_DEF void vx_constant_cycle(const char *name) {
   char message[512];
   snprintf(message, sizeof message, "voxi: constant %s depends on itself\n",
            name);
@@ -15,6 +17,7 @@ static void vx_constant_cycle(const char *name) {
 #define VX_STACK_SIZE ((size_t)64 << 20)
 #define VX_STACK_MARGIN ((size_t)1 << 20)
 
+VX_DEF uintptr_t vx_stack_limit = 0;
 static V (*vx_entry)(V arguments);
 static V vx_arguments;
 
@@ -38,7 +41,7 @@ static void *vx_thread(void *unused) {
   return NULL;
 }
 
-static int vx_main(int argc, char **argv, V (*entry)(V)) {
+VX_DEF int vx_main(int argc, char **argv, V (*entry)(V)) {
   for (int i = 1; i < argc; i++)
     if (!vx_valid_utf8((const unsigned char *)argv[i], strlen(argv[i]))) {
       fprintf(stderr, "voxi: argument %d is not valid UTF-8\n", i);

@@ -3,3 +3,7 @@
   %{bin:voxi}
   (glob_files %{project_root}/examples/*.voxi)
   %{project_root}/examples/settings.txt))
+
+(cram
+ (applies_to units)
+ (deps %{project_root}/runtime/runtime.h %{project_root}/runtime/owner.c))

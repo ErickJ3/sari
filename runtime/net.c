@@ -29,14 +29,14 @@ static V vx_net_response(vx_http_result *result) {
   return response;
 }
 
-static V vx_net_get(V url) {
+VX_DEF V vx_net_get(V url) {
   vx_http_result result;
   vx_http_get(vx_txt(url)->bytes, (size_t)vx_txt(url)->len, vx_http_timeout(),
               &result);
   return vx_net_response(&result);
 }
 
-static V vx_fetch_get_all(V limit, V deadline, V requests) {
+VX_DEF V vx_fetch_get_all(V limit, V deadline, V requests) {
   int64_t most = vx_int(limit);
   if (most < 1)
     return vx_unary(VX_TAG_ERR, vx_unary(VX_TAG_BAD_LIMIT, vx_mkint(most)));

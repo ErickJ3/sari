@@ -1,0 +1,3 @@
+main : Console => List Text -> ()
+main arguments = List.each (\argument -> Console.print
+  "hello, {argument}") arguments

@@ -3,56 +3,34 @@
  (wrapped false))
 
 (rule
+ (target runtime.h)
+ (deps value.c memory.c call.c int.c float.c equal.c primitives.h)
+ (action
+  (with-stdout-to
+   %{target}
+   (cat %{deps}))))
+
+(rule
+ (target owner.c)
+ (deps io.c free.c text.c list.c bytes.c process.c handlers.c main.c)
+ (action
+  (with-stdout-to
+   %{target}
+   (cat %{deps}))))
+
+(rule
  (target runtime_source.ml)
- (deps
-  value.c
-  io.c
-  memory.c
-  call.c
-  int.c
-  float.c
-  text.c
-  equal.c
-  list.c
-  bytes.c
-  process.c
-  handlers.c
-  main.c
-  http.c
-  net.c)
+ (deps runtime.h owner.c http.c net.c)
  (action
   (with-stdout-to
    %{target}
    (progn
-    (echo "let source = {voxi_runtime|")
-    (cat value.c)
-    (echo "\n")
-    (cat io.c)
-    (echo "\n")
-    (cat memory.c)
-    (echo "\n")
-    (cat call.c)
-    (echo "\n")
-    (cat int.c)
-    (echo "\n")
-    (cat float.c)
-    (echo "\n")
-    (cat text.c)
-    (echo "\n")
-    (cat equal.c)
-    (echo "\n")
-    (cat list.c)
-    (echo "\n")
-    (cat bytes.c)
-    (echo "\n")
-    (cat process.c)
-    (echo "\n")
-    (cat handlers.c)
-    (echo "\n")
-    (cat main.c)
+    (echo "let header = {voxi_runtime|")
+    (cat runtime.h)
+    (echo "|voxi_runtime}\n")
+    (echo "let owner = {voxi_runtime|")
+    (cat owner.c)
     (echo "|voxi_runtime}\n")
     (echo "let net = {voxi_runtime|")
-    (cat http.c)
-    (echo "\n")
-    (cat net.c)
+    (cat http.c net.c)
     (echo "|voxi_runtime}\n")))))

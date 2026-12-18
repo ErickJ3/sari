@@ -1,16 +1,3 @@
-static V vx_unary(int tag, V v) {
-  V c = vx_con(0, tag, 1);
-  VX_F(c, 0) = v;
-  return c;
-}
-
-static V vx_cons(V token, V head, V tail) {
-  V c = vx_con(token, 0, 2);
-  VX_F(c, 0) = head;
-  VX_F(c, 1) = tail;
-  return c;
-}
-
 /* The head and tail of a cell the caller owns, which it gives up; a unique
    cell comes back as a token for the next cell. */
 static V vx_uncons(V cell, V *head, V *tail) {
@@ -23,7 +10,7 @@ static V vx_uncons(V cell, V *head, V *tail) {
   return 0;
 }
 
-static V vx_list_map(V f, V items) {
+VX_DEF V vx_list_map(V f, V items) {
   V result = VX_NIL, *end = &result;
   while (items != VX_NIL) {
     V x, rest;
@@ -39,7 +26,7 @@ static V vx_list_map(V f, V items) {
   return result;
 }
 
-static V vx_list_each(V f, V items) {
+VX_DEF V vx_list_each(V f, V items) {
   while (items != VX_NIL) {
     V x, rest;
     vx_free_token(vx_uncons(items, &x, &rest));
@@ -51,7 +38,7 @@ static V vx_list_each(V f, V items) {
   return VX_UNIT;
 }
 
-static V vx_list_fold(V f, V total, V items) {
+VX_DEF V vx_list_fold(V f, V total, V items) {
   while (items != VX_NIL) {
     V x, rest;
     vx_free_token(vx_uncons(items, &x, &rest));
@@ -63,7 +50,7 @@ static V vx_list_fold(V f, V total, V items) {
   return total;
 }
 
-static V vx_list_find(V f, V items) {
+VX_DEF V vx_list_find(V f, V items) {
   while (items != VX_NIL) {
     V x, rest;
     vx_free_token(vx_uncons(items, &x, &rest));
@@ -81,7 +68,7 @@ static V vx_list_find(V f, V items) {
   return VX_ENUM(VX_TAG_NOTHING);
 }
 
-static V vx_list_drop(V count, V items) {
+VX_DEF V vx_list_drop(V count, V items) {
   int64_t n = vx_int(count);
   vx_drop(count);
   while (n > 0 && items != VX_NIL) {
@@ -96,7 +83,7 @@ static V vx_list_drop(V count, V items) {
 
 /* The unique cells at the front of [a] are kept and linked to [b]; the
    first shared cell and those after it are copied. */
-static V vx_list_append(V a, V b) {
+VX_DEF V vx_list_append(V a, V b) {
   V *end = &a;
   while (*end != VX_NIL && vx_unique(*end)) {
     VX_IN_DEBUG(vx_reused++);
@@ -114,7 +101,7 @@ static V vx_list_append(V a, V b) {
   return a;
 }
 
-static V vx_parse_int(V text) {
+VX_DEF V vx_parse_int(V text) {
   const char *s = vx_txt(text)->bytes;
   int64_t len = vx_txt(text)->len, i = 0;
   int negative = len > 0 && s[0] == '-';
@@ -136,7 +123,7 @@ static int vx_is_digit(char c) { return c >= '0' && c <= '9'; }
 /* The JSON number grammar of RFC 8259, then strtod for the correctly rounded
    double. The grammar check keeps out what strtod would also take: spaces,
    '+', inf, nan, hex and a zero byte. */
-static V vx_parse_float(V text) {
+VX_DEF V vx_parse_float(V text) {
   const char *s = vx_txt(text)->bytes;
   int64_t len = vx_txt(text)->len, i = 0;
   if (i < len && s[i] == '-') i++;

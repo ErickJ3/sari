@@ -1,3 +1,6 @@
+VX_DECL void vx_abort(const char *message);
+VX_DECL void vx_free(V v) __attribute__((noinline));
+
 static size_t vx_cell_size(vx_header *h) {
   if (vx_is_con(h)) return sizeof(vx_obj) + h->count * sizeof(V);
   switch (h->tag) {
@@ -13,22 +16,13 @@ static size_t vx_cell_size(vx_header *h) {
 }
 
 #ifdef VX_DEBUG
-static int64_t vx_live, vx_allocated, vx_reused, vx_dups, vx_drops;
+VX_DECL int64_t vx_live, vx_allocated, vx_reused, vx_dups, vx_drops;
 #define VX_IN_DEBUG(statement) statement
 
 /* A freed cell is poisoned and never handed back to malloc: a stale pointer
    then always reaches a cell marked freed, never a newer cell at the same
    address. The memory stays taken until the program exits. */
 #define VX_FREED_RC INT32_MIN
-
-static void vx_freed_use(const char *operation) {
-  char message[128];
-  snprintf(message, sizeof message,
-           "voxi: internal error: %s of a freed object\n", operation);
-  vx_flush();
-  vx_write_all(2, message, strlen(message));
-  exit(4);
-}
 
 static inline void vx_check_live(vx_header *h, const char *operation) {
   if (h->rc < 0) vx_freed_use(operation);
@@ -62,7 +56,7 @@ static void vx_poison(vx_header *h) {
    read with memcpy so that alias analysis cannot move the header writes of
    the new cell above the read; a plain store writes it, because a memcpy
    there hides the type and costs 7% on floatmath. */
-static void *vx_pool[VX_POOL_WORDS + 1];
+VX_DECL void *vx_pool[VX_POOL_WORDS + 1];
 #endif
 
 static void *vx_malloc(size_t size, int tag) {
@@ -102,44 +96,6 @@ static void *vx_alloc(size_t size, int tag, int count) {
   h->tag = (uint16_t)tag;
   h->count = (uint16_t)count;
   return h;
-}
-
-/* Freeing walks an explicit stack, so a long list does not deepen the C
-   stack. */
-static V *vx_dead;
-static size_t vx_dead_len, vx_dead_cap;
-
-static void vx_push_dead(V v) {
-  if (vx_dead_len == vx_dead_cap) {
-    vx_dead_cap = vx_dead_cap ? 2 * vx_dead_cap : 256;
-    vx_dead = realloc(vx_dead, vx_dead_cap * sizeof(V));
-    if (!vx_dead) vx_abort("voxi: out of memory\n");
-  }
-  vx_dead[vx_dead_len++] = v;
-}
-
-static void vx_drop_child(V v) {
-  if (!vx_is_ptr(v)) return;
-  vx_header *h = (vx_header *)v;
-  VX_IN_DEBUG(vx_check_live(h, "drop"); if (h->rc > 0) vx_drops++);
-  if (h->rc > 1)
-    h->rc--;
-  else if (h->rc == 1)
-    vx_push_dead(v);
-}
-
-__attribute__((noinline)) static void vx_free(V v) {
-  size_t base = vx_dead_len;
-  vx_push_dead(v);
-  while (vx_dead_len > base) {
-    V o = vx_dead[--vx_dead_len];
-    vx_header *h = (vx_header *)o;
-    if (vx_is_con(h))
-      for (int i = 0; i < h->count; i++) vx_drop_child(VX_F(o, i));
-    else if (h->tag == VX_CLOSURE)
-      for (int i = 0; i < h->count; i++) vx_drop_child(VX_FREE(o, i));
-    vx_release(h);
-  }
 }
 
 /* Forced inline: clang otherwise calls vx_drop out of line, about 30% of
@@ -221,10 +177,37 @@ static V vx_just(V v) {
   return j;
 }
 
+static V vx_unary(int tag, V v) {
+  V c = vx_con(0, tag, 1);
+  VX_F(c, 0) = v;
+  return c;
+}
+
+static V vx_cons(V token, V head, V tail) {
+  V c = vx_con(token, 0, 2);
+  VX_F(c, 0) = head;
+  VX_F(c, 1) = tail;
+  return c;
+}
+
 static V vx_closure_new(vx_code code, int arity, int count) {
   vx_closure *c =
       vx_alloc(sizeof(vx_closure) + count * sizeof(V), VX_CLOSURE, count);
   c->code = code;
   c->arity = arity;
   return (V)c;
+}
+
+static V vx_text_new(int64_t len) {
+  vx_text *t = vx_alloc(sizeof(vx_text) + (size_t)len + 1, VX_TEXT, 0);
+  t->len = len;
+  t->bytes = (const char *)(t + 1);
+  ((char *)(t + 1))[len] = 0;
+  return (V)t;
+}
+
+static V vx_text_of(const char *bytes, size_t len) {
+  V t = vx_text_new((int64_t)len);
+  memcpy((char *)vx_txt(t)->bytes, bytes, len);
+  return t;
 }

@@ -1,3 +1,11 @@
+static int vx_text_order(V a, V b) {
+  vx_text *x = vx_txt(a), *y = vx_txt(b);
+  int64_t n = x->len < y->len ? x->len : y->len;
+  int c = memcmp(x->bytes, y->bytes, (size_t)n);
+  if (c != 0) return c < 0 ? -1 : 1;
+  return (x->len > y->len) - (x->len < y->len);
+}
+
 /* Structural equality, IEEE on every Float. Borrows both. */
 static int vx_eq(V a, V b) {
   VX_CHECK_STACK();
