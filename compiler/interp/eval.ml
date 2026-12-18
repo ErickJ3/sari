@@ -418,16 +418,20 @@ let run_main modules arguments =
   let p = load modules in
   match main_name modules with
   | None -> invalid_arg "Interp.run_main: no main"
-  | Some (name, implicits) -> (
+  | Some (name, implicits) ->
       let handler capability =
         let operations = (List.assoc capability handlers) () in
         Handler { capability; operations = (fun name -> named name operations) }
       in
       let main = Hashtbl.find p.globals name (List.map handler implicits) in
-      match apply main [ List (List.map (fun a -> Text a) arguments) ] with
-      | Int status when status >= 0L && status <= 255L -> Int64.to_int status
-      | Int _ -> 1
-      | _ -> 0)
+      Fun.protect
+        ~finally:(fun () -> try flush_output () with Unix.Unix_error _ -> ())
+        (fun () ->
+          match apply main [ List (List.map (fun a -> Text a) arguments) ] with
+          | Int status when status >= 0L && status <= 255L ->
+              Int64.to_int status
+          | Int _ -> 1
+          | _ -> 0)
 
 let tests (modules : Typed.module_ list) =
   let p = load modules in

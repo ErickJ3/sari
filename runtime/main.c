@@ -44,6 +44,7 @@ static int vx_main(int argc, char **argv, V (*entry)(V)) {
       fprintf(stderr, "voxi: argument %d is not valid UTF-8\n", i);
       return 1;
     }
+  signal(SIGPIPE, SIG_IGN);
   V arguments = VX_NIL;
   for (int i = argc - 1; i >= 1; i--)
     arguments = vx_cons(0, vx_text_of(argv[i], strlen(argv[i])), arguments);

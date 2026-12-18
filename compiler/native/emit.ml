@@ -296,6 +296,10 @@ let standard_tags =
     ("DENIED", "Files.Denied");
     ("FAILED", "Files.Failed");
     ("STDIN_FAILED", "Stdin.Failed");
+    ("STDOUT_CLOSED", "Stdout.Closed");
+    ("STDOUT_FAILED", "Stdout.Failed");
+    ("STDERR_CLOSED", "Stderr.Closed");
+    ("STDERR_FAILED", "Stderr.Failed");
   ]
 
 let source ~debug (lowered : Lower.output) fns =

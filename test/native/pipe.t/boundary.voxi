@@ -1,0 +1,32 @@
+use Stdout, Stderr, Text
+
+doubled : Int -> Text -> Text
+doubled times text = if times == 0 then text
+  else doubled (times - 1) (text ++ text)
+
+mark : Stderr => Text -> ()
+mark label =
+  when Stderr.write "[{label}]" is
+    _ -> ()
+
+write : Stdout => Text -> ()
+write text =
+  when Stdout.write text is
+    _ -> ()
+
+main : Stdout, Stderr => List Text -> ()
+main _ =
+  full = doubled 16 "a"
+  when Text.slice 1 (Text.length full) full is
+    Just short ->
+      write short
+      mark "wrote 65535"
+      write "a"
+      mark "wrote 1"
+      write (full ++ "a")
+      mark "wrote 65537"
+      write full
+      mark "wrote 65536"
+      when Stdout.flush () is
+        _ -> mark "flushed"
+    Nothing -> ()

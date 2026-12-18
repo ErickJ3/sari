@@ -1,0 +1,11 @@
+type Problem
+  = Closed
+  | Failed Text
+
+capability Stdout
+  write : Text -> Result () Problem
+  flush : () -> Result () Problem
+
+describe : Problem -> Text
+describe Closed = "closed"
+describe (Failed reason) = reason
