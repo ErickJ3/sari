@@ -297,7 +297,8 @@ let build_modules options path modules =
                   let libraries =
                     if Emit.uses_net main then Emit.net_flags else []
                   in
-                  Timings.measure "cc" (Cc.compile ~libraries ~c_file ~output))
+                  Timings.measure "cc"
+                    (Cc.compile ~libraries ~debug:options.debug ~c_file ~output))
             in
             match result with
             | Ok () -> 0
@@ -441,7 +442,7 @@ let commands =
       [ "[--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]" ]
       ~flags:
         [
-          ("--debug", "check memory at run time");
+          ("--debug", "check memory at run time, compiling the C at -O1");
           ("--emit-c", "keep the generated C file as OUT.c");
           ("--emit-ir", "print the intermediate code and stop");
           ("--emit-rc", "print the code with reference counting and stop");
