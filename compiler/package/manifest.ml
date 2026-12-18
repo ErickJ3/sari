@@ -29,6 +29,18 @@ let std_prefixes =
     (fun (name, _) -> List.hd (String.split_on_char '.' name))
     Std_modules.modules
 
+let check_package_name name =
+  match Lexer.tokenize ~path:"" name with
+  | { tokens = [ (Token.Upper upper, _); (Eof, _) ]; errors = []; _ }
+    when upper = name ->
+      if List.mem name std_prefixes then fail (name ^ " is a standard module")
+  | _ ->
+      fail
+        (Printf.sprintf
+           "%S is not a package name: it starts with an upper-case letter and \
+            holds only letters, digits and _"
+           name)
+
 let file_urls_allowed () = Sys.getenv_opt "VOXI_ALLOW_FILE_URLS" = Some "1"
 
 (* No whitespace, quotes, ; $ ` or control characters: a URL is copied into
