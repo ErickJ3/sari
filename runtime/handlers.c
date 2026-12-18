@@ -423,6 +423,89 @@ static V vx_dirs_create(V path) {
   return error ? vx_files_error(error) : vx_unary(VX_TAG_OK, VX_UNIT);
 }
 
+static V vx_process_failure(const vx_finished *f) {
+  const char *message = NULL;
+  int problem = vx_process_problem(f, &message);
+  if (f->outcome == VX_PROCESS_NO_DIRECTORY)
+    return vx_unary(VX_TAG_ERR,
+                    vx_unary(VX_TAG_PROCESS_DIRECTORY,
+                             problem == VX_PROBLEM_FAILED
+                                 ? vx_unary(VX_TAG_FAILED,
+                                            vx_text_of(message,
+                                                       strlen(message)))
+                                 : VX_ENUM(problem == VX_PROBLEM_MISSING
+                                               ? VX_TAG_MISSING
+                                               : VX_TAG_DENIED)));
+  if (problem == VX_PROBLEM_FAILED)
+    return vx_unary(VX_TAG_ERR,
+                    vx_unary(VX_TAG_PROCESS_FAILED,
+                             vx_text_of(message, strlen(message))));
+  return vx_unary(VX_TAG_ERR, VX_ENUM(problem == VX_PROBLEM_MISSING
+                                          ? VX_TAG_PROCESS_MISSING
+                                          : VX_TAG_PROCESS_DENIED));
+}
+
+static vx_span vx_span_of(V text) {
+  return (vx_span){vx_txt(text)->bytes, (size_t)vx_txt(text)->len};
+}
+
+/* The fields of Process.Command, in their declared order. */
+static V vx_process_run_command(V command) {
+  vx_command c;
+  c.program = vx_span_of(VX_F(command, 0));
+  size_t count = 0;
+  for (V l = VX_F(command, 1); l != VX_NIL; l = VX_F(l, 1)) count++;
+  vx_span *arguments = vx_process_alloc(count * sizeof *arguments);
+  count = 0;
+  for (V l = VX_F(command, 1); l != VX_NIL; l = VX_F(l, 1))
+    arguments[count++] = vx_span_of(VX_F(l, 0));
+  c.arguments = arguments;
+  c.argument_count = count;
+  vx_span directory;
+  c.directory = NULL;
+  if (VX_F(command, 2) != VX_ENUM(VX_TAG_NOTHING)) {
+    directory = vx_span_of(VX_F(VX_F(command, 2), 0));
+    c.directory = &directory;
+  }
+  V environment = VX_F(command, 3);
+  c.inherit = vx_tag(environment) == VX_TAG_INHERIT;
+  count = 0;
+  for (V l = VX_F(environment, 0); l != VX_NIL; l = VX_F(l, 1)) count++;
+  vx_span *names = vx_process_alloc(count * sizeof *names);
+  vx_span *values = vx_process_alloc(count * sizeof *values);
+  count = 0;
+  for (V l = VX_F(environment, 0); l != VX_NIL; l = VX_F(l, 1), count++) {
+    names[count] = vx_span_of(VX_F(VX_F(l, 0), 0));
+    values[count] = vx_span_of(VX_F(VX_F(l, 0), 1));
+  }
+  c.names = names;
+  c.values = values;
+  c.variable_count = count;
+  c.input = vx_span_of(VX_F(command, 4));
+  c.limit = vx_int(VX_F(command, 5));
+  c.deadline = -1;
+  if (VX_F(command, 6) != VX_ENUM(VX_TAG_NOTHING)) {
+    int64_t millis = vx_int(VX_F(VX_F(VX_F(command, 6), 0), 0));
+    c.deadline = millis < 0 ? 0 : millis;
+  }
+  vx_finished f;
+  vx_process_run(&c, &f);
+  free(arguments);
+  free(names);
+  free(values);
+  if (f.outcome != VX_PROCESS_RAN) return vx_process_failure(&f);
+  V finished = vx_con(0, VX_TAG_FINISHED, 5);
+  VX_F(finished, 0) = vx_unary(f.signaled ? VX_TAG_SIGNALED : VX_TAG_EXITED,
+                               vx_mkint(f.status));
+  VX_F(finished, 1) = vx_bytes_of(f.out.bytes, f.out.length);
+  VX_F(finished, 2) = vx_bytes_of(f.err.bytes, f.err.length);
+  VX_F(finished, 3) = VX_BOOL(f.truncated);
+  VX_F(finished, 4) = VX_BOOL(f.timed_out);
+  free(f.out.bytes);
+  free(f.err.bytes);
+  return vx_unary(VX_TAG_OK, finished);
+}
+
 static V vx_stdin_failed(const char *reason) {
   return vx_unary(VX_TAG_ERR, vx_unary(VX_TAG_STDIN_FAILED,
                                        vx_text_of(reason, strlen(reason))));

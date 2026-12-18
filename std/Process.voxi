@@ -1,0 +1,65 @@
+-- The environment of the program: this process's own with the pairs set,
+-- or only the pairs. A later pair replaces an earlier one of the same name.
+type Environment
+  = Inherit (List (Text, Text))
+  | Only (List (Text, Text))
+
+-- A program to run, with no shell between: each argument reaches it as
+-- given, spaces, quotes, $, *, ; and | included. A program without a / is
+-- looked up on the PATH of its environment, as execvp does; one with a / is
+-- a path from the directory, which Nothing leaves as this process's. The
+-- input is all the program reads from its standard input. A stream that
+-- passes limit bytes, or a deadline that passes, kills it with SIGKILL.
+type Command =
+  program : Text
+  arguments : List Text
+  directory : Maybe Text
+  environment : Environment
+  input : Bytes
+  limit : Int
+  deadline : Maybe Clock.Duration
+
+-- How the program ended: its exit status, or the signal that killed it.
+type Ending
+  = Exited Int
+  | Signaled Int
+
+-- What the program did: how it ended, the first limit bytes of each of its
+-- output streams, whether a stream passed the limit and whether the
+-- deadline passed.
+type Finished =
+  ending : Ending
+  stdout : Bytes
+  stderr : Bytes
+  truncated : Bool
+  timed_out : Bool
+
+-- Why the program did not start: no program by that name, one that is not
+-- executable, a working directory that cannot be entered, or another
+-- reason.
+type Problem
+  = Missing
+  | Denied
+  | Directory Files.Problem
+  | Failed Text
+
+-- Running other programs as child processes.
+capability Process
+  -- Starts the program, waits until it has ended and both its output
+  -- streams have closed, and reaps it, so that no child is left behind.
+  run : Command -> Result Finished Problem
+
+-- The program with the arguments, in this process's working directory and
+-- environment, with no input, an output limit of 8 MiB per stream and no
+-- deadline.
+command : Text -> List Text -> Command
+command program arguments =
+  no_input = Bytes.from_text ""
+  Command program arguments Nothing (Inherit []) no_input 8388608 Nothing
+
+-- The problem as a short text.
+describe : Problem -> Text
+describe Missing = "missing"
+describe Denied = "denied"
+describe (Directory problem) = "directory: {Files.describe problem}"
+describe (Failed reason) = reason

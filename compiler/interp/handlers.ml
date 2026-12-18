@@ -468,6 +468,112 @@ let net () =
           | Refused reason -> !err (refused (Text reason))) );
   ]
 
+(* One child through runtime/process.c, the runner native programs use. *)
+type command = {
+  program : string;
+  arguments : string array;
+  directory : string option;
+  inherit_ : bool;
+  variables : (string * string) array;
+  input : string;
+  limit : int;
+  deadline : int;
+}
+
+type start_problem = Missing | Denied | Failed of string
+
+type process =
+  | Finished of {
+      signaled : bool;
+      status : int;
+      stdout : string;
+      stderr : string;
+      truncated : bool;
+      timed_out : bool;
+    }
+  | Not_started of start_problem
+  | No_directory of start_problem
+
+external run_process : command -> process = "voxi_process_run"
+
+let process () =
+  let finished = std "Process.Finished" 5 in
+  let exited = unary "Process.Exited" and signaled = unary "Process.Signaled" in
+  let problem missing denied failed = function
+    | Missing -> missing
+    | Denied -> denied
+    | Failed reason -> failed (Text reason)
+  in
+  let not_started =
+    problem
+      (constant "Process.Missing")
+      (constant "Process.Denied")
+      (unary "Process.Failed")
+  in
+  let directory =
+    let make = unary "Process.Directory" in
+    fun reason ->
+      make
+        (problem (constant "Files.Missing") (constant "Files.Denied")
+           (unary "Files.Failed") reason)
+  in
+  (* Int64.to_int drops the top bit, so a value out of range is capped
+     first. *)
+  let small n =
+    if n > Int64.of_int max_int then max_int
+    else if n < Int64.of_int min_int then min_int
+    else Int64.to_int n
+  in
+  let run command =
+    let pair = function
+      | Tuple [ name; value ] -> (text name, text value)
+      | _ -> assert false
+    in
+    let inherit_, variables =
+      match field command "environment" with
+      | Data { name; arguments = [ pairs ]; _ } ->
+          (name = "Process.Inherit", Array.of_list (List.map pair (list pairs)))
+      | _ -> assert false
+    in
+    let optional = function
+      | Data { name = "Prelude.Just"; arguments = [ v ]; _ } -> Some v
+      | _ -> None
+    in
+    let deadline =
+      match optional (field command "deadline") with
+      | Some duration -> max 0 (small (int (field duration "millis")))
+      | None -> -1
+    in
+    match
+      run_process
+        {
+          program = text (field command "program");
+          arguments =
+            Array.of_list (List.map text (list (field command "arguments")));
+          directory = Option.map text (optional (field command "directory"));
+          inherit_;
+          variables;
+          input = bytes (field command "input");
+          limit = small (int (field command "limit"));
+          deadline;
+        }
+    with
+    | Finished f ->
+        !ok
+          (finished
+             [
+               (if f.signaled then signaled else exited)
+                 (Int (Int64.of_int f.status));
+               Bytes f.stdout;
+               Bytes f.stderr;
+               bool f.truncated;
+               bool f.timed_out;
+             ])
+    | Not_started reason -> !err (not_started reason)
+    | No_directory reason -> !err (directory reason)
+  in
+  [ ("run", function1 run) ]
+
 (* Each builder resolves the constructors it needs when it runs, so a std
    type that changed fails before the program starts. *)
 let handlers =
@@ -480,6 +586,7 @@ let handlers =
     ("Files.Files", files);
     ("Dirs.Dirs", dirs);
     ("Blobs.Blobs", blobs);
+    ("Process.Process", process);
     ("Stdin.Stdin", standard_input);
     ("Stdout.Stdout", standard_output);
     ("Stderr.Stderr", standard_error);

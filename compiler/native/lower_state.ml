@@ -135,6 +135,7 @@ let handlers =
         ("fold", ("vx_blobs_fold", 4));
         ("replace", ("vx_blobs_replace", 2));
       ] );
+    ("Process.Process", [ ("run", ("vx_process_run_command", 1)) ]);
     ("Stdin.Stdin", [ ("line", ("vx_stdin_line", 1)) ]);
     ( "Stdout.Stdout",
       [ ("write", ("vx_stdout_write", 1)); ("flush", ("vx_stdout_flush", 1)) ]

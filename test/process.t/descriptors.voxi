@@ -1,0 +1,18 @@
+-- Runs a child that lists the descriptors from 3 to 9 it has open, the
+-- given number of times, and prints the last result.
+check : Process => Int -> Text
+check times =
+  script = "for fd in 3 4 5 6 7 8 9; do (: <&$fd) 2>/dev/null && echo $fd; done; echo end"
+  result = Process.run (Process.command "sh" ["-c", script])
+  answer =
+    when result is
+      Ok finished ->
+        when Bytes.to_text finished.stdout is
+          Ok text -> Text.join " " (Text.lines text)
+          Err _ -> "not text"
+      Err problem -> Process.describe problem
+  if times <= 1 then answer
+  else check (times - 1)
+
+main : Process, Console => List Text -> ()
+main _ = Console.print (check 300)

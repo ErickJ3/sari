@@ -1,0 +1,6 @@
+mkdir sub
+printf 'inside' > sub/marker.txt
+printf '#!/bin/sh\necho "helper $#: $*"\nexit 3\n' > sub/helper.sh
+chmod 755 sub/helper.sh
+printf '#!/bin/sh\necho never\n' > plain.sh
+chmod 644 plain.sh
