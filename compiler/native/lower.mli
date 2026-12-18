@@ -8,6 +8,7 @@ type output = {
   tags : (string, int) Hashtbl.t;
   next_var : Ir.var;
   own : int;
+  foreign : Foreign_binding.t list;
 }
 
 (* A cell the runtime's header cannot describe: a constructor with fields

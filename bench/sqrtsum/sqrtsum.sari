@@ -1,0 +1,17 @@
+sum : Int -> Int -> Int -> Float -> Int -> Int
+sum n half i total nans =
+  if i == n then
+    when Float.round total is
+      Just whole -> whole + nans
+      Nothing -> nans
+  else
+    root = Float.sqrt (Float.from_int (i - half))
+    if Float.is_nan root then sum n half (i + 1) total (nans + 1)
+    else sum n half (i + 1) (total + root) nans
+
+main : Console => List Text -> ()
+main [argument] =
+  when Text.Parse.int argument is
+    Just n -> Console.print "{sum n (n / 2) 0 0.0 0}"
+    Nothing -> Console.print "usage: sqrtsum SIZE"
+main _ = Console.print "usage: sqrtsum SIZE"

@@ -3,4 +3,4 @@
  (action
   (with-stdout-to
    %{target}
-   (run %{exe:../../compiler/foreign/generate.exe}))))
+   (run %{exe:../../compiler/foreign/generate.exe} inventory))))

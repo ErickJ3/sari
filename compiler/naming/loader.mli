@@ -1,6 +1,9 @@
 val canonical : string -> string
 
-type root = File of (string * string) | Provider of string * string
+type root =
+  | File of (string * string)
+  | Provider of string * string
+  | Std of string
 
 val load :
   std:(string * string) list ->

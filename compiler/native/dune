@@ -1,4 +1,4 @@
 (library
  (name native)
  (wrapped false)
- (libraries typing runtime unix))
+ (libraries foreign typing runtime unix))

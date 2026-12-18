@@ -1,8 +1,8 @@
 -- The nearest Float to the integer, ties to even; exact up to 2^53.
-from_int : Int -> Float
+foreign trusted_pure from_int : Int -> Float = "sr_host_float_of_int"
 
 -- The IEEE square root. Negative inputs give NaN and -0.0 stays -0.0.
-sqrt : Float -> Float
+foreign trusted_pure sqrt : Float -> Float = "sqrt"
 
 -- The nearest integer, ties away from zero. NaN, infinities and results
 -- outside the Int range give Nothing.
@@ -17,7 +17,7 @@ floor : Float -> Maybe Int
 ceil : Float -> Maybe Int
 
 -- True exactly when the input is NaN.
-is_nan : Float -> Bool
+foreign trusted_pure is_nan : Float -> Bool = "sr_host_is_nan"
 
 -- Print with the requested decimal places (clamped to 0 through 1074),
 -- ties to even. Keep the sign of zero. Nonfinite values print as nan, inf or -inf.

@@ -12,6 +12,26 @@ type t = {
   result : shape;
 }
 
+(* The C functions reviewed as pure for every argument, with the one type
+   each may be bound at. *)
+let trusted_pure =
+  [
+    ("sqrt", ([ Float ], Float));
+    ("sr_host_is_nan", ([ Float ], Bool));
+    ("sr_host_float_of_int", ([ Int ], Float));
+  ]
+
+let show_shape = function
+  | Int -> "Int"
+  | Float -> "Float"
+  | Bool -> "Bool"
+  | Unit -> "()"
+  | Text -> "Text"
+  | Bytes -> "Bytes"
+
+let show_shapes (arguments, result) =
+  String.concat " -> " (List.map show_shape (arguments @ [ result ]))
+
 let rec contains_error type_ =
   match Types.repr type_ with
   | Error -> true
@@ -62,12 +82,15 @@ let check env trust (signature : signature) (symbol : name) type_ =
     let owner =
       match trust with
       | Trusted_pure ->
-          if symbol.value <> "sqrt" then
-            reject symbol.span
-              (symbol.value ^ " is not approved for trusted_pure");
-          if arguments <> [ Float ] || result <> Float then
-            reject signature.value.signature_type.span
-              "sqrt must have type Float -> Float";
+          (match List.assoc_opt symbol.value trusted_pure with
+          | None ->
+              reject symbol.span
+                (symbol.value ^ " is not approved for trusted_pure")
+          | Some approved when approved <> (arguments, result) ->
+              reject signature.value.signature_type.span
+                (sprintf "%s must have type %s" symbol.value
+                   (show_shapes approved))
+          | Some _ -> ());
           env.module_.name
       | Operation capability -> capability
     in

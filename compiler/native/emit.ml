@@ -454,6 +454,7 @@ let source plan (lowered : Lower.output) fns =
   configuration out plan lowered fns;
   Buffer.add_string out "#define SR_SINGLE_UNIT 1\n";
   List.iter (Buffer.add_string out) plan.header;
+  Buffer.add_string out (Wrapper.definitions lowered.foreign);
   List.iter (Buffer.add_string out) plan.owner;
   Buffer.add_string out plan.separator;
   body (program lowered fns)
@@ -470,6 +471,7 @@ let units plan ~count (lowered : Lower.output) fns =
   let header = Buffer.create 65536 in
   configuration header plan lowered fns;
   List.iter (Buffer.add_string header) plan.header;
+  Buffer.add_string header (Wrapper.definitions lowered.foreign);
   let owner = Buffer.create 65536 in
   Buffer.add_string owner "#include \"runtime.h\"\n";
   List.iter (Buffer.add_string owner) plan.owner;

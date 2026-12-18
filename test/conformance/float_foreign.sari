@@ -1,0 +1,22 @@
+apply : (a -> b) -> a -> b
+apply f x = f x
+
+nan_count : List Float -> Int
+nan_count xs = List.fold (\n x -> if Float.is_nan x then n + 1 else n) 0 xs
+
+main : Console => List Text -> ()
+main _ =
+  inf = 1.0 / 0.0
+  [4.0, 0.0, -0.0, -4.0, inf, 0.0 - inf]
+    |> List.map Float.sqrt
+    |> List.each (\x -> Console.print "{x}")
+  [0.0 / 0.0, inf, -0.0, Float.sqrt -1.0]
+    |> List.map Float.is_nan
+    |> List.each (\b -> Console.print "{b}")
+  [9007199254740993, -9223372036854775808, -0]
+    |> List.map Float.from_int
+    |> List.each (\x -> Console.print "{x}")
+  root = Float.sqrt
+  Console.print "{root 2.25} {apply Float.sqrt 6.25} {apply Float.from_int 7}"
+  Console.print "{(Float.from_int >> Float.sqrt >> Float.is_nan) -1}"
+  Console.print "{nan_count (List.map (\n -> Float.sqrt (Float.from_int n)) [-2, -1, 0, 1])}"

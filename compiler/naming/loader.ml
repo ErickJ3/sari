@@ -1,7 +1,10 @@
 open Ast
 open Interface
 
-type root = File of (string * string) | Provider of string * string
+type root =
+  | File of (string * string)
+  | Provider of string * string
+  | Std of string
 
 let std_directory = "<std>"
 
@@ -219,7 +222,18 @@ let load ~std ~packages ~buffer ~root:root_directory roots =
         | Provider (name, source) ->
             load_module ~key:("host:" ^ name) ~name:("<host>." ^ name)
               ~path:("<std>/host/" ^ name ^ ".sari")
-              ~origin:Private source)
+              ~origin:Private source
+        | Std name -> (
+            let key = "std:" ^ name in
+            match Hashtbl.find_opt loaded key with
+            | Some module_ -> module_
+            | None ->
+                load_module ~key ~name
+                  ~path:
+                    (Filename.concat std_directory
+                       (String.concat "/" (String.split_on_char '.' name)
+                       ^ ".sari"))
+                  ~origin:Standard (List.assoc name std)))
       roots
   in
   (* The cycles each root would find walking its imports alone, each kept

@@ -398,6 +398,16 @@ let load modules =
   List.iter
     (fun (module_ : Typed.module_) ->
       List.iter
+        (fun (binding : Foreign_binding.t) ->
+          match List.assoc_opt binding.id Foreign_table.functions with
+          | Some foreign ->
+              Hashtbl.replace p.globals binding.id (fun _ -> foreign)
+          | None ->
+              failwith
+                ("no interpreter implementation for foreign binding "
+               ^ binding.id))
+        module_.foreign;
+      List.iter
         (function
           | Typed.Function { name; clauses = []; _ } ->
               let primitive = List.assoc name primitives in
@@ -567,6 +577,13 @@ let missing (modules : Typed.module_ list) =
         | _ -> None)
       declarations
   in
+  let unwrapped (m : Typed.module_) =
+    List.filter_map
+      (fun (binding : Foreign_binding.t) ->
+        if List.mem_assoc binding.id Foreign_table.functions then None
+        else Some binding.id)
+      m.foreign
+  in
   List.concat_map
     (function
       | Typed.Function { name; clauses = []; _ } ->
@@ -596,3 +613,4 @@ let missing (modules : Typed.module_ list) =
                     operations))
       | _ -> [])
     declarations
+  @ List.concat_map unwrapped modules

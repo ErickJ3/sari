@@ -31,7 +31,15 @@ let create ~debug ~main =
   let open Runtime_source in
   let header =
     [
-      value_c; memory_c; call_c; int_c; fixed_h; float_c; equal_c; primitives_h;
+      value_c;
+      memory_c;
+      call_c;
+      int_c;
+      fixed_h;
+      float_c;
+      math_c;
+      equal_c;
+      primitives_h;
     ]
     @ select process [ process_handler_h ]
     @ [ stdin_h; "\n" ]

@@ -6,8 +6,6 @@ static V sr_mkfloat(double d) {
 
 static inline double sr_double(V v) { return ((sr_float *)v)->d; }
 
-static V sr_float_from_int(V n) { return sr_mkfloat((double)sr_int(n)); }
-
 static V sr_float_add(V a, V b) { return sr_mkfloat(sr_double(a) + sr_double(b)); }
 static V sr_float_sub(V a, V b) { return sr_mkfloat(sr_double(a) - sr_double(b)); }
 static V sr_float_mul(V a, V b) { return sr_mkfloat(sr_double(a) * sr_double(b)); }
@@ -32,9 +30,6 @@ static int sr_double_order(double x, double y) {
 static int sr_float_order(V a, V b) {
   return sr_double_order(sr_double(a), sr_double(b));
 }
-
-static V sr_float_sqrt(V x) { return sr_mkfloat(sqrt(sr_double(x))); }
-static V sr_float_is_nan(V x) { return SR_BOOL(isnan(sr_double(x))); }
 
 static V sr_float_integer(double x) {
   if (x >= -0x1p63 && x < 0x1p63) return sr_just(sr_mkint((int64_t)x));

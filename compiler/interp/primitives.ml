@@ -268,12 +268,9 @@ let primitives =
           match parse_float (text s) with
           | Some x -> !just (Float x)
           | None -> !nothing) );
-    ("Float.from_int", function1 (fun n -> Float (Int64.to_float (int n))));
-    ("Float.sqrt", function1 (fun x -> Float (Float.sqrt (float x))));
     ("Float.round", float_integer Float.round);
     ("Float.floor", float_integer Float.floor);
     ("Float.ceil", float_integer Float.ceil);
-    ("Float.is_nan", function1 (fun x -> bool (Float.is_nan (float x))));
     ("Float.fixed", function2 (fun n x -> Text (fixed (int n) (float x))));
     ( "Text.byte_length",
       function1 (fun s -> Int (Int64.of_int (String.length (text s)))) );
