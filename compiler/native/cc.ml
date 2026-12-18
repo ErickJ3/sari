@@ -2,8 +2,10 @@ type failure = No_compiler of string | Compiler_failed
 
 (* [CC] is a shell command, as in make: [ccache cc] and quoted paths work.
    The flags voxi adds come after its words and win, because
-   -ffp-contract=off is part of the semantics of Float. *)
-let compile ?(libraries = []) ~c_file ~output () =
+   -ffp-contract=off is part of the semantics of Float. A debug build takes
+   -O1: a third faster to compile than -O2 with the same stack frames,
+   where -O0 frames are up to four times larger and overflow sooner. *)
+let compile ?(libraries = []) ~debug ~c_file ~output () =
   let cc =
     match Sys.getenv_opt "CC" with
     | Some cc when String.trim cc <> "" -> cc
@@ -15,7 +17,7 @@ let compile ?(libraries = []) ~c_file ~output () =
       "-c";
       cc ^ " \"$@\"";
       "sh";
-      "-O2";
+      (if debug then "-O1" else "-O2");
       "-std=c11";
       "-ffp-contract=off";
       "-w";

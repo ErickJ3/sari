@@ -47,7 +47,7 @@ No line of the help is wider than 80 columns.
   $ voxi build --help
   usage: voxi build [--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]
   
-    --debug    check memory at run time
+    --debug    check memory at run time, compiling the C at -O1
     --emit-c   keep the generated C file as OUT.c
     --emit-ir  print the intermediate code and stop
     --emit-rc  print the code with reference counting and stop
