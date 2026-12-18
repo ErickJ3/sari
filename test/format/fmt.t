@@ -43,7 +43,7 @@ Formatting is idempotent, and `--check` passes on formatted files silently.
 `--check` fails on a file that is not formatted.
 
   $ voxi fmt --check messy.voxi
-  messy.voxi: not formatted, run voxi fmt
+  messy.voxi: not formatted, run voxi fmt --write
   [1]
 
 A file with errors is refused and nothing is printed on stdout.

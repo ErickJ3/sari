@@ -1,9 +1,15 @@
 (test
  (name formatter_test)
+ (modules formatter_test)
  (libraries parsing format)
  (deps
   (glob_files %{project_root}/examples/*.voxi)
   (glob_files_rec %{project_root}/std/*.voxi)))
+
+(test
+ (name rewrite_test)
+ (modules rewrite_test)
+ (libraries format unix))
 
 (cram
  (deps %{bin:voxi}))
