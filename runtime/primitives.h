@@ -49,7 +49,6 @@ SR_DECL V sr_console_print(V text);
 SR_DECL V sr_stdout_write(V text);
 SR_DECL V sr_stdout_flush(V unit);
 SR_DECL V sr_stderr_write(V text);
-SR_DECL V sr_env_get(V name);
 SR_DECL V sr_files_read(V path);
 SR_DECL V sr_files_write(V path, V text);
 SR_DECL V sr_blobs_read(V path);

@@ -3,6 +3,7 @@
 # The adapter is the file of runtime/host that the C function comes from or
 # that declares it. The compiler's build fails on a declaration with no
 # line here, a line with no declaration, or a declaration of another type.
+env.c <host>.Env.EnvIO sr_host_getenv : Text -> Maybe Bytes
 
 math.c trusted_pure sqrt : Float -> Float
 math.c trusted_pure sr_host_ceil : Float -> Maybe Int

@@ -1,0 +1,60 @@
+/* Calls the native wrappers of the fixture, pasted after the runtime of a
+   built program. count.h counts only the adapters' buffers, which the
+   wrappers must all free. */
+#include "count.h"
+#include "shapes.c"
+#include "wrappers.c"
+
+static V sr_test_bytes(const char *data, size_t len) {
+  V bytes = sr_text_of(data, len);
+  ((sr_header *)bytes)->tag = SR_BYTES;
+  return bytes;
+}
+
+static void sr_test_print(const char *label, V value) {
+  printf("%s: ", label);
+  if (value == SR_ENUM(SR_TAG_NOTHING)) printf("Nothing");
+  else {
+    if (sr_tag(value) == SR_TAG_JUST) {
+      printf("Just ");
+      value = SR_F(value, 0);
+    }
+    printf("%s \"", sr_tag(value) == SR_BYTES ? "bytes" : "text");
+    for (int64_t i = 0; i < sr_txt(value)->len; i++) {
+      unsigned char c = (unsigned char)sr_txt(value)->bytes[i];
+      if (c >= 32 && c < 127) putchar(c);
+      else printf("\\x%02x", c);
+    }
+    putchar('"');
+  }
+  putchar('\n');
+  fflush(stdout);
+}
+
+static void sr_test_call(const char *label, V result) {
+  sr_test_print(label, result);
+  sr_drop(result);
+}
+
+int main(int argc, char **argv) {
+  V ab = sr_text_of("ab", 2), empty = sr_text_of("", 0);
+  V nul = sr_test_bytes("c\0d", 3), none = sr_test_bytes("none", 4);
+  V e = sr_test_bytes("\xc3\xa9", 2), nothing = sr_test_bytes("", 0);
+  if (argc > 1) {
+    V key = sr_test_bytes(argv[1], strlen(argv[1]));
+    sr_test_call(argv[1], sr_foreign_sr_host_find(key));
+    sr_drop(key);
+  }
+  sr_test_call("join ab c\\0d", sr_foreign_sr_host_join(ab, nul));
+  sr_test_call("join empty", sr_foreign_sr_host_join(empty, nothing));
+  sr_test_call("find e", sr_foreign_sr_host_find(e));
+  sr_test_call("find empty", sr_foreign_sr_host_find(nothing));
+  sr_test_call("find none", sr_foreign_sr_host_find(none));
+  V zero = sr_text_of("a\0b", 3);
+  printf("zeros: %lld\n", (long long)sr_int(sr_foreign_sr_host_zeros(zero, nul)));
+  sr_drop(zero);
+  sr_test_print("arguments kept", ab);
+  sr_drop(ab); sr_drop(empty); sr_drop(nul); sr_drop(none); sr_drop(e);
+  sr_drop(nothing);
+  return 0;
+}

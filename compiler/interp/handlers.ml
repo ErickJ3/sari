@@ -411,21 +411,6 @@ let standard_error () =
                 (String.length s))) );
   ]
 
-(* A name with = or a zero byte would match the wrong entry of environ, or
-   be cut short, in runtime/handlers.c. *)
-let valid_variable name =
-  name <> "" && not (String.contains name '=' || String.contains name '\000')
-
-let env () =
-  [
-    ( "get",
-      function1 (fun name ->
-          let name = text name in
-          match if valid_variable name then Sys.getenv_opt name else None with
-          | Some value when String.is_valid_utf_8 value -> !just (Text value)
-          | _ -> !nothing) );
-  ]
-
 (* One GET through runtime/http.c, the client native programs use. *)
 type http = Response of int * string | Timeout | Refused of string
 
@@ -618,7 +603,6 @@ let process () =
 let handlers =
   [
     ("Console.Console", console);
-    ("Env.Env", env);
     ("Net.Net", net);
     ("Fetch.Fetch", fetch);
     ("Files.Files", files);
