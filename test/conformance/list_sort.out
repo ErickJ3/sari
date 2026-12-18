@@ -1,0 +1,32 @@
+[]
+[7]
+[1, 2, 3, 4, 5]
+[1, 2, 3, 4, 5]
+[-1, -1, 0, 2, 3, 3]
+[3, 2, 1]
+0e 1b 1d 1g 2a 2c 2f
+2a 1b 2c 1d 0e 2f 1g
+2a 1b 2c 1d 0e 2f 1g
+ apple b fig kiwi pear é
+ é b fig pear kiwi apple
+20000 True
+20000 True [1, 2, 3]
+20000 True [1, 1, 2]
+True
+[9, 6, 3, 7, 4, 1, 8, 5, 2]
+key 3
+key 1
+key 2
+key 1
+[1, 1, 2, 3]
+0 mismatches in 300 random lists
+visit 1
+visit 2
+visit 3
+Ok [10, 20, 30]
+visit 1
+visit -2
+Err negative -2
+Ok []
+Ok [10, 20, 30]
+20000 [10, 20]

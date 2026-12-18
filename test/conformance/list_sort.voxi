@@ -1,0 +1,104 @@
+use Console, List, Text
+
+show_list : List Int -> Text
+show_list items =
+  join [] = ""
+  join [x] = "{x}"
+  join [x | rest] = "{x}, {join rest}"
+  "[{join items}]"
+
+show_pairs : List (Int, Text) -> Text
+show_pairs items =
+  join [] = ""
+  join [(k, v)] = "{k}{v}"
+  join [(k, v) | rest] = "{k}{v} {join rest}"
+  join items
+
+upto : Int -> List Int
+upto n =
+  build items 0 = items
+  build items k = build [k | items] (k - 1)
+  build [] n
+
+ascending : List Int -> Bool
+ascending [x, y | rest] = x <= y and ascending [y | rest]
+ascending _ = True
+
+check : Int -> Result Int Text
+check x = if x < 0 then Err "negative {x}" else Ok (x * 10)
+
+same : a -> a
+same x = x
+
+next : Int -> Int
+next seed = (seed * 1103515245 + 12345) % 2147483648
+
+random_list : Int -> Int -> (List Int, Int)
+random_list seed n =
+  build items s 0 = (items, s)
+  build items s k = build [s / 65536 % 50 | items] (next s) (k - 1)
+  build [] seed n
+
+insertion_sort : (Int -> Int) -> List Int -> List Int
+insertion_sort key items =
+  insert x [] = [x]
+  insert x [y | rest] =
+    if key y <= key x then [y | insert x rest]
+    else [x, y | rest]
+  List.fold (\sorted x -> insert x sorted) [] items
+
+model_mismatches : Int -> Int -> Int
+model_mismatches rounds seed =
+  tens x = x / 10
+  go failed _ 0 = failed
+  go failed s k =
+    (items, after) = random_list (next s) (s / 65536 % 30)
+    agrees = List.sort_by tens items == insertion_sort tens items
+    go (if agrees then failed else failed + 1) after (k - 1)
+  go 0 seed rounds
+
+main : Console => List Text -> ()
+main _ =
+  Console.print (show_list (List.sort_by same []))
+  Console.print (show_list (List.sort_by same [7]))
+  Console.print (show_list (List.sort_by same [1, 2, 3, 4, 5]))
+  Console.print (show_list (List.sort_by same [5, 4, 3, 2, 1]))
+  Console.print (show_list (List.sort_by same [3, -1, 2, 3, 0, -1]))
+  Console.print (show_list (List.sort_by (\x -> 0 - x) [3, 1, 2]))
+  pairs = [(2, "a"), (1, "b"), (2, "c"), (1, "d"), (0, "e"), (2, "f"), (1, "g")]
+  Console.print (show_pairs (List.sort_by (\(k, _) -> k) pairs))
+  Console.print (show_pairs (List.sort_by (\_ -> 0) pairs))
+  Console.print (show_pairs (List.sort_by (\(_, v) -> v) pairs))
+  words = ["pear", "fig", "apple", "kiwi", "é", "b"]
+  spaced = List.fold (\a w -> "{a} {w}") ""
+  Console.print (spaced (List.sort_by same words))
+  Console.print (spaced (List.sort_by Text.length words))
+  big = upto 20000
+  sorted_big = List.sort_by same big
+  Console.print "{List.length sorted_big} {ascending sorted_big}"
+  reversed_big = List.sort_by same (List.reverse big)
+  Console.print "{List.length reversed_big} {ascending reversed_big} {show_list (List.take 3 reversed_big)}"
+  halves = List.sort_by same (upto 10000 ++ upto 10000)
+  Console.print "{List.length halves} {ascending halves} {show_list (List.take 3 halves)}"
+  thirds = List.reverse big
+  by_class k = List.filter (\x -> x % 3 == k) thirds
+  Console.print "{List.sort_by (\x -> x % 3) thirds == by_class 0 ++ by_class 1 ++ by_class 2}"
+  Console.print (show_list (List.sort_by (\x -> x % 3) (List.reverse (upto 9))))
+  loud_key x =
+    Console.print "key {x}"
+    x
+  Console.print (show_list (List.sort_by loud_key [3, 1, 2, 1]))
+  Console.print "{model_mismatches 300 42} mismatches in 300 random lists"
+  noisy x =
+    Console.print "visit {x}"
+    check x
+  shown result = when result is
+    Ok values -> "Ok {show_list values}"
+    Err problem -> "Err {problem}"
+  Console.print (shown (List.traverse noisy [1, 2, 3]))
+  Console.print (shown (List.traverse noisy [1, -2, 3, -4]))
+  Console.print (shown (List.traverse noisy []))
+  Console.print (shown (List.traverse check (List.take 3 big)))
+  when List.traverse check big is
+    Ok values -> Console.print "{List.length values} {show_list (List.take 2 values)}"
+    Err problem -> Console.print problem

@@ -1,0 +1,33 @@
+use Console, List
+
+upto : Int -> List Int
+upto n =
+  build items 0 = items
+  build items k = build [k | items] (k - 1)
+  build [] n
+
+ascending : List Int -> Bool
+ascending [x, y | rest] = x <= y and ascending [y | rest]
+ascending _ = True
+
+same : a -> a
+same x = x
+
+check : Int -> Result Int Text
+check x = if x < 0 then Err "negative {x}" else Ok (x * 10)
+
+main : Console => List Text -> ()
+main _ =
+  big = upto 1000000
+  sorted = List.sort_by same big
+  Console.print "{List.length sorted} {ascending sorted}"
+  reversed = List.sort_by same (List.reverse big)
+  Console.print "{List.length reversed} {ascending reversed}"
+  firsts [a, b, c | _] = "{a} {b} {c}"
+  firsts _ = "short"
+  when List.traverse check big is
+    Ok values -> Console.print "{List.length values} {firsts values}"
+    Err problem -> Console.print problem
+  when List.traverse check (big ++ [-1, -2]) is
+    Ok _ -> Console.print "no error"
+    Err problem -> Console.print problem
