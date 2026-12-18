@@ -5,7 +5,9 @@ type Problem
   | Number Text
 
 number : Text -> Result Int Text
-number text = Parse.int text |> Maybe.map Ok |> Maybe.with_default (Err text)
+number text = Parse.int text
+  |> Maybe.map Ok
+  |> Maybe.with_default (Err text)
 
 port_in : Files => Text -> Result Int Problem
 port_in path =

@@ -7,10 +7,10 @@ applyT f x = f x
 inc : Int -> Int
 inc n = n + 1
 
-guard : (Int -> Int) -> Bool -> (Int -> Int)
+guard : (Int -> Int) -> Bool -> Int -> Int
 guard f on = \x -> if on then f x else x
 
-shift : (Int -> Int) -> Int -> (Int -> Int)
+shift : (Int -> Int) -> Int -> Int -> Int
 shift f n = \x -> when n is
   0 -> f x
   _ -> f (x + n)
@@ -18,7 +18,7 @@ shift f n = \x -> when n is
 angle : Text -> Text
 angle t = "<{t}>"
 
-tagged : (Text -> Text) -> Text -> (Text -> Text)
+tagged : (Text -> Text) -> Text -> Text -> Text
 tagged f s = \v -> when s is
   "a" -> f v
   _ -> v

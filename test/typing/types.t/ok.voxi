@@ -100,4 +100,4 @@ test "areas add up" =
 
 test "a fixed clock reads the same time" =
   with Clock.fixed 5
-  (elapsed (Clock.Duration 2)).millis == 3 and not (empty (Circle 1.0))
+  (elapsed (Clock.Duration 2)).millis == 3 and not empty (Circle 1.0)

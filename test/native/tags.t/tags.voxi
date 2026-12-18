@@ -1,6 +1,4 @@
-type Color
-  = Red
-  | Black
+type Color = Red | Black
 
 type Tree
   = Leaf

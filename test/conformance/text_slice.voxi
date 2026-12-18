@@ -12,8 +12,21 @@ codes value =
 
 slices : Console => Text -> ()
 slices text =
-  bounds = [(0, 0), (0, Text.length text), (0, 1), (1, 2), (1, 3), (2, 3), (3, 3), (-1, 1), (2, 1), (0, Text.length text + 1), (Text.length text + 1, Text.length text + 1)]
-  List.each (\(start, stop) -> Console.print "{start} {stop} [{text}] {show_maybe (Text.slice start stop text)}") bounds
+  bounds = [
+    (0, 0),
+    (0, Text.length text),
+    (0, 1),
+    (1, 2),
+    (1, 3),
+    (2, 3),
+    (3, 3),
+    (-1, 1),
+    (2, 1),
+    (0, Text.length text + 1),
+    (Text.length text + 1, Text.length text + 1)
+  ]
+  List.each (\(start, stop) -> Console.print
+    "{start} {stop} [{text}] {show_maybe (Text.slice start stop text)}") bounds
 
 main : Console => List Text -> ()
 main _ =
@@ -23,7 +36,8 @@ main _ =
     Just same -> Console.print "{same == whole}"
     Nothing -> Console.print "Nothing"
   emoji = "a😀b"
-  List.each (\(start, stop) -> Console.print "{start} {stop} {show_maybe (Text.slice start stop emoji)}") [
+  List.each (\(start, stop) -> Console.print
+    "{start} {stop} {show_maybe (Text.slice start stop emoji)}") [
     (0, 4611686018427387904),
     (4611686018427387904, 4611686018427387904),
     (-9223372036854775808, 1),
@@ -33,7 +47,13 @@ main _ =
   when Text.from_scalar 0 is
     Just nul ->
       text = "a" ++ nul ++ "b"
-      List.each (\(start, stop) -> Console.print "{start} {stop} {codes (Text.slice start stop text)}") [(1, 2), (1, 3), (0, 3), (3, 4)]
+      List.each (\(start, stop) -> Console.print
+        "{start} {stop} {codes (Text.slice start stop text)}") [
+        (1, 2),
+        (1, 3),
+        (0, 3),
+        (3, 4)
+      ]
     Nothing -> Console.print "no NUL"
   heap = "x" ++ show (List.fold (\total n -> total + n) 0 [1, 2]) ++ "😀"
   Console.print "{show_maybe (Text.slice 1 3 heap)} {heap}"

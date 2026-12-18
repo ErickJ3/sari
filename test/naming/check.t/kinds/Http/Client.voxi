@@ -1,1 +1,2 @@
-type Client = Client Text
+type Client
+  = Client Text

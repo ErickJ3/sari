@@ -1,7 +1,13 @@
-type Tree = Leaf Int | Node Tree Tree
-type Pair = Pair Tree Tree
-type Other = Other Tree Tree
-type Choice = First Tree Tree | Second Tree Tree
+type Tree
+  = Leaf Int
+  | Node Tree Tree
+type Pair
+  = Pair Tree Tree
+type Other
+  = Other Tree Tree
+type Choice
+  = First Tree Tree
+  | Second Tree Tree
 
 value : Tree -> Int
 value (Leaf n) = n

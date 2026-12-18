@@ -1,4 +1,5 @@
-type Pair = Pair (List Int) (List Int)
+type Pair
+  = Pair (List Int) (List Int)
 
 pair : List Int -> Maybe (List Int) -> Maybe Pair
 pair left box =

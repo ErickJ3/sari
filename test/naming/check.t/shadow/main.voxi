@@ -1,7 +1,8 @@
 capability Clock
   now : () -> Int
 
-type Dict = Dict Int
+type Dict
+  = Dict Int
 
 later : Clock => () -> Int
 later () = Clock.now () + 1

@@ -1,4 +1,4 @@
-always : List Int -> (Int -> List Int)
+always : List Int -> Int -> List Int
 always items = \_ -> items
 
 main : List Text -> ()

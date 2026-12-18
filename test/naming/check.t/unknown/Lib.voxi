@@ -1,6 +1,8 @@
-type Thing = Thing Int
+type Thing
+  = Thing Int
 
-type Pair a = Pair a b
+type Pair a
+  = Pair a b
 
 helper : Int -> Int
 helper n = n + count
