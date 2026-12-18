@@ -92,6 +92,7 @@ type output = {
   tags : (string, int) Hashtbl.t;
   next_var : var;
   own : int;
+  foreign : Foreign_binding.t list;
 }
 
 (* The program whose entry point, [sr_program], calls [main] with the real
@@ -212,6 +213,20 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
           (Hashtbl.find p.classes class_)
     | _ -> ()
   in
+  let foreign =
+    List.concat_map (fun (m : Typed.module_) -> m.foreign) modules
+    |> List.filter (fun (b : Foreign_binding.t) -> b.trust = Trusted_pure)
+  in
+  List.iter
+    (fun (b : Foreign_binding.t) ->
+      Hashtbl.replace p.globals b.id
+        (Primitive
+           {
+             c = Wrapper.boxed b;
+             arity = List.length b.arguments;
+             borrows = true;
+           }))
+    foreign;
   let root, imported = (List.hd modules, List.tl modules) in
   List.iter declare root.declarations;
   let root_bodies = List.length !bodies in
@@ -251,6 +266,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     Unbox.program
       ~fresh:(fun () -> fresh p)
       ~literal:(Hashtbl.find_opt p.literals)
+      ~foreign:(List.map (fun b -> (Wrapper.boxed b, Wrapper.form b)) foreign)
       (Inline.program ~fresh:(fun () -> fresh p) (List.rev p.fns))
   in
   {
@@ -261,4 +277,5 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     tags = p.tags;
     next_var = p.counter;
     own = !own;
+    foreign;
   }

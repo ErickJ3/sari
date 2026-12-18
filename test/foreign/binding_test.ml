@@ -37,6 +37,9 @@ let () =
     (private_source "sqrt : Float -> Float");
   expect "sqrt must have type Float -> Float"
     (private_source {|foreign trusted_pure sqrt : Int -> Int = "sqrt"|});
+  expect "sr_host_is_nan must have type Float -> Bool"
+    (private_source
+       {|foreign trusted_pure is_nan : Float -> Float = "sr_host_is_nan"|});
   expect
     "foreign argument 1 of f has type Bytes: this type cannot cross the C \
      boundary"

@@ -19,6 +19,7 @@ Each benchmark prints the same checksum at its test size when built with
   intmath -7769546071228943365 -7769546071228943365 -7769546071228943365
   nqueens 92 92 92
   rbtree 100 100 100
+  sqrtsum 7942 7942 7942
   tailcalls 1706781 1706781 1706781
   textbuild 171341900 171341900 171341900
 

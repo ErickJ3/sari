@@ -8,22 +8,38 @@
 open Ir
 module IMap = Map.Make (Int)
 
-let operations scalar names =
+(* A runtime function with a form on C scalars: that form's name, the
+   scalar each argument passes as, if any, and the scalar it returns, if
+   any. *)
+type form = string * scalar option list * scalar option
+
+let operations scalar names ~returns : (string * form) list =
   let prefix, unboxed =
     match scalar with
     | Double -> ("sr_float_", "sr_double_")
     | Int64 -> ("sr_int_", "sr_int64_")
   in
-  List.map (fun op -> (prefix ^ op, (unboxed ^ op, scalar))) names
+  List.map
+    (fun op ->
+      ( prefix ^ op,
+        ( unboxed ^ op,
+          [ Some scalar; Some scalar ],
+          if returns then Some scalar else None ) ))
+    names
 
 let arithmetic =
   List.concat_map
-    (fun scalar -> operations scalar [ "add"; "sub"; "mul"; "div"; "rem" ])
+    (fun scalar ->
+      operations scalar [ "add"; "sub"; "mul"; "div"; "rem" ] ~returns:true)
     [ Double; Int64 ]
 
 let comparisons =
-  operations Double [ "lt"; "le"; "gt"; "ge"; "compare"; "equal"; "not_equal" ]
-  @ operations Int64 [ "lt"; "le"; "gt"; "ge"; "compare"; "equal"; "not_equal" ]
+  List.concat_map
+    (fun scalar ->
+      operations scalar
+        [ "lt"; "le"; "gt"; "ge"; "compare"; "equal"; "not_equal" ]
+        ~returns:false)
+    [ Double; Int64 ]
 
 let reader = function Double -> "sr_double" | Int64 -> "sr_int"
 let boxer = function Double -> "sr_mkfloat" | Int64 -> "sr_mkint"
@@ -34,11 +50,13 @@ type env = { unboxed : var IMap.t; boxed : var IMap.t }
 
 (* [settled]: the functions that never return a pending tail call;
    [signatures]: the scalar each known function takes in each position and
-   returns; [returns] and [self]: what the function being unboxed returns
-   and takes. *)
+   returns; [forms]: the runtime functions with a form on scalars;
+   [returns] and [self]: what the function being unboxed returns and
+   takes. *)
 type st = {
   fresh : unit -> var;
   literal : string -> string option;
+  forms : (string, form) Hashtbl.t;
   scalars : (var, scalar) Hashtbl.t;
   settled : string -> bool;
   signatures : (string, scalar option list * scalar option) Hashtbl.t;
@@ -102,9 +120,6 @@ let rec pass st env kinds atoms k =
       one st env kind atom (fun env a ->
           pass st env kinds rest (fun env args -> k env (a :: args)))
 
-let unboxed st scalar env atoms k =
-  pass st env (List.map (fun _ -> Some scalar) atoms) atoms k
-
 let boxed st env atoms k = pass st env [] atoms k
 
 let signature st name =
@@ -142,16 +157,17 @@ let rec expr st env = function
       Option.iter (Hashtbl.replace st.scalars x) returns;
       pass st env kinds args (fun env args ->
           Let (x, Known (name, form, args), expr st env body))
-  | Let (x, Prim { name; args; _ }, body) when List.mem_assoc name arithmetic ->
-      let name, scalar = List.assoc name arithmetic in
-      Hashtbl.replace st.scalars x scalar;
-      unboxed st scalar env args (fun env args ->
-          Let (x, Unboxed { name; args; scalar }, expr st env body))
   | Let (x, Prim ({ name; args; _ } as prim), body)
-    when List.mem_assoc name comparisons ->
-      let name, scalar = List.assoc name comparisons in
-      unboxed st scalar env args (fun env args ->
-          Let (x, Prim { prim with name; args }, expr st env body))
+    when Hashtbl.mem st.forms name ->
+      let name, kinds, result = Hashtbl.find st.forms name in
+      Option.iter (Hashtbl.replace st.scalars x) result;
+      pass st env kinds args (fun env args ->
+          let rhs =
+            match result with
+            | Some scalar -> Unboxed { name; args; scalar }
+            | None -> Prim { prim with name; args }
+          in
+          Let (x, rhs, expr st env body))
   | Let (x, rhs, body) ->
       boxed_rhs st env rhs (fun env rhs -> Let (x, rhs, expr st env body))
   | If (tests, yes, no) ->
@@ -199,7 +215,7 @@ let rec atoms acc = function
    code off a C tail call and grow the stack of a recursion through it. A
    direct tail call stays a C tail call: a function and the function it
    calls so return the same, both scalar or both boxed. *)
-let program ~fresh ~literal fns =
+let program ~fresh ~literal ~foreign fns =
   let settled = settled fns in
   let values = Hashtbl.create 256 in
   List.iter
@@ -239,6 +255,10 @@ let program ~fresh ~literal fns =
       if f.unboxed <> [] || f.returns <> None then
         Hashtbl.replace signatures f.name (kinds f, f.returns))
     fns;
+  let forms = Hashtbl.create 64 in
+  List.iter
+    (fun (name, form) -> Hashtbl.replace forms name form)
+    (arithmetic @ comparisons @ foreign);
   List.map
     (fun (f : fn) ->
       let scalars = Hashtbl.create 16 in
@@ -247,6 +267,7 @@ let program ~fresh ~literal fns =
         {
           fresh;
           literal;
+          forms;
           scalars;
           settled;
           signatures;

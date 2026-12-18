@@ -50,6 +50,7 @@ The options are:
 | `intmath`     | Int arithmetic    | Hash, wrapping like `Int`, of `N` steps of a 64-bit LCG, each mixing in a quotient of the state and the Collatz step count of its remainder              |
 | `nqueens`     | Lists and sharing | Number of solutions to `N` queens, building partial solutions as lists that share their tails, as in the Koka and Perceus benchmark                      |
 | `rbtree`      | In-place reuse    | Number of `True` values after inserting the keys `N-1` down to `0` into a functional red-black tree, as in the Koka and Perceus benchmark                |
+| `sqrtsum`     | Float functions   | Rounded sum of the square roots of `Float.from_int` of the `N` integers from `-N/2`, plus the count of those roots `Float.is_nan` finds                  |
 | `tailcalls`   | Tail calls        | Sum of three loops of `N` tail calls each: a function calling itself, two functions calling each other, and a call through a function value              |
 | `textbuild`   | Text building     | Sum of the numbers parsed back from 100 short texts per round, plus 1 per round where a line built with `++` equals the same line built by interpolation |
 

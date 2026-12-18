@@ -1,4 +1,4 @@
-let check_implementations std expected =
+let check_implementations ?native std expected =
   let imports =
     List.filter_map
       (fun (name, _) -> if name = "Prelude" then None else Some name)
@@ -18,7 +18,7 @@ let check_implementations std expected =
       if path <> "all.sari" && errors <> [] then
         failwith ("errors checking " ^ path))
     program.files;
-  let check backend missing =
+  let check ?(expected = expected) backend missing =
     if List.sort String.compare missing <> List.sort String.compare expected
     then
       failwith
@@ -28,12 +28,13 @@ let check_implementations std expected =
            (String.concat ", " missing))
   in
   check "interpreter" (Eval.missing program.modules);
-  check "native" (Lower.missing program.modules)
+  check ?expected:native "native" (Lower.missing program.modules);
+  program
 
 (* Every module of the standard library is loaded, so every primitive,
    primitive method and capability it declares must have an implementation,
    in the interpreter and in the native backend. *)
-let () = check_implementations Std_modules.modules []
+let () = ignore (check_implementations Std_modules.modules [])
 
 let () =
   let console =
@@ -46,6 +47,8 @@ capability Input
 
 width : Text -> Int
 
+foreign trusted_pure root : Float -> Float = "sqrt"
+
 type Token = Token
 
 instance Show Token
@@ -54,13 +57,26 @@ instance Show Token
   let std =
     ("Console", console) :: List.remove_assoc "Console" Std_modules.modules
   in
-  check_implementations std
+  let unimplemented =
     [
       "Console.Console.flush";
       "Console.Input";
       "Console.width";
       "Prelude.Show Console.Token show";
     ]
+  in
+  (* The native backend wraps every pure binding when it builds a program;
+     the interpreter has only the wrappers generated with it. *)
+  let program =
+    check_implementations ~native:unimplemented std
+      ("Console.root" :: unimplemented)
+  in
+  let expected =
+    "no interpreter implementation for foreign binding Console.root"
+  in
+  match Eval.run_main program.modules [] with
+  | exception Failure message when message = expected -> ()
+  | _ -> failwith ("expected " ^ expected)
 
 let () =
   let source =

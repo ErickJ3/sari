@@ -3,8 +3,8 @@
  (wrapped false)
  (foreign_stubs
   (language c)
-  (names float_stubs monotonic net_stubs process_stubs)
-  (extra_deps fixed.h http.c process.c))
+  (names float_stubs foreign_stubs monotonic net_stubs process_stubs)
+  (extra_deps fixed.h http.c math.c process.c))
  (libraries typing unix)
  (c_library_flags -lcurl))
 
@@ -16,3 +16,16 @@
 
 (rule
  (copy %{project_root}/runtime/process.c process.c))
+
+(rule
+ (copy %{project_root}/runtime/host/math.c math.c))
+
+(rule
+ (with-stdout-to
+  foreign_stubs.c
+  (run %{exe:../foreign/generate.exe} stubs)))
+
+(rule
+ (with-stdout-to
+  foreign_table.ml
+  (run %{exe:../foreign/generate.exe} table)))
