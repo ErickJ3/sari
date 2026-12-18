@@ -237,11 +237,11 @@ unique.
     V v17;
     VX_CHECK_STACK();
   top:
-    if (vx_tag(v16) == 0) {
+    if (v16 == VX_ENUM(0)) {
     vx_drop(v16);
     return VX_ENUM(0);
     } else {
-    if (vx_tag(v16) == 1) {
+    if (vx_is_ptr(v16)) {
     v17 = VX_F(v16, 1);
     if (vx_unique(v16)) {
     vx_drop(VX_F(v16, 0));

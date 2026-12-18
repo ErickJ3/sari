@@ -1,0 +1,37 @@
+use Console
+
+type Color
+  = Red
+  | Black
+
+type Tree
+  = Leaf
+  | Node Color Tree Int Tree
+
+type Shape
+  = Circle Int
+  | Square Int Int
+  | Empty
+
+flip : Color -> Color
+flip color =
+  when color is
+    Red -> Black
+    Black -> Red
+
+size : Tree -> Int
+size tree =
+  when tree is
+    Node _ left _ right -> size left + 1 + size right
+    Leaf -> 0
+
+area : Shape -> Int
+area shape =
+  when shape is
+    Circle radius -> radius * radius
+    Square width height -> width * height
+    Empty -> 0
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "{size (Node (flip Red) Leaf 1 (Node Red Leaf 2 Leaf))} {area (Square 2 3)} {area Empty}"

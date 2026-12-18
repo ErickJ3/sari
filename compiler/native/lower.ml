@@ -75,6 +75,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       capabilities = Hashtbl.create 16;
       records = Hashtbl.create 16;
       tags = Hashtbl.create 64;
+      shapes = Hashtbl.create 64;
       statics = Buffer.create 4096;
       static_names = Hashtbl.create 64;
       instances = Hashtbl.create 16;
@@ -94,9 +95,21 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
   List.iter
     (function
       | Typed.Type { name; constructors } -> (
+          let cells =
+            List.length
+              (List.filter
+                 (fun (c : Typed.constructor) -> c.arity > 0)
+                 constructors)
+          in
           List.iter
             (fun (c : Typed.constructor) ->
+              if Hashtbl.mem p.shapes c.constructor then
+                invalid_arg ("Lower.program: two types declare " ^ c.constructor);
               Hashtbl.replace p.tags c.constructor c.tag;
+              Hashtbl.replace p.shapes c.constructor
+                (if c.arity = 0 then Ir.Immediate
+                 else if cells = 1 then Sole_cell
+                 else Cell);
               p.widest <- max p.widest c.arity)
             constructors;
           match constructors with

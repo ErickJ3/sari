@@ -22,7 +22,7 @@ and clauses_body p ctx env subjects (clauses : Typed.clause list) mode =
   match clauses with
   | [] -> Unreachable
   | clause :: rest ->
-      let tests, binds = match_patterns subjects clause.parameters in
+      let tests, binds = match_patterns p subjects clause.parameters in
       let body =
         bind_fields p env binds (fun env -> into p ctx env mode clause.body)
       in
@@ -30,7 +30,7 @@ and clauses_body p ctx env subjects (clauses : Typed.clause list) mode =
       else If (tests, body, clauses_body p ctx env subjects rest mode)
 
 and into p ctx env mode (e : Typed.expression) =
-  let tag_test v tag = [ ((v, []), Tag tag) ] in
+  let is_true v = [ ((v, []), tag_test p "Prelude.True") ] in
   match e.kind with
   | Apply (callee, args) ->
       call p ctx env callee (`Exprs args) (finish p ctx mode)
@@ -40,10 +40,7 @@ and into p ctx env mode (e : Typed.expression) =
   | If (condition, yes, no) ->
       value p ctx env condition (fun a ->
           as_var p a (fun v ->
-              If
-                ( tag_test v (true_tag p),
-                  into p ctx env mode yes,
-                  into p ctx env mode no )))
+              If (is_true v, into p ctx env mode yes, into p ctx env mode no)))
   | When (subject, branches) ->
       value p ctx env subject (fun a ->
           as_var p a (fun v ->
@@ -56,14 +53,14 @@ and into p ctx env mode (e : Typed.expression) =
       value p ctx env left (fun a ->
           as_var p a (fun v ->
               If
-                ( tag_test v (true_tag p),
+                ( is_true v,
                   into p ctx env mode right,
                   leaf mode (Static (enum (false_tag p))) )))
   | Or (left, right) ->
       value p ctx env left (fun a ->
           as_var p a (fun v ->
               If
-                ( tag_test v (true_tag p),
+                ( is_true v,
                   leaf mode (Static (enum (true_tag p))),
                   into p ctx env mode right )))
   | Block statements -> block p ctx env mode statements
@@ -85,7 +82,7 @@ and block p ctx env mode (statements : Typed.statement list) =
   | Binding (pat, e) :: rest ->
       value p ctx env e (fun a ->
           as_var p a (fun v ->
-              let _, binds = match_patterns [ v ] [ pat ] in
+              let _, binds = match_patterns p [ v ] [ pat ] in
               bind_fields p env binds (fun env -> block p ctx env mode rest)))
   | Local_function (name, clauses) :: rest ->
       closure p ctx env ~self:name clauses (fun atom known ->
@@ -398,7 +395,7 @@ and value p ctx env (e : Typed.expression) k =
                 | _ -> "Prelude.Just"
               in
               If
-                ( [ ((v, []), Tag (Hashtbl.find p.tags success)) ],
+                ( [ ((v, []), tag_test p success) ],
                   bind p
                     (Field { path = (v, [ 0 ]); count = 1; borrowed = false })
                     k,

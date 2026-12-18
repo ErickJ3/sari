@@ -23,7 +23,7 @@ let fn out { name; form; params; borrowed; unboxed; returns; body } =
     String.concat "." (var v :: List.map string_of_int indexes)
   in
   let test = function
-    | Tag tag -> Printf.sprintf "#%d" tag
+    | Tag (tag, _) -> Printf.sprintf "#%d" tag
     | Int n -> Int64.to_string n
     | Text s -> Printf.sprintf "%S" s
     | Cons -> "cons"
