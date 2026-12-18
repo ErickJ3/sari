@@ -130,3 +130,32 @@ static V vx_parse_int(V text) {
   }
   return vx_just(vx_mkint(negative ? (int64_t)(0 - n) : (int64_t)n));
 }
+
+static int vx_is_digit(char c) { return c >= '0' && c <= '9'; }
+
+/* The JSON number grammar of RFC 8259, then strtod for the correctly rounded
+   double. The grammar check keeps out what strtod would also take: spaces,
+   '+', inf, nan, hex and a zero byte. */
+static V vx_parse_float(V text) {
+  const char *s = vx_txt(text)->bytes;
+  int64_t len = vx_txt(text)->len, i = 0;
+  if (i < len && s[i] == '-') i++;
+  if (i < len && s[i] == '0') i++;
+  else if (i < len && vx_is_digit(s[i]))
+    while (i < len && vx_is_digit(s[i])) i++;
+  else return VX_ENUM(VX_TAG_NOTHING);
+  if (i < len && s[i] == '.') {
+    if (++i >= len || !vx_is_digit(s[i])) return VX_ENUM(VX_TAG_NOTHING);
+    while (i < len && vx_is_digit(s[i])) i++;
+  }
+  if (i < len && (s[i] == 'e' || s[i] == 'E')) {
+    i++;
+    if (i < len && (s[i] == '+' || s[i] == '-')) i++;
+    if (i >= len || !vx_is_digit(s[i])) return VX_ENUM(VX_TAG_NOTHING);
+    while (i < len && vx_is_digit(s[i])) i++;
+  }
+  if (i != len) return VX_ENUM(VX_TAG_NOTHING);
+  double d = strtod(s, NULL);
+  if (isinf(d)) return VX_ENUM(VX_TAG_NOTHING);
+  return vx_just(vx_mkfloat(d));
+}

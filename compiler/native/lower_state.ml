@@ -55,12 +55,15 @@ let primitives =
     ("List.find", ("vx_list_find", 2, false));
     ("List.drop", ("vx_list_drop", 2, false));
     ("Text.Parse.int", ("vx_parse_int", 1, true));
+    ("Text.Parse.float", ("vx_parse_float", 1, true));
+    ("Float.from_int", ("vx_float_from_int", 1, true));
     ("Text.byte_length", ("vx_text_byte_length", 1, true));
     ("Text.byte_at", ("vx_text_byte_at", 2, true));
     ("Text.length", ("vx_text_length", 1, true));
     ("Text.fold", ("vx_text_fold", 3, false));
     ("Text.from_scalar", ("vx_text_from_scalar", 1, true));
     ("Text.slice", ("vx_text_slice", 3, true));
+    ("Text.byte_slice", ("vx_text_byte_slice", 3, true));
     ("Text.lines", ("vx_text_lines", 1, true));
     ("Text.split_once", ("vx_text_split_once", 2, true));
     ("Text.trim", ("vx_text_trim", 1, true));

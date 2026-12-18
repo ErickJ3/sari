@@ -6,6 +6,8 @@ static V vx_mkfloat(double d) {
 
 static inline double vx_double(V v) { return ((vx_float *)v)->d; }
 
+static V vx_float_from_int(V n) { return vx_mkfloat((double)vx_int(n)); }
+
 static V vx_float_add(V a, V b) { return vx_mkfloat(vx_double(a) + vx_double(b)); }
 static V vx_float_sub(V a, V b) { return vx_mkfloat(vx_double(a) - vx_double(b)); }
 static V vx_float_mul(V a, V b) { return vx_mkfloat(vx_double(a) * vx_double(b)); }

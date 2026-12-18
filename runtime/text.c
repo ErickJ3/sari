@@ -229,6 +229,16 @@ static V vx_text_slice(V start, V stop, V text) {
   return vx_just(vx_text_of((const char *)s + first, (size_t)(i - first)));
 }
 
+static V vx_text_byte_slice(V start, V stop, V text) {
+  int64_t from = vx_int(start), to = vx_int(stop), len = vx_txt(text)->len;
+  const unsigned char *s = (const unsigned char *)vx_txt(text)->bytes;
+  if (from < 0 || to < from || to > len) return VX_ENUM(VX_TAG_NOTHING);
+  if ((from < len && vx_is_continuation(s[from])) ||
+      (to < len && vx_is_continuation(s[to])))
+    return VX_ENUM(VX_TAG_NOTHING);
+  return vx_just(vx_text_of((const char *)s + from, (size_t)(to - from)));
+}
+
 /* Lines, split_once, trim and join borrow their arguments. They match
    bytes: in valid UTF-8 a match of a valid separator, or of LF, CR or an
    ASCII space, always falls between two scalars. */
