@@ -32,6 +32,7 @@ $ voxi --help
 usage: voxi COMMAND ...
 
   check FILE                   type-check FILE and every module it uses
+  check DIR                    type-check every source of the package of DIR
   run FILE [ARGS...]           run the main of FILE on the interpreter
   test [FLAGS] FILE            run the tests of FILE
   test [FLAGS] DIR             run the tests of the package of DIR
@@ -41,22 +42,32 @@ usage: voxi COMMAND ...
   fmt --check FILE|DIR         list FILE or the package sources not formatted
   fmt --write FILE|DIR         format FILE or every package source in place
   fetch [DIR]                  download the dependencies of the package in DIR
+  fetch --locked [DIR]         download what voxi.lock pins, changing no pin
+  update NAME [DIR]            fetch dependency NAME again and pin its new ref
   init NAME                    create package NAME in a new directory NAME
   lex FILE                     print the tokens of FILE
   parse FILE                   print the syntax tree of FILE
   lsp                          serve the language server on stdin and stdout
   --help, -h                   print this help
 
+Errors show their source line and an underline when standard error is a
+terminal, one line each otherwise; --rich-errors or --short-errors before the
+command forces either form.
+
+Test flags: --filter TEXT runs only the tests whose name contains TEXT, and
+--list prints the selected tests as FILE:LINE NAME without running them.
 Build flags: --debug checks memory at run time, --emit-c keeps the C file,
 --emit-ir and --emit-rc print the intermediate code and stop.
 The C compiler is $CC, or cc when CC is not set.
+Without DIR, fetch and update work on the package that encloses the current
+directory.
 ```
 
 ## The filter
 
 `examples/setting.voxi` has this entry point:
 
-```voxi
+```voxi fragment
 main : Stdin, Stdout, Stderr => List Text -> Int
 ```
 
@@ -152,6 +163,171 @@ sh: no-such-cc: command not found
 voxi: no C compiler found (no-such-cc); set CC
 ```
 
+## Pass on a failure with try
+
+`lookup` in the filter reads `pair = try entry number line`. `try` takes a `Result` or a `Maybe`. On `Ok value` or `Just value` it gives the value and the function goes on. On `Err` or `Nothing` the function returns that failure at once:
+
+```voxi
+use Text.Parse as Parse
+
+type Problem
+  = NotANumber Text
+
+number : Text -> Result Int Problem
+number text =
+  when Parse.int text is
+    Just n -> Ok n
+    Nothing -> Err (NotANumber text)
+
+total : Text -> Text -> Result Int Problem
+total a b = Ok (try number a + try number b)
+
+first_even : List Int -> Maybe Int
+first_even items =
+  n = try List.find (\x -> x % 2 == 0) items
+  Just (n * 10)
+
+describe : Result Int Problem -> Text
+describe result =
+  when result is
+    Ok n -> "{n}"
+    Err (NotANumber text) -> "not a number: {text}"
+
+main : Console => List Text -> ()
+main _ =
+  Console.print (describe (total "1" "2"))
+  Console.print (describe (total "1" "x"))
+  when first_even [3, 4] is
+    Just n -> Console.print "{n}"
+    Nothing -> Console.print "none"
+```
+
+```text
+3
+not a number: x
+40
+```
+
+`try` passes the failure to the innermost function around it, which may be a local equation or a lambda. That function must return the same kind of value: a `Maybe` for a `Maybe`, and a `Result` with the same error type for a `Result`. `try` never converts an error, so a `Result Int Problem` cannot pass through a function that returns `Result Int Text`. Convert it first with `Result.map_error`:
+
+```voxi next.voxi
+use Text.Parse as Parse
+
+type Problem
+  = NotANumber Text
+
+number : Text -> Result Int Problem
+number text =
+  when Parse.int text is
+    Just n -> Ok n
+    Nothing -> Err (NotANumber text)
+
+next : Text -> Result Int Text
+next text = Ok (try number text + 1)
+```
+
+```text
+next.voxi:13:17: try cannot pass on error type Problem: the function returns Result Int Text
+next.voxi:12:16: note: next declares this result type
+```
+
+## Supply a capability with with
+
+A function that names a capability in its context, such as `greet : Log => Text -> ()`, takes it from its caller. `with` supplies one inside a function: it takes a handler, a value built with `where`, and every line after it in the same block sees that handler. When the block ends, the handler is gone. A second `with` of the same capability hides the first until its own block ends:
+
+```voxi
+capability Log
+  write : Text -> ()
+
+to_console : Console => Text -> Log
+to_console prefix =
+  Log where
+    write message = Console.print "{prefix}{message}"
+
+quiet : Log
+quiet =
+  Log where
+    write _ = ()
+
+greet : Log => Text -> ()
+greet name = Log.write "hello, {name}"
+
+main : Console => List Text -> ()
+main _ =
+  with to_console "[main] "
+  greet "Ana"
+  if True then
+    with quiet
+    greet "nobody"
+  else ()
+  greet "Bo"
+```
+
+```text
+[main] hello, Ana
+[main] hello, Bo
+```
+
+A handler's equations see the capabilities in scope where the handler is written, so a handler can wrap the one it hides. Inside `prefixed`, `Log.write` is the outer `Log`, and each `with` adds a prefix to what the previous handler writes:
+
+```voxi
+capability Log
+  write : Text -> ()
+
+to_console : Console => Log
+to_console =
+  Log where
+    write message = Console.print message
+
+prefixed : Log => Text -> Log
+prefixed prefix =
+  Log where
+    write message = Log.write "{prefix}{message}"
+
+main : Console => List Text -> ()
+main _ =
+  with to_console
+  Log.write "plain"
+  with prefixed "a: "
+  Log.write "once"
+  with prefixed "b: "
+  Log.write "twice"
+```
+
+```text
+plain
+a: once
+a: b: twice
+```
+
+## Capture bindings in a function
+
+A lambda or a local equation can use any name in scope where it is written. It keeps the value that name had there, wherever it is called later. `scaler` returns a lambda that keeps `factor`, and `add_rate` keeps the `rate` of `main`:
+
+```voxi
+scaler : Int -> Int -> Int
+scaler factor = \x -> x * factor
+
+main : Console => List Text -> ()
+main _ =
+  rate = 3
+  triple = scaler rate
+  add_rate x = x + rate
+  shadowed =
+    rate = 100
+    add_rate rate
+  Console.print "{triple 5} {add_rate 1} {shadowed}"
+  List.each (\rate -> Console.print "{rate}") [7, 8]
+```
+
+```text
+15 4 103
+7
+8
+```
+
+The block of `shadowed` declares its own `rate`, which hides the outer one up to the end of that block. `add_rate` still adds 3, because it captured the `rate` in scope where it was written; the inner `rate` only reaches it as the argument. A lambda's parameter also hides an outer name, so `rate` inside the last lambda is each element of the list. A name cannot be declared twice in the same block: a second `rate = 10` next to the first is an error, `duplicate declaration of rate`, not a new value.
+
 ## Start a package
 
 `voxi init NAME` creates a directory `NAME` holding a package of that name: the manifest `voxi.pkg` and `main.voxi`, an entry point that prints a greeting and a test of it. Everything above works on it:
@@ -199,11 +375,24 @@ $ voxi test --list --filter greeting .
 main.voxi:7 greeting names the package
 ```
 
+## Pin dependencies with voxi.lock
+
+A package can require another from a git repository at a tag, a branch or a commit, with a line such as `require Http git "https://example.com/http.git" "v1.2.0"` in `voxi.pkg`. `voxi check` never touches the network, so the package must be fetched first. `voxi fetch` downloads every git package the manifests reach into a cache, and writes `voxi.lock` next to `voxi.pkg`, one line per git package with the commit its ref named:
+
+```text
+Http https://example.com/http.git v1.2.0 3f2a9c...
+```
+
+The last word is the full commit. From then on `voxi fetch` reuses that commit while the line matches the requirement, so a tag moved upstream changes nothing. `voxi update Http` fetches `Http` again, pins the commit its ref names now and keeps every other line. `voxi fetch --locked` downloads exactly the commits the lock names and never writes it. It fails when the lock is missing or does not match the manifests, which makes it the command for a fresh checkout or a CI machine.
+
+Commit `voxi.lock` with `voxi.pkg`, so that everyone checks and builds the same code. Path packages have no line in it, and only the lock of the package you run the command in counts. The cache is not part of the package: it lives in `$VOXI_CACHE`, else `$XDG_CACHE_HOME/voxi`, else `$HOME/.cache/voxi`.
+
 ## Complete in an editor
 
 `voxi lsp` completes what the text before the caret asks for, one group at a time. After `.` on a module name, an alias such as `Parse` from `use Text.Parse as Parse`, or a standard module reached without a `use` such as `Text`, it lists what the module exports and its submodules. After `.` on any other expression whose type is a known record, such as `report.`, it lists the record's fields. Anywhere else it lists the bindings in scope at the caret, innermost first, then the top-level names of the file; a binding hidden by an inner one of the same name is not listed. Each item shows its signature. Other modules are read from the editor's unsaved buffers when they are open, so a function just added to one is offered before it is saved.
 
 A line being typed rarely parses: `Text.` ends with a dot that needs a name. When no word touches the caret, the server checks a copy of the buffer with a placeholder name at the caret, so `Text.` reads as a complete expression. An error elsewhere in the file does not stop completion, since the parser starts again at the next declaration, but a declaration broken before the caret, such as an unclosed parenthesis, can hide the bindings that follow it.
+
 ## Look up a module
 
 `voxi doc MODULE` prints what a module exports, in the order of its file: each signature, type, capability and class with the comment lines right above it. It finds the standard modules from anywhere, and inside a package the package's own modules and those of the packages it requires, as a `use` would:

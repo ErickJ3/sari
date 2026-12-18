@@ -46,3 +46,7 @@
  (deps
   %{bin:voxi}
   (source_tree %{project_root}/packages/json)))
+
+(cram
+ (applies_to guide)
+ (deps %{bin:voxi} guide.sh %{project_root}/GUIDE.md))
