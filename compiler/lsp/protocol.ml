@@ -2,14 +2,34 @@ open Position
 
 exception Invalid_params of string
 
+(* What lstat, then stat, say of a path. A write changes the change time even
+   when it keeps the size and the modification time, a rename over the file
+   changes its inode, and a retargeted link changes what lstat says. *)
+type stamp = file option * file option
+
+and file = {
+  device : int;
+  inode : int;
+  size : int;
+  modified : float;
+  changed : float;
+}
+
+(* An analysis with what it read: the package root of the document, and every
+   module path it looked up, found or missing, as its canonical key and as
+   spelled, with the stamp of the spelled path. *)
+type checked = {
+  result : (Program.result, string) result;
+  root : string option;
+  inputs : (string * string * stamp) list;
+}
+
 type document = {
   uri : string;
   path : string;
   source : source;
-  mutable analysis : (Program.result, string) result option;
+  mutable analysis : checked option;
 }
-
-type stamp = (float * int) option
 
 type state = {
   output : out_channel;
@@ -20,6 +40,7 @@ type state = {
     ( string,
       (stamp * stamp) * (string -> (string * string) list, string) result )
     Hashtbl.t;
+  published : (string, Json.t) Hashtbl.t;
   mutable initialized : bool;
   mutable shut_down : bool;
 }

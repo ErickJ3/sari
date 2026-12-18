@@ -16,8 +16,8 @@ The fixtures are copied, because the test sees them as read-only links.
   $ for fixture in Lib.voxi Talk.voxi app json; do cp -RL $fixture copy && rm -rf $fixture && mv copy $fixture; done; chmod -R u+w .
 
 An editor opens Lib.voxi with an unsaved `shout`, and main.voxi with a lex, a
-parse, a name and a type error. Every open file gets its diagnostics after each
-change; the unknown name after "é😀 " is at UTF-16 column 19. Hover shows the
+parse, a name and a type error. A change republishes the diagnostics of the
+changed file and of the open files that import it; the unknown name after "é😀 " is at UTF-16 column 19. Hover shows the
 inferred type of a local, and the doc comment and signature of a top-level
 name where it is used and where it is declared. Definition goes to a local binding and to
 `shout` in the unsaved buffer of Lib.voxi, also with the caret just after the
@@ -47,7 +47,6 @@ drops its buffer, so main.voxi sees Lib.voxi on disk, which has no `shout`, and
   > JSON
   {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"completionProvider":{"triggerCharacters":["."]},"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/Lib.voxi","diagnostics":[]}}
-  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/Lib.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/main.voxi","diagnostics":[{"range":{"start":{"line":5,"character":10},"end":{"line":5,"character":17}},"severity":1,"source":"voxi","message":"unknown name missing"},{"range":{"start":{"line":8,"character":19},"end":{"line":8,"character":23}},"severity":1,"source":"voxi","message":"unknown name nope"},{"range":{"start":{"line":11,"character":6},"end":{"line":11,"character":12}},"severity":1,"source":"voxi","message":"expected Int, found Text","relatedInformation":[{"location":{"uri":"file://ROOT/main.voxi","range":{"start":{"line":10,"character":6},"end":{"line":10,"character":9}}},"message":"bad declares this result type"}]},{"range":{"start":{"line":11,"character":13},"end":{"line":11,"character":14}},"severity":1,"source":"voxi","message":"unexpected character"},{"range":{"start":{"line":13,"character":9},"end":{"line":13,"character":10}},"severity":1,"source":"voxi","message":"expected an expression, found '='"}]}}
   {"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```voxi\ntwice : Int\n```"},"range":{"start":{"line":5,"character":2},"end":{"line":5,"character":7}}}}
   {"jsonrpc":"2.0","id":3,"result":{"contents":{"kind":"markdown","value":"```voxi\nshout : Text -> Text\n```"},"range":{"start":{"line":8,"character":29},"end":{"line":8,"character":38}}}}
@@ -56,7 +55,6 @@ drops its buffer, so main.voxi sees Lib.voxi on disk, which has no `shout`, and
   {"jsonrpc":"2.0","id":6,"result":{"uri":"file://ROOT/Lib.voxi","range":{"start":{"line":4,"character":0},"end":{"line":4,"character":5}}}}
   {"jsonrpc":"2.0","id":7,"result":{"uri":"file://ROOT/Lib.voxi","range":{"start":{"line":4,"character":0},"end":{"line":4,"character":5}}}}
   {"jsonrpc":"2.0","id":8,"result":[]}
-  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/Lib.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/main.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","id":9,"result":[{"range":{"start":{"line":0,"character":0},"end":{"line":4,"character":0}},"newText":"use Lib\n\nlabel : Text -> Text\nlabel name = Lib.greet (Lib.shout name)\n"}]}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/Lib.voxi","diagnostics":[]}}
@@ -150,7 +148,6 @@ percent-coded both ways.
   > {"jsonrpc":"2.0","method":"exit","params":null}
   > JSON
   {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"completionProvider":{"triggerCharacters":["."]},"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
-  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/d%C3%A9%20j%C3%A0/Fresh.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/d%C3%A9%20j%C3%A0/Fresh.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/d%C3%A9%20j%C3%A0/main.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```voxi\nwrite : Text -> ()\n```"},"range":{"start":{"line":3,"character":13},"end":{"line":3,"character":27}}}}
@@ -457,7 +454,6 @@ includes it and nothing otherwise, and its definition is itself.
   {"jsonrpc":"2.0","id":8,"result":[{"uri":"file://ROOT/refs/main.voxi","range":{"start":{"line":13,"character":6},"end":{"line":13,"character":10}}}]}
   {"jsonrpc":"2.0","id":9,"result":[{"uri":"file://ROOT/refs/Report.voxi","range":{"start":{"line":3,"character":29},"end":{"line":3,"character":35}}},{"uri":"file://ROOT/refs/Shapes.voxi","range":{"start":{"line":1,"character":4},"end":{"line":1,"character":10}}},{"uri":"file://ROOT/refs/Shapes.voxi","range":{"start":{"line":7,"character":4},"end":{"line":7,"character":10}}},{"uri":"file://ROOT/refs/main.voxi","range":{"start":{"line":8,"character":11},"end":{"line":8,"character":17}}}]}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/refs/Report.voxi","diagnostics":[]}}
-  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/refs/main.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","id":10,"result":[{"uri":"file://ROOT/refs/Report.voxi","range":{"start":{"line":4,"character":9},"end":{"line":4,"character":13}}},{"uri":"file://ROOT/refs/main.voxi","range":{"start":{"line":3,"character":22},"end":{"line":3,"character":26}}},{"uri":"file://ROOT/refs/main.voxi","range":{"start":{"line":3,"character":42},"end":{"line":3,"character":46}}}]}
   {"jsonrpc":"2.0","id":12,"result":[{"uri":"file://ROOT/refs/main.voxi","range":{"start":{"line":18,"character":9},"end":{"line":18,"character":11}}}]}
   {"jsonrpc":"2.0","id":13,"result":[]}
@@ -507,10 +503,10 @@ the total time of each phase.
   > {"jsonrpc":"2.0","method":"exit","params":null}
   > JSON
   stderr: timing refresh N s rechecked 1 of 1 documents
-  stderr: timing refresh N s rechecked 2 of 2 documents
-  stderr: timing refresh N s rechecked 2 of 2 documents
-  stderr: timing loading N s 5 calls
-  stderr: timing typing N s 5 calls
+  stderr: timing refresh N s rechecked 1 of 2 documents
+  stderr: timing refresh N s rechecked 1 of 2 documents
+  stderr: timing loading N s 3 calls
+  stderr: timing typing N s 3 calls
   stderr: timing refresh N s 3 calls
   stderr: timing total N s
   stderr: timing peak-heap N MiB
