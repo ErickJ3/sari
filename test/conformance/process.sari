@@ -179,3 +179,40 @@ main _ =
     (after (0 - 5) (Process.command "sleep" ["10"])))
   each "deadline ignores missing" (run
     (after 0 (program "sari-no-such-program")))
+  when Process.run (program "./workload") is
+    Ok f ->
+      u = f.usage
+      each "memory" (show (u.peak_bytes >= 52428800))
+      each "time" (show
+        (u.wall >= u.user and u.user.millis + u.system.millis > 0))
+    Err reason -> each "usage" (problem reason)
+  loud = sh "dd if=/dev/zero bs=1048576 count=50 && echo error >&2"
+  each "discard" (run
+    (loud with stdout = Process.Discard, stderr = Process.Discard))
+  both = sh "printf out; printf err >&2; exit 7"
+  each "discard stdout" (run (both with stdout = Process.Discard))
+  each "discard stderr" (run (both with stderr = Process.Discard))
+  when Process.run (after 300 (sh "while :; do :; done")) is
+    Ok f ->
+      measured = f.usage.wall.millis >= 300 and f.usage.user.millis > 0
+      each "deadline usage" "{ending f.ending}{flags f} {show measured}"
+    Err reason -> each "deadline usage" (problem reason)
+  noisy = sh "while :; do echo line; done"
+  when Process.run (limited 262144 noisy) is
+    Ok f ->
+      measured = f.usage.user.millis > 0
+      each "limit usage" "{ending f.ending}{flags f} {show measured}"
+    Err reason -> each "limit usage" (problem reason)
+  usage = Process.no_usage with wall = Clock.Duration 42
+  empty = Bytes.from_text ""
+  answer _ = Ok (Process.Finished
+    (Process.Exited 0)
+    empty
+    empty
+    False
+    False
+    usage)
+  with Process.scripted answer
+  when Process.run loud is
+    Ok f -> each "scripted" "{f.usage.wall.millis} {f.usage.peak_bytes}"
+    Err reason -> each "scripted" (problem reason)

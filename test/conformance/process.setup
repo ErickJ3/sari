@@ -4,3 +4,12 @@ printf '#!/bin/sh\necho "helper $#: $*"\nexit 3\n' > sub/helper.sh
 chmod 755 sub/helper.sh
 printf '#!/bin/sh\necho never\n' > plain.sh
 chmod 644 plain.sh
+cc -o workload -x c - <<'C'
+static volatile unsigned char pages[56 * 1024 * 1024];
+
+int main(void) {
+  for (unsigned i = 0; i < sizeof pages; i += 4096) pages[i] = 1;
+  for (volatile unsigned i = 0; i < 10000000; i++) {}
+  return 0;
+}
+C
