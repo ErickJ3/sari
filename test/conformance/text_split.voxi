@@ -1,0 +1,113 @@
+use Console, List, Text
+
+char : Int -> Text
+char code =
+  when Text.from_scalar code is
+    Just text -> text
+    Nothing -> "?"
+
+cr : Text
+cr = char 13
+
+visible : Text -> Text
+visible text =
+  Text.fold (\shown code -> if code < 32 then "{shown}<{code}>" else "{shown}{char code}") "" text
+
+shown_list : List Text -> Text
+shown_list parts =
+  "[" ++ Text.join ", " (List.map (\part -> "'{visible part}'") parts) ++ "]"
+
+split : Text -> Text -> Text
+split separator text =
+  when Text.split_once separator text is
+    Just (before, after) -> "'{visible before}' '{visible after}'"
+    Nothing -> "Nothing"
+
+print_split : Console => (Text, Text) -> ()
+print_split pair =
+  when pair is
+    (separator, text) ->
+      Console.print "split_once '{visible separator}' '{visible text}' {split separator text}"
+
+print_split_with : Console => (Text -> Maybe (Text, Text), Text) -> ()
+print_split_with pair =
+  when pair is
+    (split_with, text) ->
+      when split_with text is
+        Just (before, after) -> Console.print "saved '{before}' '{after}'"
+        Nothing -> Console.print "saved Nothing"
+
+print_join : Console => List Text -> ()
+print_join parts =
+  joined = Text.join "-" parts
+  Console.print "join {shown_list parts} '{joined}'"
+
+main : Console => List Text -> ()
+main _ =
+  List.each (\text -> Console.print "lines '{visible text}' {shown_list (Text.lines text)}") [
+    "",
+    "a",
+    "a\n",
+    "a\nb",
+    "a\nb\n",
+    "\n",
+    "\n\n",
+    "a\n\nb",
+    "a{cr}\nb{cr}\n",
+    "a{cr}",
+    "{cr}\n",
+    "a{cr}{cr}\nb",
+    "é\n€\n😀",
+    "a{char 0}b\nc"
+  ]
+  List.each print_split [
+    ("=", "key=value"),
+    ("=", "key=a=b"),
+    ("=", "=value"),
+    ("=", "key="),
+    ("=", "novalue"),
+    ("=", ""),
+    ("", "abc"),
+    ("", ""),
+    ("abc", "abc"),
+    ("abcd", "abc"),
+    ("€", "a€b€c"),
+    ("😀", "😀"),
+    ("é", "eé"),
+    (char 0, "a{char 0}b"),
+    (", ", "a,b, c")
+  ]
+  List.each (\text -> Console.print "trim '{visible text}' '{visible (Text.trim text)}'") [
+    "",
+    "   ",
+    "a",
+    "  a b  ",
+    "\t\na\n\t",
+    "{cr}{char 12}x{char 12}{cr}",
+    "{char 11}x{char 11}",
+    "{char 0}x{char 0}",
+    "{char 160}x{char 160}",
+    " é€😀 "
+  ]
+  List.each print_join [
+    [],
+    [""],
+    ["a"],
+    ["a", "b"],
+    ["", ""],
+    ["é", "€", "😀"]
+  ]
+  print_join ["a", "b", "c"]
+  Console.print (Text.join "" ["a", "b", "c"])
+  Console.print (Text.join "😀" ["a", "b"])
+  heap = "x" ++ show 1
+  padded = " " ++ heap
+  Console.print "{Text.trim heap} {Text.trim padded} {heap}"
+  split_at_equals = Text.split_once "="
+  first = "k" ++ heap ++ "=v"
+  second = heap ++ "=" ++ heap ++ "=" ++ heap
+  List.each (\text -> Console.print (split "=" text)) [first, second]
+  List.each print_split_with [(split_at_equals, first), (split_at_equals, second)]
+  join_with_bar = Text.join "|"
+  Console.print (join_with_bar [heap, first])
+  Console.print (join_with_bar [second, heap, padded])

@@ -61,6 +61,10 @@ let primitives =
     ("Text.fold", ("vx_text_fold", 3, false));
     ("Text.from_scalar", ("vx_text_from_scalar", 1, true));
     ("Text.slice", ("vx_text_slice", 3, true));
+    ("Text.lines", ("vx_text_lines", 1, true));
+    ("Text.split_once", ("vx_text_split_once", 2, true));
+    ("Text.trim", ("vx_text_trim", 1, true));
+    ("Text.join", ("vx_text_join", 2, true));
   ]
 
 let method_primitives =

@@ -228,3 +228,70 @@ static V vx_text_slice(V start, V stop, V text) {
   if (from == to) first = i;
   return vx_just(vx_text_of((const char *)s + first, (size_t)(i - first)));
 }
+
+/* Lines, split_once, trim and join borrow their arguments. They match
+   bytes: in valid UTF-8 a match of a valid separator, or of LF, CR or an
+   ASCII space, always falls between two scalars. */
+static V vx_text_lines(V text) {
+  const char *s = vx_txt(text)->bytes;
+  int64_t len = vx_txt(text)->len;
+  V result = VX_NIL, *end = &result;
+  for (int64_t start = 0; start < len;) {
+    const char *feed = memchr(s + start, '\n', (size_t)(len - start));
+    int64_t stop = feed ? feed - s : len, next = stop + 1;
+    if (feed && stop > start && s[stop - 1] == '\r') stop--;
+    V cell = vx_con(0, 0, 2);
+    VX_F(cell, 0) = vx_text_of(s + start, (size_t)(stop - start));
+    VX_F(cell, 1) = VX_NIL;
+    *end = cell;
+    end = &VX_F(cell, 1);
+    start = next;
+  }
+  return result;
+}
+
+static V vx_text_split_once(V separator, V text) {
+  const char *p = vx_txt(separator)->bytes, *s = vx_txt(text)->bytes;
+  int64_t n = vx_txt(separator)->len, len = vx_txt(text)->len;
+  for (int64_t i = 0; i + n <= len; i++)
+    if (memcmp(s + i, p, (size_t)n) == 0) {
+      V pair = vx_con(0, 0, 2);
+      VX_F(pair, 0) = vx_text_of(s, (size_t)i);
+      VX_F(pair, 1) = vx_text_of(s + i + n, (size_t)(len - i - n));
+      return vx_just(pair);
+    }
+  return VX_ENUM(VX_TAG_NOTHING);
+}
+
+static int vx_is_ascii_space(char c) {
+  return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
+}
+
+static V vx_text_trim(V text) {
+  const char *s = vx_txt(text)->bytes;
+  int64_t len = vx_txt(text)->len, start = 0, stop = len;
+  while (start < stop && vx_is_ascii_space(s[start])) start++;
+  while (stop > start && vx_is_ascii_space(s[stop - 1])) stop--;
+  if (start == 0 && stop == len) {
+    vx_dup(text);
+    return text;
+  }
+  return vx_text_of(s + start, (size_t)(stop - start));
+}
+
+static V vx_text_join(V separator, V parts) {
+  int64_t n = vx_txt(separator)->len, len = 0;
+  for (V c = parts; c != VX_NIL; c = VX_F(c, 1))
+    len += vx_txt(VX_F(c, 0))->len + (c == parts ? 0 : n);
+  V t = vx_text_new(len);
+  char *p = (char *)vx_txt(t)->bytes;
+  for (V c = parts; c != VX_NIL; c = VX_F(c, 1)) {
+    if (c != parts) {
+      memcpy(p, vx_txt(separator)->bytes, (size_t)n);
+      p += n;
+    }
+    memcpy(p, vx_txt(VX_F(c, 0))->bytes, (size_t)vx_txt(VX_F(c, 0))->len);
+    p += vx_txt(VX_F(c, 0))->len;
+  }
+  return t;
+}

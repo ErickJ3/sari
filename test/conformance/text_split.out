@@ -1,0 +1,55 @@
+lines '' []
+lines 'a' ['a']
+lines 'a<10>' ['a']
+lines 'a<10>b' ['a', 'b']
+lines 'a<10>b<10>' ['a', 'b']
+lines '<10>' ['']
+lines '<10><10>' ['', '']
+lines 'a<10><10>b' ['a', '', 'b']
+lines 'a<13><10>b<13><10>' ['a', 'b']
+lines 'a<13>' ['a<13>']
+lines '<13><10>' ['']
+lines 'a<13><13><10>b' ['a<13>', 'b']
+lines 'é<10>€<10>😀' ['é', '€', '😀']
+lines 'a<0>b<10>c' ['a<0>b', 'c']
+split_once '=' 'key=value' 'key' 'value'
+split_once '=' 'key=a=b' 'key' 'a=b'
+split_once '=' '=value' '' 'value'
+split_once '=' 'key=' 'key' ''
+split_once '=' 'novalue' Nothing
+split_once '=' '' Nothing
+split_once '' 'abc' '' 'abc'
+split_once '' '' '' ''
+split_once 'abc' 'abc' '' ''
+split_once 'abcd' 'abc' Nothing
+split_once '€' 'a€b€c' 'a' 'b€c'
+split_once '😀' '😀' '' ''
+split_once 'é' 'eé' 'e' ''
+split_once '<0>' 'a<0>b' 'a' 'b'
+split_once ', ' 'a,b, c' 'a,b' 'c'
+trim '' ''
+trim '   ' ''
+trim 'a' 'a'
+trim '  a b  ' 'a b'
+trim '<9><10>a<10><9>' 'a'
+trim '<13><12>x<12><13>' 'x'
+trim '<11>x<11>' '<11>x<11>'
+trim '<0>x<0>' '<0>x<0>'
+trim ' x ' ' x '
+trim ' é€😀 ' 'é€😀'
+join [] ''
+join [''] ''
+join ['a'] 'a'
+join ['a', 'b'] 'a-b'
+join ['', ''] '-'
+join ['é', '€', '😀'] 'é-€-😀'
+join ['a', 'b', 'c'] 'a-b-c'
+abc
+a😀b
+x1 x1 x1
+'kx1' 'v'
+'x1' 'x1=x1'
+saved 'kx1' 'v'
+saved 'x1' 'x1=x1'
+x1|kx1=v
+x1=x1=x1|x1| x1
