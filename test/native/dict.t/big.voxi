@@ -1,0 +1,44 @@
+use Console, Dict
+
+count_up : Int -> Int -> Dict Int Int -> Dict Int Int
+count_up n limit dict =
+  if n >= limit then dict
+  else count_up (n + 1) limit (Dict.insert n (n * 2) dict)
+
+count_down : Int -> Dict Int Int -> Dict Int Int
+count_down n dict =
+  if n < 0 then dict
+  else count_down (n - 1) (Dict.insert n (n * 2) dict)
+
+found : Int -> Int -> Int -> Dict Int Int -> Int
+found n limit hits dict =
+  if n >= limit then hits
+  else
+    hit = Dict.get n dict == Just (n * 2)
+    found (n + 1) limit (if hit then hits + 1 else hits) dict
+
+height : Dict k v -> Int
+height Dict.Leaf = 0
+height (Dict.Node _ left _ _ right) =
+  l = height left
+  r = height right
+  1 + (if l > r then l else r)
+
+power : Int -> Int
+power 0 = 1
+power h = 2 * power (h - 1)
+
+describe : Console => Text -> Int -> Dict Int Int -> ()
+describe name n dict =
+  h = height dict
+  balanced = power h <= (n + 1) * (n + 1)
+  Console.print "{name}: size {Dict.size dict}, found {found 0 n 0 dict}, height {h}, balanced {balanced}"
+
+main : Console => List Text -> ()
+main _ =
+  n = 100000
+  ascending = count_up 0 n Dict.empty
+  descending = count_down (n - 1) Dict.empty
+  describe "ascending" n ascending
+  describe "descending" n descending
+  Console.print "same pairs {Dict.to_list ascending == Dict.to_list descending}"

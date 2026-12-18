@@ -1,0 +1,53 @@
+type Color = Red | Black
+
+type Dict k v
+  = Leaf
+  | Node Color (Dict k v) k v (Dict k v)
+
+empty : Dict k v
+empty = Leaf
+
+get : Ord k => k -> Dict k v -> Maybe v
+get _ Leaf = Nothing
+get key (Node _ left k v right) =
+  order = compare key k
+  if order < 0 then get key left
+  else if order > 0 then get key right else Just v
+
+insert : Ord k => k -> v -> Dict k v -> Dict k v
+insert key value dict = blacken (insert_red key value dict)
+
+insert_red : Ord k => k -> v -> Dict k v -> Dict k v
+insert_red key value Leaf = Node Red Leaf key value Leaf
+insert_red key value (Node color left k v right) =
+  order = compare key k
+  if order < 0 then balance color (insert_red key value left) k v right
+  else if order > 0 then balance color left k v (insert_red key value right)
+    else Node color left key value right
+
+balance : Color -> Dict k v -> k -> v -> Dict k v -> Dict k v
+balance Black (Node Red (Node Red a xk xv b) yk yv c) zk zv d =
+  Node Red (Node Black a xk xv b) yk yv (Node Black c zk zv d)
+balance Black (Node Red a xk xv (Node Red b yk yv c)) zk zv d =
+  Node Red (Node Black a xk xv b) yk yv (Node Black c zk zv d)
+balance Black a xk xv (Node Red (Node Red b yk yv c) zk zv d) =
+  Node Red (Node Black a xk xv b) yk yv (Node Black c zk zv d)
+balance Black a xk xv (Node Red b yk yv (Node Red c zk zv d)) =
+  Node Red (Node Black a xk xv b) yk yv (Node Black c zk zv d)
+balance color left k v right = Node color left k v right
+
+blacken : Dict k v -> Dict k v
+blacken (Node Red left k v right) = Node Black left k v right
+blacken dict = dict
+
+to_list : Dict k v -> List (k, v)
+to_list dict =
+  onto done Leaf = done
+  onto done (Node _ left k v right) = onto [(k, v) | onto done right] left
+  onto [] dict
+
+size : Dict k v -> Int
+size dict =
+  count total Leaf = total
+  count total (Node _ left _ _ right) = count (count (total + 1) left) right
+  count 0 dict

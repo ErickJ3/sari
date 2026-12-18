@@ -1,0 +1,19 @@
+use Dict, List
+
+type Set a
+  = Set (Dict a ())
+
+empty : Set a
+empty = Set Dict.empty
+
+member : Ord a => a -> Set a -> Bool
+member item (Set items) =
+  when Dict.get item items is
+    Just _ -> True
+    Nothing -> False
+
+insert : Ord a => a -> Set a -> Set a
+insert item (Set items) = Set (Dict.insert item () items)
+
+to_list : Set a -> List a
+to_list (Set items) = List.map (\(item, _) -> item) (Dict.to_list items)
