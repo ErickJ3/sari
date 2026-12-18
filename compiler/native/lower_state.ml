@@ -114,7 +114,10 @@ let handlers =
   [
     ("Console.Console", [ ("print", ("vx_console_print", 1)) ]);
     ("Clock.Clock", [ ("now", ("vx_clock_now", 1)) ]);
-    ("Timer.Timer", [ ("elapsed", ("vx_timer_elapsed", 1)) ]);
+    ( "Timer.Timer",
+      [ ("elapsed", ("vx_timer_elapsed", 1)); ("sleep", ("vx_timer_sleep", 1)) ]
+    );
+    ("Env.Env", [ ("get", ("vx_env_get", 1)) ]);
     ("Net.Net", [ ("get", ("vx_net_get", 1)) ]);
     ( "Files.Files",
       [ ("read", ("vx_files_read", 1)); ("write", ("vx_files_write", 2)) ] );

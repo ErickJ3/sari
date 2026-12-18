@@ -1,0 +1,11 @@
+slept : Timer => Int -> Int
+slept millis =
+  started = Timer.elapsed ()
+  Timer.sleep (Clock.Duration millis)
+  (Timer.elapsed () - started).millis
+
+main : Timer, Console => List Text -> ()
+main _ =
+  Timer.sleep (Clock.Duration 0)
+  Timer.sleep (Clock.Duration -1000000)
+  Console.print "{slept 50 >= 50}"
