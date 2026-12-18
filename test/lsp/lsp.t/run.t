@@ -229,6 +229,35 @@ expressions, such as `when` or `with`, has no hover.
   {"jsonrpc":"2.0","id":24,"result":null}
   {"jsonrpc":"2.0","id":99,"result":null}
 
+A variable of a `[x | xs]` pattern shows its element or list type, and so
+does a name inside a `[x | xs]` expression.
+
+  $ session <<'JSON'
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/cons.voxi","languageId":"voxi","version":1,"text":"pairs : List a -> List a\npairs items =\n  when items is\n    [first, second | rest] -> [second, first | pairs rest]\n    other -> other\n\nsum : List Int -> Int\nsum [x | xs] = x + sum xs\nsum [] = 0\n\ntotal : Int\ntotal = sum [1 | pairs [2, 3]]\n"}}}
+  > {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/cons.voxi"},"position":{"line":3,"character":5}}}
+  > {"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/cons.voxi"},"position":{"line":3,"character":21}}}
+  > {"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/cons.voxi"},"position":{"line":3,"character":31}}}
+  > {"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/cons.voxi"},"position":{"line":3,"character":53}}}
+  > {"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/cons.voxi"},"position":{"line":7,"character":5}}}
+  > {"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/cons.voxi"},"position":{"line":7,"character":9}}}
+  > {"jsonrpc":"2.0","id":8,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/cons.voxi"},"position":{"line":7,"character":23}}}
+  > {"jsonrpc":"2.0","id":9,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://ROOT/cons.voxi"},"position":{"line":11,"character":17}}}
+  > {"jsonrpc":"2.0","id":99,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/cons.voxi","diagnostics":[]}}
+  {"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```voxi\nfirst : a\n```"},"range":{"start":{"line":3,"character":5},"end":{"line":3,"character":10}}}}
+  {"jsonrpc":"2.0","id":3,"result":{"contents":{"kind":"markdown","value":"```voxi\nrest : List a\n```"},"range":{"start":{"line":3,"character":21},"end":{"line":3,"character":25}}}}
+  {"jsonrpc":"2.0","id":4,"result":{"contents":{"kind":"markdown","value":"```voxi\nsecond : a\n```"},"range":{"start":{"line":3,"character":31},"end":{"line":3,"character":37}}}}
+  {"jsonrpc":"2.0","id":5,"result":{"contents":{"kind":"markdown","value":"```voxi\nrest : List a\n```"},"range":{"start":{"line":3,"character":53},"end":{"line":3,"character":57}}}}
+  {"jsonrpc":"2.0","id":6,"result":{"contents":{"kind":"markdown","value":"```voxi\nx : Int\n```"},"range":{"start":{"line":7,"character":5},"end":{"line":7,"character":6}}}}
+  {"jsonrpc":"2.0","id":7,"result":{"contents":{"kind":"markdown","value":"```voxi\nxs : List Int\n```"},"range":{"start":{"line":7,"character":9},"end":{"line":7,"character":11}}}}
+  {"jsonrpc":"2.0","id":8,"result":{"contents":{"kind":"markdown","value":"```voxi\nxs : List Int\n```"},"range":{"start":{"line":7,"character":23},"end":{"line":7,"character":25}}}}
+  {"jsonrpc":"2.0","id":9,"result":{"contents":{"kind":"markdown","value":"```voxi\npairs : List Int -> List Int\n```"},"range":{"start":{"line":11,"character":17},"end":{"line":11,"character":22}}}}
+  {"jsonrpc":"2.0","id":99,"result":null}
+
 app requires Json by the path "../json". The open buffer of json/Json.voxi
 comes before the file on disk, and definition leads to it, not to a path
 through "..". A manifest that does not parse becomes a diagnostic at the start
