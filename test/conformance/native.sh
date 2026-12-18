@@ -1,28 +1,34 @@
 #!/bin/sh
-# Usage: native.sh [--release] run FILE [ARGS...] | native.sh [--release] test FILE
+# Usage: native.sh [--release] [--jobs N] run FILE [ARGS...]
+#        native.sh [--release] [--jobs N] test FILE
 #
 # Behaves like `voxi run` and `voxi test` for run.sh, with `run` going
 # through the native backend: `voxi build --debug` into a temporary
 # directory, then the executable. A debug build counts live objects and
 # fails when any is left when main returns. With --release, `run` builds
-# without --debug, the way programs ship. `test` stays interpreted. VOXI
+# without --debug, the way programs ship. --jobs N passes on to `voxi
+# build`, which splits the program into C units. `test` stays interpreted. VOXI
 # names the voxi command (default: voxi). With RC_STATS set to a file, a
 # debug `run` appends the program's name and its reference counts there,
 # leaving them out of its standard error.
 
 voxi=${VOXI:-voxi}
 mode=--debug
-if [ "$1" = --release ]; then
-  mode=
-  shift
-fi
+jobs=1
+while :; do
+  case $1 in
+  --release) mode= && shift ;;
+  --jobs) jobs=$2 && shift 2 ;;
+  *) break ;;
+  esac
+done
 case $1 in
 run)
   shift
   file=$1
   shift
   directory=$(mktemp -d)
-  "$voxi" build $mode "$file" -o "$directory/program" || {
+  "$voxi" build $mode --jobs "$jobs" "$file" -o "$directory/program" || {
     status=$?
     rm -rf "$directory"
     exit $status

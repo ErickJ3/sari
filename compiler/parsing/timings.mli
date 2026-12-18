@@ -18,3 +18,7 @@ val measure : string -> (unit -> 'a) -> 'a
 val measure_each : string -> string -> (unit -> 'a) -> 'a
 (** Like [measure], and also prints [timing PHASE SECONDS s DETAIL] as soon as
     [f] returns. *)
+
+val print_each : string -> float -> string -> unit
+(** [print_each phase seconds detail] prints the line of [measure_each] without
+    adding to the total of [phase], for work timed elsewhere. *)

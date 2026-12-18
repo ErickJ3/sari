@@ -140,3 +140,115 @@ least 300,000 deep, as in the interpreter.
   > VOXI
   $ voxi build deep.voxi && ./deep
   45000150000 300000
+
+`--jobs N` splits the C into units and compiles up to N at once, fewer
+when there are fewer units, then links them. `--jobs 1`, the default,
+keeps the one C file.
+
+  $ voxi build --emit-c --jobs 1 hello.voxi -o one && cmp one.c kept.c && ls -d one.units
+  ls: one.units: No such file or directory
+  [1]
+  $ voxi build --jobs 4 hello.voxi -o four && ./four j
+  hello, j
+  $ voxi build --jobs 4 ../../../examples/links.voxi -o links4 && ./links4 http://127.0.0.1:1/
+  http://127.0.0.1:1/	DEAD	connection refused
+  0 alive, 1 dead
+  [1]
+  $ voxi build --debug --jobs 4 hello.voxi -o counted4 && VOXI_RC_STATS=1 ./counted4 a b
+  hello, a
+  hello, b
+  voxi: 7 allocated, 0 reused, 2 dups, 7 drops
+
+With `--emit-c` the one-file C stays in OUT.c and the units in OUT.units.
+
+  $ voxi build --emit-c --jobs 4 hello.voxi -o split && cmp split.c kept.c && ls split.units
+  owner.c
+  owner.o
+  runtime.h
+  unit1.c
+  unit1.o
+  unit2.c
+  unit2.o
+  unit3.c
+  unit3.o
+
+`--jobs` takes a positive integer.
+
+  $ for jobs in 0 -1 x 0x4 ''; do voxi build --jobs "$jobs" hello.voxi; echo $?; done
+  voxi: --jobs needs a positive integer
+  2
+  voxi: --jobs needs a positive integer
+  2
+  voxi: --jobs needs a positive integer
+  2
+  voxi: --jobs needs a positive integer
+  2
+  voxi: --jobs needs a positive integer
+  2
+  $ voxi build hello.voxi --jobs
+  voxi: --jobs needs a positive integer
+  [2]
+
+When the C compiler fails on one unit, voxi starts no other, waits for
+those still running, removes every temporary file and fails as with one
+file. This wrapper fails on unit1.c and takes a second on owner.c.
+
+  $ mkdir tmp
+  $ cat > slow-cc <<'SH'
+  > case "$*" in
+  > *unit1.c*) echo failed >> log; exit 1 ;;
+  > *owner.c*) echo started >> log; sleep 1; echo finished >> log ;;
+  > esac
+  > exec cc "$@"
+  > SH
+  $ TMPDIR=$PWD/tmp CC="sh $PWD/slow-cc" voxi build --jobs 4 hello.voxi -o none
+  voxi: internal error: the C compiler failed on the generated code
+  [2]
+  $ sort log; ls -A tmp; test -e none || echo no executable
+  failed
+  finished
+  started
+  no executable
+
+A signal stops the compilers, removes the temporary files and ends voxi
+with the same signal. Each compiler runs in its own session, and stopping
+it stops what it started: this wrapper does not exec its `sleep`.
+
+  $ cat > stuck-cc <<'SH'
+  > echo $$ >> pids
+  > sleep 30 &
+  > echo $! >> pids
+  > wait
+  > SH
+  $ TMPDIR=$PWD/tmp CC="sh $PWD/stuck-cc" voxi build --jobs 4 hello.voxi -o none &
+  $ while [ "$(cat pids 2> /dev/null | wc -l)" -lt 4 ]; do sleep 0.1; done
+  $ kill -TERM $!; { wait $!; } 2> /dev/null; echo $?
+  143
+  $ ls -A tmp; for pid in $(cat pids); do kill -0 $pid 2> /dev/null && echo alive; done; true
+
+So it does with one C file.
+
+  $ rm pids
+  $ TMPDIR=$PWD/tmp CC="sh $PWD/stuck-cc" voxi build hello.voxi -o none &
+  $ while [ "$(cat pids 2> /dev/null | wc -l)" -lt 2 ]; do sleep 0.1; done
+  $ kill -HUP $!; { wait $!; } 2> /dev/null; echo $?
+  129
+  $ ls -A tmp; for pid in $(cat pids); do kill -0 $pid 2> /dev/null && echo alive; done; true
+
+A signal ignored when voxi starts, as under nohup, stays ignored: the build
+goes on. This wrapper waits for the file go before compiling.
+
+  $ cat > waiting-cc <<'SH'
+  > echo $$ >> waiting
+  > while [ ! -e go ]; do sleep 0.05; done
+  > exec cc "$@"
+  > SH
+  $ (trap '' HUP; exec env CC="sh $PWD/waiting-cc" voxi build --jobs 4 hello.voxi -o hupped) &
+  $ while [ ! -s waiting ]; do sleep 0.1; done
+  $ kill -HUP $!; sleep 0.2; touch go; wait $!; ./hupped h
+  hello, h
+
+A job count far above the number of units costs nothing.
+
+  $ voxi build --jobs 1000000000 hello.voxi -o many && ./many m
+  hello, m

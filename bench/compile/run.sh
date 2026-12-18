@@ -6,9 +6,10 @@
 set -eu
 
 usage() {
-  echo "usage: sh bench/compile/run.sh [--results DIR] [--modules N] [--lines N]" >&2
-  echo "Builds report C compiler jobs (1), cc seconds including linking, peak RSS" >&2
-  echo "in KiB when available, executable bytes (exe_bytes) and cksum of stdout." >&2
+  echo "usage: sh bench/compile/run.sh [--results DIR] [--modules N] [--lines N] [--jobs N]" >&2
+  echo "Builds run with --jobs N, default 1, and report the jobs, cc seconds" >&2
+  echo "including linking, peak RSS in KiB when available, executable bytes" >&2
+  echo "(exe_bytes) and cksum of stdout." >&2
   exit 2
 }
 
@@ -23,11 +24,13 @@ LSP_FRAME=${LSP_FRAME:-$here/../../_build/default/test/lsp/lsp_frame.exe}
 results=$here/../results/compile
 modules=50
 lines=200
+jobs=1
 while [ $# -gt 0 ]; do
   case $1 in
     --results) [ $# -ge 2 ] || usage; results=$2; shift 2 ;;
     --modules) [ $# -ge 2 ] || usage; modules=$2; shift 2 ;;
     --lines) [ $# -ge 2 ] || usage; lines=$2; shift 2 ;;
+    --jobs) [ $# -ge 2 ] || usage; jobs=$2; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -66,19 +69,19 @@ measure() {
     fail "$name: voxi $* failed"
   }
   c_bytes=-
-  jobs=-
+  used_jobs=-
   exe_bytes=-
   checksum=-
   if [ "$1" = build ]; then
-    jobs=1
+    used_jobs=$jobs
     c_bytes=$(wc -c <"$work/emitted.c" | tr -d ' ')
     exe_bytes=$(wc -c <"$work/emitted" | tr -d ' ')
     "$work/emitted" >"$work/stdout" || fail "$name: executable failed"
     checksum=$(cksum <"$work/stdout")
     checksum=${checksum%% *}
-    rm "$work/emitted.c" "$work/emitted"
+    rm -rf "$work/emitted.c" "$work/emitted" "$work/emitted.units"
   fi
-  awk -v name="$name" -v c_bytes="$c_bytes" -v jobs="$jobs" \
+  awk -v name="$name" -v c_bytes="$c_bytes" -v jobs="$used_jobs" \
       -v exe_bytes="$exe_bytes" -v checksum="$checksum" '
     BEGIN { kib = "-" }
     /maximum resident set size/ { kib = int($1 / 1024) }
@@ -123,7 +126,8 @@ cases() {
   fastest
   sh "$here/generate.sh" "$work" "$modules" "$lines"
   for run in 1 2 3; do
-    measure build build main.voxi --emit-c -o "$work/emitted" >>"$work/runs"
+    measure build build main.voxi --jobs "$jobs" --emit-c -o "$work/emitted" \
+      >>"$work/runs"
   done
   fastest
   for run in 1 2 3; do
@@ -131,7 +135,8 @@ cases() {
   done
   fastest
   for run in 1 2 3; do
-    measure single-build build ../single.voxi --emit-c -o "$work/emitted" \
+    measure single-build build ../single.voxi --jobs "$jobs" --emit-c \
+      -o "$work/emitted" \
       >>"$work/runs"
   done
   fastest
@@ -201,8 +206,9 @@ echo "package of $modules modules" >&2
   echo "Seconds are the total that VOXI_TIMINGS reports, the best of 3 runs except"
   echo "check-cold. kib is peak RSS from /usr/bin/time when available. heap is"
   echo "voxi's peak heap in MiB. Phase times are in seconds. cc includes linking."
-  echo "loads counts programs loaded and jobs counts C compiler jobs. c_bytes and"
-  echo "exe_bytes measure emitted C and executable size. checksum is cksum of stdout."
+  echo "loads counts programs loaded and jobs is voxi build --jobs. c_bytes and"
+  echo "exe_bytes measure emitted C (one file) and executable size. checksum is"
+  echo "cksum of stdout."
   echo
   printf '%-13s %8s %8s %6s %8s %8s %8s %8s %8s %6s %9s %4s %9s %10s\n' \
     case seconds kib heap loading typing lowering emission cc loads c_bytes jobs exe_bytes checksum
