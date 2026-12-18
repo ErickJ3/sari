@@ -114,7 +114,7 @@ let show module_ =
   String.concat "\n\n" (List.map (fun export -> export.text) (exports module_))
 
 let load ~packages ~root name =
-  let path = Filename.concat root "_doc.voxi" in
+  let path = Filename.concat root "_doc.sari" in
   let _, modules =
     Loader.load ~std:Std_modules.modules ~packages
       ~buffer:(fun _ -> None)

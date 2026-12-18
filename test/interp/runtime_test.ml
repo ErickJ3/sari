@@ -10,7 +10,7 @@ let () =
   let source =
     "use " ^ String.concat ", " imports ^ "\n\nanswer : Int\nanswer = 1\n"
   in
-  let modules = (Program.program "all.voxi" source).modules in
+  let modules = (Program.program "all.sari" source).modules in
   let report backend missing =
     List.iter
       (Printf.eprintf "FAIL no %s implementation for %s\n" backend)

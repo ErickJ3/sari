@@ -9,7 +9,7 @@
  (libraries parsing lsp))
 
 (cram
- (deps %{bin:voxi} lsp_frame.exe))
+ (deps %{bin:sari} lsp_frame.exe))
 
 (test
  (name position_test)

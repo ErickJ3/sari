@@ -62,7 +62,7 @@ let sources root =
                  && (cache = None || real path <> cache) ->
               walk relative
           | Some (S_REG | S_LNK)
-            when Filename.check_suffix name ".voxi" && is_file path ->
+            when Filename.check_suffix name ".sari" && is_file path ->
               [ relative ]
           | _ -> [])
   in
@@ -106,7 +106,7 @@ let fetch directory =
 let fetch_locked directory =
   guarded (fun () ->
       let path = Filename.concat directory lock_file in
-      if kind path = None then fail (path ^ " is missing, run voxi fetch");
+      if kind path = None then fail (path ^ " is missing, run sari fetch");
       let lock = parse_lock path in
       let commit ~package ~url ~ref_ =
         let pins (entry : locked) =
@@ -114,7 +114,7 @@ let fetch_locked directory =
         in
         if not (List.exists pins lock) then
           fail
-            (Printf.sprintf "%s has no line for %s %s %s, run voxi fetch" path
+            (Printf.sprintf "%s has no line for %s %s %s, run sari fetch" path
                package url ref_);
         Git.fetch_commit ~lock ~package ~url ~ref_
       in
@@ -123,7 +123,7 @@ let fetch_locked directory =
       | Some entry ->
           fail
             (Printf.sprintf
-               "%s pins %s, which no manifest requires, run voxi fetch" path
+               "%s pins %s, which no manifest requires, run sari fetch" path
                entry.package)
       | None -> ())
 
@@ -172,5 +172,5 @@ let init name =
               Out_channel.output_string channel text))
         [
           (manifest_file, "package " ^ name ^ "\n");
-          ("main.voxi", main_module name);
+          ("main.sari", main_module name);
         ])

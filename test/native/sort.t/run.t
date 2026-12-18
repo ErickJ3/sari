@@ -2,7 +2,7 @@
 stack, natively. The interpreter gives the same results, too slowly for the
 test suite.
 
-  $ voxi build --debug big.voxi -o big
+  $ sari build --debug big.sari -o big
   $ ./big
   1000000 True
   1000000 True

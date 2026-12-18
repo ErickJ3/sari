@@ -1,10 +1,10 @@
 # Json
 
-A JSON parser, encoder and typed readers written in Voxi, following RFC 8259. A program requires it as a path package:
+A JSON parser, encoder and typed readers written in Sari, following RFC 8259. A program requires it as a path package:
 
 ```text
 package Shop
-require Json path "../voxi/packages/json"
+require Json path "../sari/packages/json"
 ```
 
 ## Modules
@@ -12,11 +12,11 @@ require Json path "../voxi/packages/json"
 - `Json` holds the value type, its accessors and the encoder.
 - `Json.Parse` holds the parser.
 - `Json.Read` holds the typed readers.
-- `Tests.voxi` holds the tests. It is private to the package.
+- `Tests.sari` holds the tests. It is private to the package.
 
 ## Values
 
-```voxi
+```sari
 type Value
   = Null
   | Boolean Bool
@@ -87,7 +87,7 @@ expected Int at $.price, found Number 1.5
 
 A record reads one field per line with `try`, and a list of records with `list`:
 
-```voxi
+```sari
 use Json
 use Json.Read as Read
 

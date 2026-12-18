@@ -3,13 +3,13 @@ val lock_file : string
 val has_manifest : string -> bool
 
 val enclosing : string -> string option
-(** The directory of the nearest [voxi.pkg] in the directory or above it. *)
+(** The directory of the nearest [sari.pkg] in the directory or above it. *)
 
 val root : string -> string option
-(** The directory of the nearest [voxi.pkg] that encloses the file, if any. *)
+(** The directory of the nearest [sari.pkg] that encloses the file, if any. *)
 
 val sources : string -> string list
-(** The [.voxi] files of the package at the root, sorted by their path from it,
+(** The [.sari] files of the package at the root, sorted by their path from it,
     which stays their prefix: nested packages, hidden entries, the cache and
     linked directories are left out. *)
 

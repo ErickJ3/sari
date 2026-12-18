@@ -22,7 +22,7 @@ let capabilities =
               Object [ ("triggerCharacters", List [ String "." ]) ] );
             ("documentFormattingProvider", Bool true);
           ] );
-      ("serverInfo", Object [ ("name", String "voxi") ]);
+      ("serverInfo", Object [ ("name", String "sari") ]);
     ]
 
 exception Method_not_found
@@ -106,9 +106,9 @@ let handle state message =
           (if state.initialized && not state.shut_down then
              try notification state method_ params with
              | Invalid_params message ->
-                 Printf.eprintf "voxi lsp: %s: %s\n%!" method_ message
+                 Printf.eprintf "sari lsp: %s: %s\n%!" method_ message
              | error ->
-                 Printf.eprintf "voxi lsp: %s: %s\n%!" method_
+                 Printf.eprintf "sari lsp: %s: %s\n%!" method_
                    (Printexc.to_string error));
           None
       | Some (String method_), Some ((Int _ | String _) as id) ->

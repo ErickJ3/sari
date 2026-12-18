@@ -15,7 +15,7 @@ let () =
       related =
         [
           {
-            path = "/other.voxi";
+            path = "/other.sari";
             span = { start = 0; stop = 1 };
             message = "declared here";
           };
@@ -24,7 +24,7 @@ let () =
   in
   let actual = Json.to_string (Features.diagnostic ~location source diagnostic)
   and expected =
-    {|{"range":{"start":{"line":1,"character":8},"end":{"line":1,"character":9}},"severity":1,"source":"voxi","message":"type mismatch","relatedInformation":[{"location":{"uri":"file:///other.voxi","range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}}},"message":"declared here"}]}|}
+    {|{"range":{"start":{"line":1,"character":8},"end":{"line":1,"character":9}},"severity":1,"source":"sari","message":"type mismatch","relatedInformation":[{"location":{"uri":"file:///other.sari","range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}}},"message":"declared here"}]}|}
   in
   if actual <> expected then (
     Printf.eprintf

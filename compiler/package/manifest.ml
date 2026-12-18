@@ -13,8 +13,8 @@ type locked = { package : string; url : string; ref_ : string; commit : string }
 exception Failed of string
 
 let fail message = raise (Failed message)
-let manifest_file = "voxi.pkg"
-let lock_file = "voxi.lock"
+let manifest_file = "sari.pkg"
+let lock_file = "sari.lock"
 
 let read path =
   try In_channel.with_open_bin path In_channel.input_all
@@ -41,10 +41,10 @@ let check_package_name name =
             holds only letters, digits and _"
            name)
 
-let file_urls_allowed () = Sys.getenv_opt "VOXI_ALLOW_FILE_URLS" = Some "1"
+let file_urls_allowed () = Sys.getenv_opt "SARI_ALLOW_FILE_URLS" = Some "1"
 
 (* No whitespace, quotes, ; $ ` or control characters: a URL is copied into
-   voxi.lock and error messages, and must never read as shell text. *)
+   sari.lock and error messages, and must never read as shell text. *)
 let valid_url url =
   (String.starts_with ~prefix:"https://" url
   || (file_urls_allowed () && String.starts_with ~prefix:"file://" url))
@@ -70,7 +70,7 @@ let valid_ref ref_ =
          | _ -> false)
        ref_
 
-(* A manifest is read with the Voxi lexer, one statement per line:
+(* A manifest is read with the Sari lexer, one statement per line:
 
      package Shop
      require Json path "../json"

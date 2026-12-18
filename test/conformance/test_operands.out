@@ -1,25 +1,25 @@
 ok equal operands pass
-FAIL test_operands.voxi:22 integers show both operands
+FAIL test_operands.sari:22 integers show both operands
   left:  4
   right: 5
-FAIL test_operands.voxi:24 texts are quoted and escaped
+FAIL test_operands.sari:24 texts are quoted and escaped
   left:  "tab\t \"quote\" \\ \{brace}\n"
   right: ""
-FAIL test_operands.voxi:26 a type with Show prints through show
+FAIL test_operands.sari:26 a type with Show prints through show
   left:  red
   right: green
-FAIL test_operands.voxi:28 values without Show print as written
+FAIL test_operands.sari:28 values without Show print as written
   left:  [Box (-1) (Just "x"), Box 2 Nothing]
   right: [Box 1 Nothing]
-FAIL test_operands.voxi:31 tuples, floats and unit
+FAIL test_operands.sari:31 tuples, floats and unit
   left:  (1.5, -0.5, ())
   right: (0.1, 2.0, ())
-FAIL test_operands.voxi:33 booleans and results
+FAIL test_operands.sari:33 booleans and results
   left:  (True, Ok 1)
   right: (False, Err "no")
-FAIL test_operands.voxi:35 an operand under a handler shows its value
+FAIL test_operands.sari:35 an operand under a handler shows its value
   left:  42
   right: 41
-FAIL test_operands.voxi:39 a comparison shows no operands
-FAIL test_operands.voxi:41 a negated equality shows no operands
+FAIL test_operands.sari:39 a comparison shows no operands
+FAIL test_operands.sari:41 a negated equality shows no operands
 1 passed, 9 failed

@@ -127,8 +127,8 @@ and closure p ctx env ?self (clauses : Typed.clause list) k =
   match List.map (fun (_, _, outer) -> outer) inner.captured with
   | [] ->
       let atom =
-        define p ~names:[ code ] "vx_closure" (code ^ "_clo")
-          (Printf.sprintf "{VX_STATIC(VX_CLOSURE), %s, %d}" code arity)
+        define p ~names:[ code ] "sr_closure" (code ^ "_clo")
+          (Printf.sprintf "{SR_STATIC(SR_CLOSURE), %s, %d}" code arity)
       in
       k (Static atom) (code, arity)
   | captures ->
@@ -252,7 +252,7 @@ and evidence p ctx env refs =
       match !r with
       | Instance { class_; type_ } -> Static (dictionary p class_ type_)
       | Implicit name -> (lookup p ctx env name).atom
-      | Structural -> Static "(V)&vx_eq_dictionary"
+      | Structural -> Static "(V)&sr_eq_dictionary"
       | Unresolved -> unsupported "an unresolved class constraint")
     refs
 
@@ -300,7 +300,7 @@ and value p ctx env (e : Typed.expression) k =
               bind p
                 (Member (v, index_of name (Hashtbl.find p.classes class_)))
                 k)
-      | Structural -> k (Static "(V)&vx_equal_closure")
+      | Structural -> k (Static "(V)&sr_equal_closure")
       | Unresolved -> unsupported "an unresolved class constraint")
   | Operation { capability; name } ->
       as_var p (lookup p ctx env capability).atom (fun v ->
@@ -322,7 +322,7 @@ and value p ctx env (e : Typed.expression) k =
                 bind p
                   (Prim
                      {
-                       name = "vx_concat";
+                       name = "sr_concat";
                        args = atoms;
                        borrows = true;
                        array = true;
@@ -374,7 +374,7 @@ and value p ctx env (e : Typed.expression) k =
                         )
                   in
                   build 0 [] fields)))
-  | Unit -> k (Static "VX_UNIT")
+  | Unit -> k (Static "SR_UNIT")
   | Tuple items ->
       values p ctx env items (fun atoms ->
           bind p (Alloc { tag = 0; args = atoms; token = None }) k)
@@ -391,7 +391,7 @@ and value p ctx env (e : Typed.expression) k =
           in
           match (List.rev atoms, tail) with
           | last :: items, Some _ -> build last items
-          | items, _ -> build (Static "VX_NIL") items)
+          | items, _ -> build (Static "SR_NIL") items)
   | Try operand ->
       value p ctx env operand (fun a ->
           as_var p a (fun v ->
@@ -410,14 +410,14 @@ and value p ctx env (e : Typed.expression) k =
       value p ctx env operand (fun a ->
           bind p
             (Prim
-               { name = "vx_not"; args = [ a ]; borrows = true; array = false })
+               { name = "sr_not"; args = [ a ]; borrows = true; array = false })
             k)
   | Equal (left, right) | Not_equal (left, right) ->
       let kind =
         match fst (Types.spine left.type_) with
-        | Types.Con "Prelude.Int" -> "vx_int_"
-        | Types.Con "Prelude.Float" -> "vx_float_"
-        | _ -> "vx_"
+        | Types.Con "Prelude.Int" -> "sr_int_"
+        | Types.Con "Prelude.Float" -> "sr_float_"
+        | _ -> "sr_"
       in
       let name =
         kind ^ match e.kind with Equal _ -> "equal" | _ -> "not_equal"
@@ -448,7 +448,7 @@ and value p ctx env (e : Typed.expression) k =
               bind p
                 (Prim
                    {
-                     name = Printf.sprintf "vx_%s_%s" type_ suffix;
+                     name = Printf.sprintf "sr_%s_%s" type_ suffix;
                      args;
                      borrows = true;
                      array = false;
@@ -460,7 +460,7 @@ and value p ctx env (e : Typed.expression) k =
                       bind p
                         (Prim
                            {
-                             name = "vx_sign_" ^ suffix;
+                             name = "sr_sign_" ^ suffix;
                              args = [ order ];
                              borrows = true;
                              array = false;
@@ -470,7 +470,7 @@ and value p ctx env (e : Typed.expression) k =
       values p ctx env [ left; right ] (fun atoms ->
           let args = if forward then atoms else List.rev atoms in
           bind p
-            (Prim { name = "vx_compose"; args; borrows = false; array = false })
+            (Prim { name = "sr_compose"; args; borrows = false; array = false })
             k)
   | Lambda (parameters, body) ->
       closure p ctx env [ { parameters; body } ] (fun atom _ -> k atom)
@@ -541,7 +541,7 @@ and call p ctx env (callee : Typed.expression) args k =
       | Instance { class_; type_ } ->
           impl_call (method_impl p class_ type_ name) []
       | Structural ->
-          impl_call (Primitive { c = "vx_equal"; arity = 2; borrows = true }) []
+          impl_call (Primitive { c = "sr_equal"; arity = 2; borrows = true }) []
       | Implicit _ | Unresolved -> generic ())
   | Constructor { tag; arity; _ } when arity > 0 ->
       with_args (fun atoms ->

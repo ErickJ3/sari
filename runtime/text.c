@@ -1,51 +1,51 @@
-/* Borrows its parts. Text interpolations call vx_concat and vx_show_int at
+/* Borrows its parts. Text interpolations call sr_concat and sr_show_int at
    every site; out of line they cost a call each but cut clang -O2 time. */
-VX_DEF V vx_concat(int n, const V *parts) {
+SR_DEF V sr_concat(int n, const V *parts) {
   int64_t len = 0;
-  for (int i = 0; i < n; i++) len += vx_txt(parts[i])->len;
-  V t = vx_text_new(len);
-  char *p = (char *)vx_txt(t)->bytes;
+  for (int i = 0; i < n; i++) len += sr_txt(parts[i])->len;
+  V t = sr_text_new(len);
+  char *p = (char *)sr_txt(t)->bytes;
   for (int i = 0; i < n; i++) {
-    memcpy(p, vx_txt(parts[i])->bytes, (size_t)vx_txt(parts[i])->len);
-    p += vx_txt(parts[i])->len;
+    memcpy(p, sr_txt(parts[i])->bytes, (size_t)sr_txt(parts[i])->len);
+    p += sr_txt(parts[i])->len;
   }
   return t;
 }
 
 /* Takes both, two texts or two Bytes. A unique heap cell on the left grows
    in place. */
-VX_DEF V vx_text_append(V a, V b) {
-  vx_text *x = vx_txt(a), *y = vx_txt(b);
+SR_DEF V sr_text_append(V a, V b) {
+  sr_text *x = sr_txt(a), *y = sr_txt(b);
   if (x->h.rc == 1 && x->bytes == (const char *)(x + 1)) {
-    vx_text *grown = realloc(x, sizeof(vx_text) + (size_t)(x->len + y->len) + 1);
-    if (!grown) vx_abort("voxi: out of memory\n");
-    VX_IN_DEBUG(vx_reused++);
+    sr_text *grown = realloc(x, sizeof(sr_text) + (size_t)(x->len + y->len) + 1);
+    if (!grown) sr_abort("sari: out of memory\n");
+    SR_IN_DEBUG(sr_reused++);
     grown->bytes = (const char *)(grown + 1);
     memcpy((char *)grown->bytes + grown->len, y->bytes, (size_t)y->len);
     grown->len += y->len;
     ((char *)grown->bytes)[grown->len] = 0;
-    vx_drop(b);
+    sr_drop(b);
     return (V)grown;
   }
   V parts[2] = {a, b};
-  V t = vx_concat(2, parts);
-  ((vx_header *)t)->tag = x->h.tag;
-  vx_drop(a);
-  vx_drop(b);
+  V t = sr_concat(2, parts);
+  ((sr_header *)t)->tag = x->h.tag;
+  sr_drop(a);
+  sr_drop(b);
   return t;
 }
 
-VX_DEF V vx_show_int(V v) {
+SR_DEF V sr_show_int(V v) {
   char buffer[24];
-  int len = snprintf(buffer, sizeof buffer, "%lld", (long long)vx_int(v));
-  return vx_text_of(buffer, (size_t)len);
+  int len = snprintf(buffer, sizeof buffer, "%lld", (long long)sr_int(v));
+  return sr_text_of(buffer, (size_t)len);
 }
 
 /* The shortest %.{p-1}e that reads back, written in positional notation. */
-VX_DEF V vx_show_float(V v) {
-  double x = vx_double(v);
-  if (isnan(x)) return vx_text_of("nan", 3);
-  if (isinf(x)) return x > 0 ? vx_text_of("inf", 3) : vx_text_of("-inf", 4);
+SR_DEF V sr_show_float(V v) {
+  double x = sr_double(v);
+  if (isnan(x)) return sr_text_of("nan", 3);
+  if (isinf(x)) return x > 0 ? sr_text_of("inf", 3) : sr_text_of("-inf", 4);
   char e[40];
   for (int p = 1; p <= 17; p++) {
     snprintf(e, sizeof e, "%.*e", p - 1, x);
@@ -81,11 +81,11 @@ VX_DEF V vx_show_float(V v) {
     memcpy(out + n, digits + point, count - point);
     n += count - point;
   }
-  return vx_text_of(out, (size_t)n);
+  return sr_text_of(out, (size_t)n);
 }
 
 /* The offset of the first sequence that is not valid UTF-8, or [len]. */
-static size_t vx_utf8_error(const unsigned char *s, size_t len) {
+static size_t sr_utf8_error(const unsigned char *s, size_t len) {
   size_t i = 0;
   while (i < len) {
     unsigned char c = s[i];
@@ -115,35 +115,35 @@ static size_t vx_utf8_error(const unsigned char *s, size_t len) {
   return len;
 }
 
-VX_DEF int vx_valid_utf8(const unsigned char *s, size_t len) {
-  return vx_utf8_error(s, len) == len;
+SR_DEF int sr_valid_utf8(const unsigned char *s, size_t len) {
+  return sr_utf8_error(s, len) == len;
 }
 
-VX_DEF V vx_text_byte_length(V text) { return vx_mkint(vx_txt(text)->len); }
+SR_DEF V sr_text_byte_length(V text) { return sr_mkint(sr_txt(text)->len); }
 
-VX_DEF V vx_text_byte_at(V offset, V text) {
-  int64_t i = vx_int(offset);
-  if (i < 0 || i >= vx_txt(text)->len) return VX_ENUM(VX_TAG_NOTHING);
-  return vx_just(vx_mkint((unsigned char)vx_txt(text)->bytes[i]));
+SR_DEF V sr_text_byte_at(V offset, V text) {
+  int64_t i = sr_int(offset);
+  if (i < 0 || i >= sr_txt(text)->len) return SR_ENUM(SR_TAG_NOTHING);
+  return sr_just(sr_mkint((unsigned char)sr_txt(text)->bytes[i]));
 }
 
 /* Invariant: every text is valid UTF-8. The lexer, the arguments of main,
    Files.read and Stdin.line reject malformed bytes, and no primitive builds them, so
-   vx_text_length and vx_next_scalar decode without validating. */
-static int vx_is_continuation(unsigned char byte) {
+   sr_text_length and sr_next_scalar decode without validating. */
+static int sr_is_continuation(unsigned char byte) {
   return (byte & 0xC0) == 0x80;
 }
 
-VX_DEF V vx_text_length(V text) {
-  const unsigned char *s = (const unsigned char *)vx_txt(text)->bytes;
-  int64_t len = vx_txt(text)->len, count = 0;
-  for (int64_t i = 0; i < len; i++) count += !vx_is_continuation(s[i]);
-  return vx_mkint(count);
+SR_DEF V sr_text_length(V text) {
+  const unsigned char *s = (const unsigned char *)sr_txt(text)->bytes;
+  int64_t len = sr_txt(text)->len, count = 0;
+  for (int64_t i = 0; i < len; i++) count += !sr_is_continuation(s[i]);
+  return sr_mkint(count);
 }
 
 /* Decodes the scalar at s[*i] and moves *i past it. The bounds check is only
    a guard: a valid text never ends inside a sequence. */
-static int32_t vx_next_scalar(const unsigned char *s, int64_t len, int64_t *i) {
+static int32_t sr_next_scalar(const unsigned char *s, int64_t len, int64_t *i) {
   unsigned char lead = s[*i];
   int n = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
   int32_t code = n == 1 ? lead : lead & (0x7F >> n);
@@ -153,23 +153,23 @@ static int32_t vx_next_scalar(const unsigned char *s, int64_t len, int64_t *i) {
   return code;
 }
 
-VX_DEF V vx_text_fold(V f, V total, V text) {
-  const unsigned char *s = (const unsigned char *)vx_txt(text)->bytes;
-  int64_t len = vx_txt(text)->len;
+SR_DEF V sr_text_fold(V f, V total, V text) {
+  const unsigned char *s = (const unsigned char *)sr_txt(text)->bytes;
+  int64_t len = sr_txt(text)->len;
   for (int64_t i = 0; i < len;) {
-    int32_t code = vx_next_scalar(s, len, &i);
-    vx_dup(f);
-    total = vx_call2(f, total, vx_mkint(code));
+    int32_t code = sr_next_scalar(s, len, &i);
+    sr_dup(f);
+    total = sr_call2(f, total, sr_mkint(code));
   }
-  vx_drop(f);
-  vx_drop(text);
+  sr_drop(f);
+  sr_drop(text);
   return total;
 }
 
-VX_DEF V vx_text_from_scalar(V scalar) {
-  int64_t c = vx_int(scalar);
+SR_DEF V sr_text_from_scalar(V scalar) {
+  int64_t c = sr_int(scalar);
   if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
-    return VX_ENUM(VX_TAG_NOTHING);
+    return SR_ENUM(SR_TAG_NOTHING);
   char b[4];
   int n;
   if (c < 0x80) {
@@ -191,97 +191,97 @@ VX_DEF V vx_text_from_scalar(V scalar) {
     b[3] = (char)(0x80 | (c & 0x3F));
     n = 4;
   }
-  return vx_just(vx_text_of(b, (size_t)n));
+  return sr_just(sr_text_of(b, (size_t)n));
 }
 
-VX_DEF V vx_text_slice(V start, V stop, V text) {
-  int64_t from = vx_int(start), to = vx_int(stop);
-  if (from < 0 || to < from) return VX_ENUM(VX_TAG_NOTHING);
-  const unsigned char *s = (const unsigned char *)vx_txt(text)->bytes;
-  int64_t len = vx_txt(text)->len, i = 0, first = 0;
+SR_DEF V sr_text_slice(V start, V stop, V text) {
+  int64_t from = sr_int(start), to = sr_int(stop);
+  if (from < 0 || to < from) return SR_ENUM(SR_TAG_NOTHING);
+  const unsigned char *s = (const unsigned char *)sr_txt(text)->bytes;
+  int64_t len = sr_txt(text)->len, i = 0, first = 0;
   for (int64_t count = 0; count < to; count++) {
     if (count == from) first = i;
-    if (i >= len) return VX_ENUM(VX_TAG_NOTHING);
+    if (i >= len) return SR_ENUM(SR_TAG_NOTHING);
     do i++;
-    while (i < len && vx_is_continuation(s[i]));
+    while (i < len && sr_is_continuation(s[i]));
   }
   if (from == to) first = i;
-  return vx_just(vx_text_of((const char *)s + first, (size_t)(i - first)));
+  return sr_just(sr_text_of((const char *)s + first, (size_t)(i - first)));
 }
 
-VX_DEF V vx_text_byte_slice(V start, V stop, V text) {
-  int64_t from = vx_int(start), to = vx_int(stop), len = vx_txt(text)->len;
-  const unsigned char *s = (const unsigned char *)vx_txt(text)->bytes;
-  if (from < 0 || to < from || to > len) return VX_ENUM(VX_TAG_NOTHING);
-  if ((from < len && vx_is_continuation(s[from])) ||
-      (to < len && vx_is_continuation(s[to])))
-    return VX_ENUM(VX_TAG_NOTHING);
-  return vx_just(vx_text_of((const char *)s + from, (size_t)(to - from)));
+SR_DEF V sr_text_byte_slice(V start, V stop, V text) {
+  int64_t from = sr_int(start), to = sr_int(stop), len = sr_txt(text)->len;
+  const unsigned char *s = (const unsigned char *)sr_txt(text)->bytes;
+  if (from < 0 || to < from || to > len) return SR_ENUM(SR_TAG_NOTHING);
+  if ((from < len && sr_is_continuation(s[from])) ||
+      (to < len && sr_is_continuation(s[to])))
+    return SR_ENUM(SR_TAG_NOTHING);
+  return sr_just(sr_text_of((const char *)s + from, (size_t)(to - from)));
 }
 
 /* Lines, split_once, trim and join borrow their arguments. They match
    bytes: in valid UTF-8 a match of a valid separator, or of LF, CR or an
    ASCII space, always falls between two scalars. */
-VX_DEF V vx_text_lines(V text) {
-  const char *s = vx_txt(text)->bytes;
-  int64_t len = vx_txt(text)->len;
-  V result = VX_NIL, *end = &result;
+SR_DEF V sr_text_lines(V text) {
+  const char *s = sr_txt(text)->bytes;
+  int64_t len = sr_txt(text)->len;
+  V result = SR_NIL, *end = &result;
   for (int64_t start = 0; start < len;) {
     const char *feed = memchr(s + start, '\n', (size_t)(len - start));
     int64_t stop = feed ? feed - s : len, next = stop + 1;
     if (feed && stop > start && s[stop - 1] == '\r') stop--;
-    V cell = vx_con(0, 0, 2);
-    VX_F(cell, 0) = vx_text_of(s + start, (size_t)(stop - start));
-    VX_F(cell, 1) = VX_NIL;
+    V cell = sr_con(0, 0, 2);
+    SR_F(cell, 0) = sr_text_of(s + start, (size_t)(stop - start));
+    SR_F(cell, 1) = SR_NIL;
     *end = cell;
-    end = &VX_F(cell, 1);
+    end = &SR_F(cell, 1);
     start = next;
   }
   return result;
 }
 
-VX_DEF V vx_text_split_once(V separator, V text) {
-  const char *p = vx_txt(separator)->bytes, *s = vx_txt(text)->bytes;
-  int64_t n = vx_txt(separator)->len, len = vx_txt(text)->len;
+SR_DEF V sr_text_split_once(V separator, V text) {
+  const char *p = sr_txt(separator)->bytes, *s = sr_txt(text)->bytes;
+  int64_t n = sr_txt(separator)->len, len = sr_txt(text)->len;
   for (int64_t i = 0; i + n <= len; i++)
     if (memcmp(s + i, p, (size_t)n) == 0) {
-      V pair = vx_con(0, 0, 2);
-      VX_F(pair, 0) = vx_text_of(s, (size_t)i);
-      VX_F(pair, 1) = vx_text_of(s + i + n, (size_t)(len - i - n));
-      return vx_just(pair);
+      V pair = sr_con(0, 0, 2);
+      SR_F(pair, 0) = sr_text_of(s, (size_t)i);
+      SR_F(pair, 1) = sr_text_of(s + i + n, (size_t)(len - i - n));
+      return sr_just(pair);
     }
-  return VX_ENUM(VX_TAG_NOTHING);
+  return SR_ENUM(SR_TAG_NOTHING);
 }
 
-static int vx_is_ascii_space(char c) {
+static int sr_is_ascii_space(char c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
 }
 
-VX_DEF V vx_text_trim(V text) {
-  const char *s = vx_txt(text)->bytes;
-  int64_t len = vx_txt(text)->len, start = 0, stop = len;
-  while (start < stop && vx_is_ascii_space(s[start])) start++;
-  while (stop > start && vx_is_ascii_space(s[stop - 1])) stop--;
+SR_DEF V sr_text_trim(V text) {
+  const char *s = sr_txt(text)->bytes;
+  int64_t len = sr_txt(text)->len, start = 0, stop = len;
+  while (start < stop && sr_is_ascii_space(s[start])) start++;
+  while (stop > start && sr_is_ascii_space(s[stop - 1])) stop--;
   if (start == 0 && stop == len) {
-    vx_dup(text);
+    sr_dup(text);
     return text;
   }
-  return vx_text_of(s + start, (size_t)(stop - start));
+  return sr_text_of(s + start, (size_t)(stop - start));
 }
 
-VX_DEF V vx_text_join(V separator, V parts) {
-  int64_t n = vx_txt(separator)->len, len = 0;
-  for (V c = parts; c != VX_NIL; c = VX_F(c, 1))
-    len += vx_txt(VX_F(c, 0))->len + (c == parts ? 0 : n);
-  V t = vx_text_new(len);
-  char *p = (char *)vx_txt(t)->bytes;
-  for (V c = parts; c != VX_NIL; c = VX_F(c, 1)) {
+SR_DEF V sr_text_join(V separator, V parts) {
+  int64_t n = sr_txt(separator)->len, len = 0;
+  for (V c = parts; c != SR_NIL; c = SR_F(c, 1))
+    len += sr_txt(SR_F(c, 0))->len + (c == parts ? 0 : n);
+  V t = sr_text_new(len);
+  char *p = (char *)sr_txt(t)->bytes;
+  for (V c = parts; c != SR_NIL; c = SR_F(c, 1)) {
     if (c != parts) {
-      memcpy(p, vx_txt(separator)->bytes, (size_t)n);
+      memcpy(p, sr_txt(separator)->bytes, (size_t)n);
       p += n;
     }
-    memcpy(p, vx_txt(VX_F(c, 0))->bytes, (size_t)vx_txt(VX_F(c, 0))->len);
-    p += vx_txt(VX_F(c, 0))->len;
+    memcpy(p, sr_txt(SR_F(c, 0))->bytes, (size_t)sr_txt(SR_F(c, 0))->len);
+    p += sr_txt(SR_F(c, 0))->len;
   }
   return t;
 }

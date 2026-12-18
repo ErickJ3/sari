@@ -1,8 +1,8 @@
 use zed_extension_api::{self as zed, LanguageServerId, Result};
 
-struct VoxiExtension;
+struct SariExtension;
 
-impl zed::Extension for VoxiExtension {
+impl zed::Extension for SariExtension {
     fn new() -> Self {
         Self
     }
@@ -12,8 +12,8 @@ impl zed::Extension for VoxiExtension {
         _id: &LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<zed::Command> {
-        let command = worktree.which("voxi").ok_or(
-            "voxi is not on PATH: run `dune install` in the voxi repository, \
+        let command = worktree.which("sari").ok_or(
+            "sari is not on PATH: run `dune install` in the sari repository, \
              or add its _build/install/default/bin to PATH",
         )?;
         Ok(zed::Command {
@@ -24,4 +24,4 @@ impl zed::Extension for VoxiExtension {
     }
 }
 
-zed::register_extension!(VoxiExtension);
+zed::register_extension!(SariExtension);

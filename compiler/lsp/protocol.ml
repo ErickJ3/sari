@@ -34,8 +34,8 @@ type document = {
 type state = {
   output : out_channel;
   documents : (string, document) Hashtbl.t;
-  (* The packages of each manifest directory, with the stamps of its voxi.pkg
-     and voxi.lock when they were resolved. *)
+  (* The packages of each manifest directory, with the stamps of its sari.pkg
+     and sari.lock when they were resolved. *)
   packages :
     ( string,
       (stamp * stamp) * (string -> (string * string) list, string) result )

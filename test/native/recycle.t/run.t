@@ -9,7 +9,7 @@ it, whatever its kind. `recycle.c` then frees a cell and allocates one of
 the same size: a list cell and a closure without captures take 3 words, a
 float and a boxed int 2.
 
-  $ voxi build --emit-c unit.voxi -o unit
+  $ sari build --emit-c unit.sari -o unit
   $ cc -w -DUNIT='"unit.c"' recycle.c -o recycle
   $ ./recycle
   constructor without fields: 1 words
@@ -23,7 +23,7 @@ float and a boxed int 2.
 
 A `--debug` build poisons freed cells and never hands them out again.
 
-  $ voxi build --emit-c --debug unit.voxi -o debug
+  $ sari build --emit-c --debug unit.sari -o debug
   $ cc -w -DUNIT='"debug.c"' recycle.c -o recycle
   $ ./recycle
   constructor without fields: 1 words

@@ -55,7 +55,7 @@ let program path source =
   in
   match packages with
   | Error message ->
-      prerr_endline ("voxi: " ^ message);
+      prerr_endline ("sari: " ^ message);
       Error 1
   | Ok packages ->
       let result = Program.program ~packages ?root path source in
@@ -72,14 +72,14 @@ let check path source =
 let check_package root =
   match Package.packages root with
   | Error message ->
-      prerr_endline ("voxi: " ^ message);
+      prerr_endline ("sari: " ^ message);
       (1, [])
   | Ok packages -> (
-      let entry = Filename.concat root "main.voxi" in
+      let entry = Filename.concat root "main.sari" in
       let read path =
         match In_channel.with_open_bin path In_channel.input_all with
         | exception Sys_error message ->
-            prerr_endline ("voxi: " ^ message);
+            prerr_endline ("sari: " ^ message);
             None
         | source -> Some (path, source)
       in
@@ -102,12 +102,12 @@ let check_package root =
 let check_directory directory =
   match Package.enclosing directory with
   | None ->
-      prerr_endline ("voxi: " ^ directory ^ " is not inside a package");
+      prerr_endline ("sari: " ^ directory ^ " is not inside a package");
       (1, [])
   | Some root -> (
       try check_package root
       with Sys_error message ->
-        prerr_endline ("voxi: " ^ message);
+        prerr_endline ("sari: " ^ message);
         (1, []))
 
 (* The package that encloses the current directory, or the current directory,
@@ -132,26 +132,26 @@ let doc name =
       print_endline (Docs.show module_);
       0
   | Error message ->
-      prerr_endline ("voxi: " ^ message);
+      prerr_endline ("sari: " ^ message);
       1
 
 let package_command = function
   | Ok () -> 0
   | Error message ->
-      prerr_endline ("voxi: " ^ message);
+      prerr_endline ("sari: " ^ message);
       1
 
 let init name =
   match Package.init name with
   | Ok () -> 0
   | Error message ->
-      prerr_endline ("voxi: " ^ message);
+      prerr_endline ("sari: " ^ message);
       1
 
 (* Exit 1: the program did not run. Exit 2: the run was aborted. *)
 let aborted message =
   flush stdout;
-  prerr_endline ("voxi: " ^ message);
+  prerr_endline ("sari: " ^ message);
   exit 2
 
 let checked path source =
@@ -167,7 +167,7 @@ let run_program arguments path source =
   List.iteri
     (fun index argument ->
       if not (String.is_valid_utf_8 argument) then (
-        Printf.eprintf "voxi: argument %d is not valid UTF-8\n" (index + 1);
+        Printf.eprintf "sari: argument %d is not valid UTF-8\n" (index + 1);
         exit 1))
     arguments;
   Sys.set_signal Sys.sigpipe Sys.Signal_ignore;
@@ -216,7 +216,7 @@ let test options programs =
   in
   match (selected, options) with
   | [], { filter = Some part; _ } ->
-      prerr_endline ("voxi: no test name contains \"" ^ part ^ "\"");
+      prerr_endline ("sari: no test name contains \"" ^ part ^ "\"");
       1
   | _, { list = true; _ } ->
       List.iter (fun (place, _, _) -> print_endline place) selected;
@@ -257,13 +257,13 @@ type build_options = {
 
 let default_output path =
   let base = Filename.basename path in
-  match Filename.chop_suffix_opt ~suffix:".voxi" base with
+  match Filename.chop_suffix_opt ~suffix:".sari" base with
   | Some name -> name
   | None -> base ^ ".out"
 
 let build_one options modules ~main ~libraries ~output =
   let c_file =
-    if options.emit_c then output ^ ".c" else Filename.temp_file "voxi" ".c"
+    if options.emit_c then output ^ ".c" else Filename.temp_file "sari" ".c"
   in
   Fun.protect
     ~finally:(fun () -> if not options.emit_c then Sys.remove c_file)
@@ -288,7 +288,7 @@ let unit_file name =
      && (base = "owner" || numbered)
 
 (* OUT.units of an earlier build, so that a smaller one leaves no stale
-   unit behind; [false] when it holds anything voxi did not write there. *)
+   unit behind; [false] when it holds anything sari did not write there. *)
 let clear_units directory =
   (not (Sys.file_exists directory))
   || Sys.is_directory directory
@@ -314,7 +314,7 @@ let build_units options modules ~main ~libraries ~output =
       let directory = output ^ ".units" in
       if not (Sys.file_exists directory) then Sys.mkdir directory 0o755;
       directory)
-    else Filename.temp_dir "voxi" ".units"
+    else Filename.temp_dir "sari" ".units"
   in
   Fun.protect
     ~finally:(fun () ->
@@ -353,17 +353,17 @@ let build_modules options path modules =
   | Some main -> (
       let output = Option.value options.output ~default:(default_output path) in
       if Sys.file_exists output && Sys.is_directory output then (
-        Printf.eprintf "voxi: %s is a directory; use -o\n" output;
+        Printf.eprintf "sari: %s is a directory; use -o\n" output;
         1)
       else
         match Cc.unwritable output with
         | Some reason ->
-            Printf.eprintf "voxi: cannot write %s: %s\n" output reason;
+            Printf.eprintf "sari: cannot write %s: %s\n" output reason;
             1
         | None
           when options.emit_c && options.jobs > 1
                && not (clear_units (output ^ ".units")) ->
-            Printf.eprintf "voxi: %s.units holds files voxi did not write\n"
+            Printf.eprintf "sari: %s.units holds files sari did not write\n"
               output;
             1
         | None -> (
@@ -376,11 +376,11 @@ let build_modules options path modules =
             match result with
             | Ok () -> 0
             | Error (No_compiler cc) ->
-                Printf.eprintf "voxi: no C compiler found (%s); set CC\n" cc;
+                Printf.eprintf "sari: no C compiler found (%s); set CC\n" cc;
                 1
             | Error Compiler_failed ->
                 prerr_endline
-                  "voxi: internal error: the C compiler failed on the \
+                  "sari: internal error: the C compiler failed on the \
                    generated code";
                 2))
 
@@ -389,7 +389,7 @@ let build options path source =
   match Cc.deferring_signals (fun () -> build_modules options path modules) with
   | status -> status
   | exception Lower.Too_large message ->
-      Printf.eprintf "voxi: the native backend cannot build %s: %s\n" path
+      Printf.eprintf "sari: the native backend cannot build %s: %s\n" path
         message;
       1
 
@@ -409,7 +409,7 @@ let build_arguments arguments =
         | jobs :: rest when positive jobs ->
             go { options with jobs = int_of_string jobs } path rest
         | _ ->
-            prerr_endline "voxi: --jobs needs a positive integer";
+            prerr_endline "sari: --jobs needs a positive integer";
             exit 2)
     | "-o" :: output :: rest ->
         go { options with output = Some output } path rest
@@ -450,20 +450,20 @@ let format_file mode path =
   let stat = if mode = Check then Unix.stat else Unix.lstat in
   match stat path with
   | exception Unix.Unix_error (error, _, _) ->
-      prerr_endline ("voxi: " ^ path ^ ": " ^ Unix.error_message error);
+      prerr_endline ("sari: " ^ path ^ ": " ^ Unix.error_message error);
       1
   | { st_kind = S_LNK; _ } -> skipped path "symbolic link"
   | { st_kind = S_REG; _ } as stats -> (
       match In_channel.with_open_bin path In_channel.input_all with
       | exception Sys_error message ->
-          prerr_endline ("voxi: " ^ message);
+          prerr_endline ("sari: " ^ message);
           1
       | source -> (
           match Formatter.format ~path source with
           | Error errors -> report path source errors
           | Ok formatted when formatted = source -> 0
           | Ok _ when mode = Check ->
-              prerr_endline (path ^ ": not formatted, run voxi fmt --write");
+              prerr_endline (path ^ ": not formatted, run sari fmt --write");
               1
           | Ok formatted -> (
               (* A rename could replace a read-only file, but its mode says
@@ -480,7 +480,7 @@ let format_file mode path =
 let format_package mode directory =
   match Package.enclosing directory with
   | None ->
-      prerr_endline ("voxi: " ^ directory ^ " is not inside a package");
+      prerr_endline ("sari: " ^ directory ^ " is not inside a package");
       1
   | Some root -> (
       try
@@ -488,7 +488,7 @@ let format_package mode directory =
           (fun status path -> max status (format_file mode path))
           0 (Package.sources root)
       with Sys_error message ->
-        prerr_endline ("voxi: " ^ message);
+        prerr_endline ("sari: " ^ message);
         1)
 
 let format_in_place mode path =
@@ -516,7 +516,7 @@ let commands =
     command run "check" "type-check a file, or every source of a package"
       [ "FILE|DIR" ];
     command run "run"
-      "run the main of a file on the interpreter, same as voxi FILE"
+      "run the main of a file on the interpreter, same as sari FILE"
       [ "FILE [ARGS...]" ];
     command run "test" "run the tests of a file or of a package"
       [ "[--filter TEXT] [--list] FILE|DIR" ]
@@ -539,14 +539,14 @@ let commands =
             "keep the generated C as OUT.c, the units of --jobs in OUT.units" );
           ("--emit-ir", "print the intermediate code and stop");
           ("--emit-rc", "print the code with reference counting and stop");
-          ("-o OUT", "write the executable to OUT, by default FILE minus .voxi");
+          ("-o OUT", "write the executable to OUT, by default FILE minus .sari");
         ];
     command packages "init" "create a package in a new directory" [ "NAME" ];
     command packages "fetch" "download the dependencies of a package"
       [ "[--locked] [DIR]" ]
       ~flags:
         [
-          ("--locked", "download what voxi.lock pins, changing no pin");
+          ("--locked", "download what sari.lock pins, changing no pin");
           package_directory;
         ];
     command packages "update" "fetch one dependency again and pin its new ref"
@@ -588,16 +588,16 @@ let help =
              else None)
            commands)
   in
-  "usage: voxi [--rich-errors | --short-errors] FILE [ARGS...]\n\
-  \       voxi [--rich-errors | --short-errors] COMMAND [ARGS...]\n\n"
+  "usage: sari [--rich-errors | --short-errors] FILE [ARGS...]\n\
+  \       sari [--rich-errors | --short-errors] COMMAND [ARGS...]\n\n"
   ^ String.concat "\n" (List.map group [ "Run and check"; "Packages"; "Tools" ])
   ^ {|
 Errors show their source line and an underline when standard error is a
 terminal, one line each otherwise; --rich-errors and --short-errors force
 either form. The C compiler is $CC, or cc when CC is not set. With
-VOXI_TIMINGS set, every command prints the time of each compiler phase.
+SARI_TIMINGS set, every command prints the time of each compiler phase.
 
-Run voxi COMMAND --help for the flags of one command.
+Run sari COMMAND --help for the flags of one command.
 |}
 
 let usage command =
@@ -606,7 +606,7 @@ let usage command =
        (fun index form ->
          Printf.sprintf "%s%s\n"
            (if index = 0 then "usage: " else "       ")
-           (String.trim ("voxi " ^ command.name ^ " " ^ form)))
+           (String.trim ("sari " ^ command.name ^ " " ^ form)))
        command.forms)
 
 let command_help command =
@@ -617,12 +617,12 @@ let find_command name =
   List.find_opt (fun command -> command.name = name) commands
 
 let names_program word =
-  Filename.check_suffix word ".voxi"
+  Filename.check_suffix word ".sari"
   || (Sys.file_exists word && not (Sys.is_directory word))
 
 let usage_error message =
   prerr_string message;
-  prerr_endline "Run voxi --help for all commands.";
+  prerr_endline "Run sari --help for all commands.";
   exit 2
 
 let () =
@@ -632,7 +632,7 @@ let () =
   let run command path =
     try exit (command path (In_channel.with_open_bin path In_channel.input_all))
     with Sys_error message ->
-      prerr_endline ("voxi: " ^ message);
+      prerr_endline ("sari: " ^ message);
       exit 1
   in
   let arguments =
@@ -705,4 +705,4 @@ let () =
       | Some command -> usage_error (usage command)
       | None when names_program name ->
           run (run_program (List.tl arguments)) name
-      | None -> usage_error ("voxi: unknown command " ^ name ^ "\n"))
+      | None -> usage_error ("sari: unknown command " ^ name ^ "\n"))

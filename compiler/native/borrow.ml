@@ -89,7 +89,7 @@ let infer fns =
   let start =
     List.fold_left
       (fun masks (f : fn) ->
-        if f.form = Direct && f.name <> "vx_program" then
+        if f.form = Direct && f.name <> "sr_program" then
           SMap.add f.name (List.map (Fun.const true) f.params) masks
         else masks)
       SMap.empty fns

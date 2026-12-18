@@ -5,7 +5,7 @@ let fail name details =
   Printf.eprintf "FAIL %s\n%s\n" name details
 
 let located_errors source =
-  let _, errors = Parser.parse ~path:"test.voxi" source in
+  let _, errors = Parser.parse ~path:"test.sari" source in
   List.map
     (fun { Diagnostic.span = { start; _ }; message; _ } ->
       let line, column = Span.line_and_column source start in
@@ -145,7 +145,7 @@ let () =
       "15:5: there is no unary minus, write 0 - x";
     ];
 
-  (match Parser.parse ~path:"test.voxi" "x = \"ab {name}\"\n" with
+  (match Parser.parse ~path:"test.sari" "x = \"ab {name}\"\n" with
   | { declarations = [ { value = Equation equation; _ } ]; _ }, [] -> (
       match equation.value.body.value with
       | Text [ Literal literal; Interpolation interpolated ]
@@ -158,7 +158,7 @@ let () =
 
   Sys.readdir "../../examples"
   |> Array.iter (fun name ->
-      if Filename.check_suffix name ".voxi" then
+      if Filename.check_suffix name ".sari" then
         let source =
           In_channel.with_open_bin
             (Filename.concat "../../examples" name)

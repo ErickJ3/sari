@@ -25,12 +25,12 @@
   (with-stdout-to
    %{target}
    (progn
-    (echo "let header = {voxi_runtime|")
+    (echo "let header = {sari_runtime|")
     (cat runtime.h)
-    (echo "|voxi_runtime}\n")
-    (echo "let owner = {voxi_runtime|")
+    (echo "|sari_runtime}\n")
+    (echo "let owner = {sari_runtime|")
     (cat owner.c)
-    (echo "|voxi_runtime}\n")
-    (echo "let net = {voxi_runtime|")
+    (echo "|sari_runtime}\n")
+    (echo "let net = {sari_runtime|")
     (cat http.c net.c)
-    (echo "|voxi_runtime}\n")))))
+    (echo "|sari_runtime}\n")))))

@@ -1,12 +1,12 @@
 Each benchmark prints the same checksum at its test size when built with
-`voxi build`, run by the interpreter, and written in C.
+`sari build`, run by the interpreter, and written in C.
 
   $ for dir in */test-size; do
   >   name=${dir%/test-size}
   >   size=$(cat $name/test-size)
-  >   voxi build $name/$name.voxi -o $name.native
+  >   sari build $name/$name.sari -o $name.native
   >   cc -O2 -o $name.c.out $name/$name.c
-  >   echo "$name $(./$name.native $size) $(voxi run $name/$name.voxi $size) $(./$name.c.out $size)"
+  >   echo "$name $(./$name.native $size) $(sari run $name/$name.sari $size) $(./$name.c.out $size)"
   > done
   binarytrees 135854 135854 135854
   cfold 45759 45759 45759

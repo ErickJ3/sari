@@ -1,13 +1,13 @@
 open Manifest
 
 let cache () =
-  match (Sys.getenv_opt "VOXI_CACHE", Sys.getenv_opt "XDG_CACHE_HOME") with
+  match (Sys.getenv_opt "SARI_CACHE", Sys.getenv_opt "XDG_CACHE_HOME") with
   | Some directory, _ when directory <> "" -> directory
-  | _, Some directory when directory <> "" -> Filename.concat directory "voxi"
+  | _, Some directory when directory <> "" -> Filename.concat directory "sari"
   | _ -> (
       match Sys.getenv_opt "HOME" with
-      | Some home -> Filename.concat (Filename.concat home ".cache") "voxi"
-      | None -> fail "cannot find a cache directory: set VOXI_CACHE")
+      | Some home -> Filename.concat (Filename.concat home ".cache") "sari"
+      | None -> fail "cannot find a cache directory: set SARI_CACHE")
 
 let url_key url = Digest.to_hex (Digest.string url)
 
@@ -143,7 +143,7 @@ let reachable repository commit =
   | Some refs -> String.trim refs <> ""
   | None -> false
 
-(* The paths a tree may bring: voxi.pkg at the root and .voxi files, each a
+(* The paths a tree may bring: sari.pkg at the root and .sari files, each a
    regular blob, with no two paths that one case-insensitive file system
    would merge. *)
 let module_name segment =
@@ -160,8 +160,8 @@ let module_path path =
   let rec segments = function
     | [] -> false
     | [ file ] ->
-        Filename.check_suffix file ".voxi"
-        && module_name (Filename.chop_suffix file ".voxi")
+        Filename.check_suffix file ".sari"
+        && module_name (Filename.chop_suffix file ".sari")
     | directory :: rest -> module_name directory && segments rest
   in
   segments (String.split_on_char '/' path)
@@ -354,4 +354,4 @@ let locked_commit ~lock ~package ~url ~ref_ =
       if not (reachable (repository_directory url) commit) then
         not_reachable ~package ~url commit;
       commit
-  | _ -> fail ("package " ^ package ^ " is not fetched, run voxi fetch")
+  | _ -> fail ("package " ^ package ^ " is not fetched, run sari fetch")

@@ -1,4 +1,4 @@
--- Drives the Voxi language server from Neovim on the sample package opened as
+-- Drives the Sari language server from Neovim on the sample package opened as
 -- the current buffer, prints one line per check and exits 1 if any failed.
 local failed = 0
 
@@ -17,19 +17,19 @@ end
 local buf = vim.api.nvim_get_current_buf()
 local path = vim.api.nvim_buf_get_name(buf)
 
-check('filetype is voxi', vim.bo[buf].filetype == 'voxi', vim.bo[buf].filetype)
-check('tree-sitter query is the shared one', #vim.treesitter.query.get_files('voxi', 'highlights') == 1
-  and vim.uv.fs_realpath(vim.treesitter.query.get_files('voxi', 'highlights')[1]):match('editors/zed/languages/voxi/highlights.scm$') ~= nil,
-  vim.inspect(vim.treesitter.query.get_files('voxi', 'highlights')))
+check('filetype is sari', vim.bo[buf].filetype == 'sari', vim.bo[buf].filetype)
+check('tree-sitter query is the shared one', #vim.treesitter.query.get_files('sari', 'highlights') == 1
+  and vim.uv.fs_realpath(vim.treesitter.query.get_files('sari', 'highlights')[1]):match('editors/zed/languages/sari/highlights.scm$') ~= nil,
+  vim.inspect(vim.treesitter.query.get_files('sari', 'highlights')))
 
 local attached = vim.wait(10000, function()
-  return #vim.lsp.get_clients({ bufnr = buf, name = 'voxi' }) > 0
+  return #vim.lsp.get_clients({ bufnr = buf, name = 'sari' }) > 0
 end)
-check('voxi lsp attaches', attached, 'no client after 10 s')
+check('sari lsp attaches', attached, 'no client after 10 s')
 if not attached then
   return finish()
 end
-local client = vim.lsp.get_clients({ bufnr = buf, name = 'voxi' })[1]
+local client = vim.lsp.get_clients({ bufnr = buf, name = 'sari' })[1]
 
 local function position_of(pattern, offset)
   for row, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
@@ -62,8 +62,8 @@ check('completion after "Read." lists field and list',
 
 local definition = request('textDocument/definition', position_of('Read.field', #'Read.'))
 local target = definition and (definition[1] or definition)
-check('definition of Read.field is in Json/Read.voxi',
-  target and target.uri and target.uri:match('/Json/Read%.voxi$') ~= nil, vim.inspect(definition))
+check('definition of Read.field is in Json/Read.sari',
+  target and target.uri and target.uri:match('/Json/Read%.sari$') ~= nil, vim.inspect(definition))
 
 local references = request('textDocument/references', position_of('item value =', 0),
   { context = { includeDeclaration = true } }) or {}

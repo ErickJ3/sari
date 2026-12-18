@@ -1,37 +1,37 @@
-`voxi build` writes a program as one C file. `--jobs N` splits it into C
+`sari build` writes a program as one C file. `--jobs N` splits it into C
 units that compile up to N at a time and link: runtime.h, which every unit
 includes, owner.c, the runtime's state, and at most N units of generated
 code. --emit-c keeps them in OUT.units, next to the one-file OUT.c.
 
-  $ voxi build --emit-c main.voxi -o one && ls
-  Far.voxi
-  main.voxi
-  net.voxi
+  $ sari build --emit-c main.sari -o one && ls
+  Far.sari
+  main.sari
+  net.sari
   one
   one.c
-  $ voxi build --jobs 1000 --debug --emit-c main.voxi -o split
+  $ sari build --jobs 1000 --debug --emit-c main.sari -o split
   $ ls split.units | grep -c 'unit.*\.c$'
   12
 
 The split program prints the same and, in a debug build, counts the same
 allocations, reuses, dups and drops.
 
-  $ voxi build --debug main.voxi -o one
-  $ VOXI_RC_STATS=1 ./one
+  $ sari build --debug main.sari -o one
+  $ SARI_RC_STATS=1 ./one
   6 13
   385 385
   False True
   421 3145706
   421
-  voxi: 117 allocated, 72 reused, 74 dups, 179 drops
-  $ VOXI_RC_STATS=1 ./split
+  sari: 117 allocated, 72 reused, 74 dups, 179 drops
+  $ SARI_RC_STATS=1 ./split
   6 13
   385 385
   False True
   421 3145706
   421
-  voxi: 117 allocated, 72 reused, 74 dups, 179 drops
-  $ voxi build --jobs 4 main.voxi -o four && ./four
+  sari: 117 allocated, 72 reused, 74 dups, 179 drops
+  $ sari build --jobs 4 main.sari -o four && ./four
   6 13
   385 385
   False True
@@ -48,7 +48,7 @@ The closure that Far.offset builds has its code in the same unit. main
 calls it from another unit, and List.map from owner.c.
 
   $ offset=$(unit 'g[0-9]+_Far_offset')
-  $ code=$(grep -o 'vx_closure_new([a-z0-9_]*' $offset | cut -d'(' -f2)
+  $ code=$(grep -o 'sr_closure_new([a-z0-9_]*' $offset | cut -d'(' -f2)
   $ test "$(unit $code)" = $offset && test $offset != $main && echo ok
   ok
 
@@ -79,20 +79,20 @@ counts above show it built once.
 A program whose main uses Net links libcurl. The curl adapter goes into
 owner.c with the rest of the runtime, and the units only call it.
 
-  $ voxi build --jobs 4 --emit-c net.voxi -o net
-  $ grep -l '^VX_DEF V vx_net_get(V url) {' net.units/*.c
+  $ sari build --jobs 4 --emit-c net.sari -o net
+  $ grep -l '^SR_DEF V sr_net_get(V url) {' net.units/*.c
   net.units/owner.c
-  $ grep -l 'vx_net_get' net.units/unit*.c | wc -l | tr -d ' '
+  $ grep -l 'sr_net_get' net.units/unit*.c | wc -l | tr -d ' '
   1
   $ ./net
   Refused connection refused
-  $ voxi build --jobs 4 net.voxi -o built && ./built
+  $ sari build --jobs 4 net.sari -o built && ./built
   Refused connection refused
 
 A later build with fewer units clears the units an earlier one left, and
-refuses to clear a directory holding files voxi did not write.
+refuses to clear a directory holding files sari did not write.
 
-  $ voxi build --jobs 2 --emit-c net.voxi -o net && ls net.units
+  $ sari build --jobs 2 --emit-c net.sari -o net && ls net.units
   owner.c
   owner.o
   runtime.h
@@ -101,6 +101,6 @@ refuses to clear a directory holding files voxi did not write.
   unit2.c
   unit2.o
   $ touch net.units/notes.txt
-  $ voxi build --jobs 2 --emit-c net.voxi -o net
-  voxi: net.units holds files voxi did not write
+  $ sari build --jobs 2 --emit-c net.sari -o net
+  sari: net.units holds files sari did not write
   [1]

@@ -3,8 +3,8 @@
  (modules formatter_test)
  (libraries parsing format)
  (deps
-  (glob_files %{project_root}/examples/*.voxi)
-  (glob_files_rec %{project_root}/std/*.voxi)))
+  (glob_files %{project_root}/examples/*.sari)
+  (glob_files_rec %{project_root}/std/*.sari)))
 
 (test
  (name rewrite_test)
@@ -12,13 +12,13 @@
  (libraries format unix))
 
 (cram
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))
 
 (cram
  (applies_to repo)
  (deps
-  (glob_files_rec %{project_root}/examples/*.voxi)
-  (glob_files_rec %{project_root}/std/*.voxi)
-  (glob_files_rec %{project_root}/packages/*.voxi)
-  (glob_files_rec %{project_root}/bench/*.voxi)
-  (glob_files_rec %{project_root}/test/conformance/*.voxi)))
+  (glob_files_rec %{project_root}/examples/*.sari)
+  (glob_files_rec %{project_root}/std/*.sari)
+  (glob_files_rec %{project_root}/packages/*.sari)
+  (glob_files_rec %{project_root}/bench/*.sari)
+  (glob_files_rec %{project_root}/test/conformance/*.sari)))

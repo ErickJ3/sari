@@ -1,13 +1,13 @@
-`examples/setting.voxi` is a filter: it reads `key=value` lines from stdin
+`examples/setting.sari` is a filter: it reads `key=value` lines from stdin
 and prints the value of the key named by its argument, with exit 0. On a
 missing key, a malformed line or bad usage it prints nothing on stdout, one
 line on stderr, and exits 1. Both backends behave the same.
 
-  $ voxi build ../../../examples/setting.voxi -o setting
+  $ sari build ../../../examples/setting.sari -o setting
   $ check () {
   >   printf "$1" > input
   >   shift
-  >   voxi run ../../../examples/setting.voxi "$@" < input > run.out 2> run.err
+  >   sari run ../../../examples/setting.sari "$@" < input > run.out 2> run.err
   >   echo "run exit $?"
   >   ./setting "$@" < input > native.out 2> native.err
   >   echo "native exit $?"
@@ -73,7 +73,7 @@ The value is all that reaches stdout, so a shell can use it directly.
 A read error is reported the same way.
 
   $ mkdir folder
-  $ voxi run ../../../examples/setting.voxi port < folder
+  $ sari run ../../../examples/setting.sari port < folder
   setting: cannot read the input: Is a directory
   [1]
   $ ./setting port < folder

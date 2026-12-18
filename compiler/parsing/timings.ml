@@ -1,4 +1,4 @@
-let enabled = Option.is_some (Sys.getenv_opt "VOXI_TIMINGS")
+let enabled = Option.is_some (Sys.getenv_opt "SARI_TIMINGS")
 
 type phase = { name : string; mutable seconds : float; mutable calls : int }
 

@@ -1,5 +1,5 @@
 (cram
  (deps
-  %{bin:voxi}
+  %{bin:sari}
   ../test/lsp/lsp_frame.exe
   (source_tree .)))

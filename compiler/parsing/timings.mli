@@ -1,4 +1,4 @@
-(** Wall time per compiler phase, for measuring the compiler. Set [VOXI_TIMINGS]
+(** Wall time per compiler phase, for measuring the compiler. Set [SARI_TIMINGS]
     in the environment to turn it on; it then prints the totals of each phase on
     standard error at exit, one line each:
 

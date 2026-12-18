@@ -5,9 +5,9 @@ os       Darwin 27.2.0
 cc       Apple clang version 21.0.0 (clang-2100.5.3.3)
 package  50 modules of 200 lines, 10153 lines in all
 
-Seconds are the total that VOXI_TIMINGS reports, the best of 3 runs except
-check-cold. Memory is the peak resident set size in KiB of voxi and the C
-compiler, and heap the peak heap of voxi in MiB. Each phase is in seconds;
+Seconds are the total that SARI_TIMINGS reports, the best of 3 runs except
+check-cold. Memory is the peak resident set size in KiB of sari and the C
+compiler, and heap the peak heap of sari in MiB. Each phase is in seconds;
 loads counts the programs loaded, and c_bytes the size of the emitted C.
 
 case           seconds      kib   heap  loading   typing lowering emission       cc  loads   c_bytes

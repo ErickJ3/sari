@@ -81,7 +81,7 @@ let check_cells (f : fn) =
   in
   go f.body
 
-(* [constants] pairs the C name of each constant with its Voxi name;
+(* [constants] pairs the C name of each constant with its Sari name;
    [widest] is the most fields a constructor takes; the first [own] of
    [fns] come from the root module. *)
 type output = {
@@ -94,7 +94,7 @@ type output = {
   own : int;
 }
 
-(* The program whose entry point, [vx_program], calls [main] with the real
+(* The program whose entry point, [sr_program], calls [main] with the real
    handlers its context names and the list of arguments. *)
 let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
   let p =
@@ -237,7 +237,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
   in
   p.fns <-
     {
-      name = "vx_program";
+      name = "sr_program";
       form = Direct;
       params = [ arguments ];
       borrowed = [];

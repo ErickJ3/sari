@@ -44,7 +44,7 @@ let deferring_signals f =
   | Error (error, backtrace) -> Printexc.raise_with_backtrace error backtrace
 
 (* [CC] is a shell command, as in make: [ccache cc] and quoted paths work.
-   The flags voxi adds come after its words and win, because
+   The flags sari adds come after its words and win, because
    -ffp-contract=off is part of the semantics of Float. A debug build takes
    -O1: a third faster to compile than -O2 with the same stack frames,
    where -O0 frames are up to four times larger and overflow sooner. *)

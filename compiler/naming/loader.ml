@@ -4,7 +4,7 @@ open Interface
 let std_directory = "<std>"
 
 (* Matched against the directory listing, not with Sys.file_exists, because a
-   case-insensitive file system would let Main.voxi answer for main.voxi. *)
+   case-insensitive file system would let Main.sari answer for main.sari. *)
 let entry directory name =
   try Array.mem name (Sys.readdir directory) with Sys_error _ -> false
 
@@ -64,7 +64,7 @@ let load ~std ~packages ~buffer ~root:root_directory roots =
   in
   let rec user_file directory = function
     | [] -> false
-    | [ last ] -> entry_of_kind Unix.stat Unix.S_REG directory (last ^ ".voxi")
+    | [ last ] -> entry_of_kind Unix.stat Unix.S_REG directory (last ^ ".sari")
     | segment :: rest ->
         entry_of_kind Unix.lstat Unix.S_DIR directory segment
         && user_file (Filename.concat directory segment) rest
@@ -112,7 +112,7 @@ let load ~std ~packages ~buffer ~root:root_directory roots =
     module_
   and resolve_import importer { module_name; _ } =
     let name = dotted module_name.value in
-    let relative = String.concat "/" module_name.value ^ ".voxi" in
+    let relative = String.concat "/" module_name.value ^ ".sari" in
     let importer_root = Hashtbl.find package_roots importer.path in
     let root =
       if importer.std then importer_root
@@ -160,7 +160,7 @@ let load ~std ~packages ~buffer ~root:root_directory roots =
   in
   let prelude =
     load_module ~key:"std:Prelude" ~name:"Prelude"
-      ~path:(Filename.concat std_directory "Prelude.voxi")
+      ~path:(Filename.concat std_directory "Prelude.sari")
       ~std:true (List.assoc "Prelude" std)
   in
   prelude_types := Std_names.type_level_names prelude.file;

@@ -1,10 +1,10 @@
 The repository's Json package checks, passes its tests and is in the
-canonical layout, with this build's voxi. Dune links the package into the
-sandbox and voxi refuses a linked manifest, so the test works on a copy.
+canonical layout, with this build's sari. Dune links the package into the
+sandbox and sari refuses a linked manifest, so the test works on a copy.
 
   $ cp -RL ../packages/json json
-  $ voxi check json
-  $ voxi test json
+  $ sari check json
+  $ sari test json
   ok an integer spelling gives its Int
   ok a fraction, an exponent or a value outside 64 bits gives Nothing
   ok a value that is not a number gives Nothing
@@ -61,7 +61,7 @@ sandbox and voxi refuses a linked manifest, so the test works on a copy.
   ok a key that is not a plain name is quoted in the path
   ok the first of duplicate keys is read
   55 passed, 0 failed
-  $ voxi fmt --check json
+  $ sari fmt --check json
 
 Both backends parse the same inputs the same way: 512 nested arrays and
 objects, one level more, a broken escape after non-ASCII text (its offset
@@ -69,8 +69,8 @@ counts bytes), a large integer and a fraction kept as spelled, and an object
 with a duplicate key, its members in source order, and a string with control
 characters and escapes, each value written back by the encoder. The native build checks its memory too.
 
-  $ mkdir probe && printf 'package Probe\nrequire Json path "../json"\n' > probe/voxi.pkg
-  $ cat > probe/main.voxi <<'VOXI'
+  $ mkdir probe && printf 'package Probe\nrequire Json path "../json"\n' > probe/sari.pkg
+  $ cat > probe/main.sari <<'SARI'
   > use Json
   > use Json.Parse
   > 
@@ -96,8 +96,8 @@ characters and escapes, each value written back by the encoder. The native build
   >   objects n = repeat (n - 1) "\{\"a\":" ++ "\{}" ++ repeat (n - 1) "}"
   >   inputs = [arrays 512, objects 512, arrays 513, objects 513, "[\"é😀\\q\"]", "[12345678901234567890, 1.50]", "\{\"b\":1,\"a\":[true,null],\"b\":\"é\"}", "\"\\u0001\\n\\t\\\"\\\\\\/€\""]
   >   List.each (\input -> Console.print (report input)) inputs
-  > VOXI
-  $ voxi run probe/main.voxi > run.out && cat run.out
+  > SARI
+  $ sari run probe/main.sari > run.out && cat run.out
   ok depth 512
   ok depth 512
   error at 512: nesting deeper than 512
@@ -106,7 +106,7 @@ characters and escapes, each value written back by the encoder. The native build
   ok [12345678901234567890,1.50]
   ok {"b":1,"a":[true,null],"b":"é"}
   ok "\u0001\n\t\"\\/€"
-  $ voxi build --debug probe/main.voxi -o probe/main && ./probe/main > build.out
+  $ sari build --debug probe/main.sari -o probe/main && ./probe/main > build.out
   $ diff run.out build.out
 
 A long string with escapes and non-ASCII text inside 512 nested arrays
@@ -114,7 +114,7 @@ encodes to its own encoding plus one bracket on each side per level, and
 parses back to the same value, in both backends. `bench/jsonencode` times
 the same nesting against the flat string.
 
-  $ cat > probe/deep.voxi <<'VOXI'
+  $ cat > probe/deep.sari <<'SARI'
   > use Json
   > use Json.Parse
   > 
@@ -133,10 +133,10 @@ the same nesting against the flat string.
   >   encoded = Json.encode deep
   >   Console.print "{Text.byte_length (Json.encode flat)} {Text.byte_length encoded}"
   >   Console.print (if Json.Parse.parse encoded == Ok deep then "round trip" else "changed")
-  > VOXI
-  $ voxi run probe/deep.voxi
+  > SARI
+  $ sari run probe/deep.sari
   110002 111026
   round trip
-  $ voxi build --debug probe/deep.voxi -o probe/deep && ./probe/deep
+  $ sari build --debug probe/deep.sari -o probe/deep && ./probe/deep
   110002 111026
   round trip

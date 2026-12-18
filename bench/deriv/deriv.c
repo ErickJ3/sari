@@ -62,7 +62,7 @@ static long pown(long a, long b) {
   return b % 2 == 0 ? wrap_mul(c, c) : wrap_mul(wrap_mul(c, c), a);
 }
 
-/* Builds x + y or x * y, simplifying as the Voxi add and mul do. */
+/* Builds x + y or x * y, simplifying as the Sari add and mul do. */
 static Expr *combine(Kind kind, Expr *x, Expr *y) {
   if (kind == MUL && (is_val(x, 0) || is_val(y, 0))) {
     drop(x);

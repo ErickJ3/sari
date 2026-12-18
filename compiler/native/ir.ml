@@ -42,7 +42,7 @@ type rhs =
      who still owns them; [array]: it takes them as a count and an array. *)
   | Prim of { name : string; args : atom list; borrows : bool; array : bool }
   (* A Float as a C double or an Int as a C int64_t, outside reference
-     counting: a runtime function on such values, or [vx_double] or [vx_int]
+     counting: a runtime function on such values, or [sr_double] or [sr_int]
      reading a boxed value it borrows. An unboxed argument is the variable
      of another [Unboxed] or a C literal. *)
   | Unboxed of { name : string; args : atom list; scalar : scalar }
@@ -171,7 +171,7 @@ let rec tail_calls acc = function
   | Tail _ -> None :: acc
   | Jump _ | Return _ | Loop _ | Unreachable -> acc
 
-(* The functions that never return VX_TAILCALL: each of their tail calls
+(* The functions that never return SR_TAILCALL: each of their tail calls
    goes to such a function, which they call directly. The least fixpoint, so
    that mutual tail recursion stays on the trampoline, in constant stack. *)
 let settled fns =

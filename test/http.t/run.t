@@ -14,7 +14,7 @@ Every status is a response, 4xx and 5xx included, and a redirect is not
 followed. A body must be valid UTF-8 and at most 8 MiB, chunked or not, and
 a gzip body stays compressed, so it is not UTF-8. A body cut short of its
 Content-Length and a 200 KB header fail the transfer. The transfer bound
-is 10 seconds; VOXI_HTTP_TIMEOUT_MS lowers it so that `/slow`, which
+is 10 seconds; SARI_HTTP_TIMEOUT_MS lowers it so that `/slow`, which
 answers after 5, times out here. Anything but http:// and https:// is
 refused before a connection, and port 1 has no listener. A NUL byte of a
 body is printed as @.
@@ -24,8 +24,8 @@ body is printed as @.
   >   $base/binary $base/nul $base/gzip $base/short $base/header $base/slow \
   >   HTTP://127.0.0.1:$http/ok https://127.0.0.1:$https/ok \
   >   http://127.0.0.1:1/ ftp://127.0.0.1/ 127.0.0.1/ok "" http://
-  $ export VOXI_HTTP_TIMEOUT_MS=500
-  $ voxi run get.voxi "$@" | tee interpreted | tr '\0' @
+  $ export SARI_HTTP_TIMEOUT_MS=500
+  $ sari run get.sari "$@" | tee interpreted | tr '\0' @
   200 17 hello é € 😀
   200 0 
   404 8 not here
@@ -52,17 +52,17 @@ body is printed as @.
 The built program prints the same, and only a program whose main receives
 the real Net handler links libcurl.
 
-  $ voxi build --debug get.voxi && ./get "$@" | diff interpreted - && echo same
+  $ sari build --debug get.sari && ./get "$@" | diff interpreted - && echo same
   same
 
-`examples/links.voxi` prints one tab-separated line per URL: the code and
+`examples/links.sari` prints one tab-separated line per URL: the code and
 the time a response took, or DEAD and the reason. Any response is alive, a
 404 included, and the command exits 0; a timeout or an untrusted
 certificate is dead, and it exits 1. The times and ports vary, so
 they are shown as N and PORT.
 
-  $ voxi build ../../examples/links.voxi
-  $ for links in "voxi run ../../examples/links.voxi" ./links; do
+  $ sari build ../../examples/links.sari
+  $ for links in "sari run ../../examples/links.sari" ./links; do
   >   $links $base/ok $base/missing > alive; echo "exit $?"
   >   $links $base/slow https://127.0.0.1:$https/ok > dead; echo "exit $?"
   >   cat alive dead | sed -E "s/[0-9]+ ms$/N ms/; s/:($http|$https)\//:PORT\//"
@@ -87,8 +87,8 @@ by a relative path, so both are copied with the same layout.
 
   $ mkdir -p tree/examples tree/packages
   $ cp -RL ../../examples/stock tree/examples && cp -RL ../../packages/json tree/packages
-  $ voxi build --debug tree/examples/stock/main.voxi -o stock
-  $ for stock in "voxi run tree/examples/stock/main.voxi" ./stock; do
+  $ sari build --debug tree/examples/stock/main.sari -o stock
+  $ for stock in "sari run tree/examples/stock/main.sari" ./stock; do
   >   for url in $base/stock $base/stock-mistyped $base/ok $base/missing \
   >     http://127.0.0.1:1/stock ftp://127.0.0.1/stock; do
   >     $stock $url 2>&1; echo "exit $?"
@@ -117,9 +117,9 @@ seconds, is cancelled after 1, with no bound on each transfer other than
 the default 10 seconds, and the results that came before it are kept. The
 built program prints the same.
 
-  $ unset VOXI_HTTP_TIMEOUT_MS
-  $ voxi build --debug batch.voxi
-  $ for batch in "voxi run batch.voxi" ./batch; do
+  $ unset SARI_HTTP_TIMEOUT_MS
+  $ sari build --debug batch.sari
+  $ for batch in "sari run batch.sari" ./batch; do
   >   $batch 2 - $base/ok $base/missing http://127.0.0.1:1/ $base/empty $base/ok
   >   $batch 0 - $base/ok; echo "exit $?"
   >   start=$(date +%s)
@@ -146,7 +146,7 @@ before the first request, so none of 50 starts, whatever the limit: the
 server counts no request to `/hit` after either backend.
 
   $ hits=$(for i in $(seq 50); do echo $base/hit; done)
-  $ for batch in "voxi run batch.voxi" ./batch; do
+  $ for batch in "sari run batch.sari" ./batch; do
   >   $batch 1 1000 $base/slow $base/hit
   >   $batch 50 0 $hits | grep -cx timeout
   >   $batch 1 - $base/hits
@@ -170,8 +170,8 @@ seconds, and gives that number, the most it answered at once and the
 order of the replies, then clears the last two. A request that fails, to
 a port with no listener, frees its slot for the next one like any other.
 
-  $ voxi run batch.voxi 1 - $base/state > /dev/null
-  $ for batch in "voxi run batch.voxi" ./batch; do
+  $ sari run batch.sari 1 - $base/state > /dev/null
+  $ for batch in "sari run batch.sari" ./batch; do
   >   $batch 2 - $base/hold/1 $base/hold/2 $base/hold/3 $base/hold/4
   >   $batch 1 - $base/state
   >   $batch 2 - http://127.0.0.1:1/ $base/hold/1 $base/hold/2 $base/missing
@@ -202,8 +202,8 @@ The deadline leaves no transfer behind: right after `get_all` returns,
 the same process finds the server answering nothing. The two `/slow` are
 cancelled after a second and `/ok`, behind them, never starts.
 
-  $ voxi build --debug cancel.voxi
-  $ for cancel in "voxi run cancel.voxi" ./cancel; do
+  $ sari build --debug cancel.sari
+  $ for cancel in "sari run cancel.sari" ./cancel; do
   >   $cancel $base/state $base/slow $base/slow $base/ok
   > done
   timeout
@@ -215,11 +215,11 @@ cancelled after a second and `/ok`, behind them, never starts.
   timeout
   200 active 0, peak 2, replies none
 
-`examples/links_batch.voxi` checks the same links as one `Fetch.get_all`
+`examples/links_batch.sari` checks the same links as one `Fetch.get_all`
 batch, `LINKS_LIMIT` at a time (4 when unset), all within
 `LINKS_TIMEOUT_MS` milliseconds when it is set. It prints a line per URL in
 the order of the URLs, without the time each took, and the count, and
-exits as `links.voxi` does. With a limit of 2 the server answers two
+exits as `links.sari` does. With a limit of 2 the server answers two
 requests at once and never three, and the reports keep the order of the
 URLs although each pair replies in reverse. A program that made one
 request at a time would leave `/hold/1` waiting past the 5 second
@@ -228,8 +228,8 @@ cancelled, `/ok` behind them never starts, and the server is left
 answering nothing. A malformed setting or a limit below 1 starts nothing
 and exits 2.
 
-  $ voxi build --debug ../../examples/links_batch.voxi
-  $ for links in "voxi run ../../examples/links_batch.voxi" ./links_batch; do
+  $ sari build --debug ../../examples/links_batch.sari
+  $ for links in "sari run ../../examples/links_batch.sari" ./links_batch; do
   >   LINKS_LIMIT=2 LINKS_TIMEOUT_MS=5000 $links $base/hold/1 $base/hold/2 \
   >     $base/hold/3 $base/hold/4 $base/missing; echo "exit $?"
   >   ./batch 1 - $base/state
@@ -264,7 +264,7 @@ A deadline of 1 ms can pass while 50 requests are being set up. The
 clock is read before each request starts, so the requests not started by
 then give a timeout and the others a timeout or their response.
 
-  $ for batch in "voxi run batch.voxi" ./batch; do
+  $ for batch in "sari run batch.sari" ./batch; do
   >   $batch 50 1 $hits |
   >     awk '!/^(timeout|200 slow)$/ { other++ } END { print NR, "results,", other + 0, "other" }'
   > done
@@ -273,23 +273,23 @@ then give a timeout and the others a timeout or their response.
   $ kill $server; wait $server 2>/dev/null
   [143]
 
-A program that only uses a handler written in Voxi, such as `Net.offline`,
+A program that only uses a handler written in Sari, such as `Net.offline`,
 neither needs a network nor links libcurl, and `--emit-c` says when the C
 file needs it.
 
-  $ cat > offline.voxi <<'VOXI'
+  $ cat > offline.sari <<'SARI'
   > main : Console => List Text -> ()
   > main _ =
   >   with Net.offline
   >   when Net.get "https://example.org" is
   >     Ok response -> Console.print "{response.code}"
   >     Err problem -> Console.print (Net.describe problem)
-  > VOXI
-  $ voxi run offline.voxi
+  > SARI
+  $ sari run offline.sari
   network access is not available
-  $ voxi build --emit-c offline.voxi && ./offline
+  $ sari build --emit-c offline.sari && ./offline
   network access is not available
   $ grep -q curl offline.c || echo no curl
   no curl
-  $ voxi build --emit-c get.voxi && head -1 get.c
+  $ sari build --emit-c get.sari && head -1 get.c
   /* Uses libcurl for Net: link with -lcurl. */

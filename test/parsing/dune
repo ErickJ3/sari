@@ -2,7 +2,7 @@
  (names lexer_test parser_test)
  (libraries parsing)
  (deps
-  (glob_files %{project_root}/examples/*.voxi)))
+  (glob_files %{project_root}/examples/*.sari)))
 
 (cram
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))

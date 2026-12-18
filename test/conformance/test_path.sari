@@ -2,10 +2,10 @@ nul : Text
 nul = Maybe.with_default "" (Text.from_scalar 0)
 
 test "join puts one slash between the parts" =
-  Path.join "src" "main.voxi" == "src/main.voxi"
+  Path.join "src" "main.sari" == "src/main.sari"
 
 test "join keeps a slash that ends the directory" =
-  Path.join "src/" "main.voxi" == "src/main.voxi"
+  Path.join "src/" "main.sari" == "src/main.sari"
 
 test "join gives an absolute second part unchanged" =
   Path.join "src" "/etc/hosts" == "/etc/hosts"
@@ -23,25 +23,25 @@ test "join keeps a zero byte" =
   Path.join ("a" ++ nul) "b" == "a" ++ nul ++ "/b"
 
 test "file_name is the part after the last slash" =
-  Path.file_name "src/main.voxi" == "main.voxi"
-    and Path.file_name "main.voxi" == "main.voxi"
+  Path.file_name "src/main.sari" == "main.sari"
+    and Path.file_name "main.sari" == "main.sari"
     and Path.file_name "/" == ""
     and Path.file_name "src/" == ""
     and Path.file_name "" == ""
     and Path.file_name "a/é€😀" == "é€😀"
 
 test "parent is the part before the last slash" =
-  Path.parent "src/main.voxi" == "src"
+  Path.parent "src/main.sari" == "src"
     and Path.parent "a/b/c" == "a/b"
     and Path.parent "/etc" == "/"
     and Path.parent "/" == "/"
-    and Path.parent "main.voxi" == ""
+    and Path.parent "main.sari" == ""
     and Path.parent "" == ""
     and Path.parent "😀/€" == "😀"
 
 test "extension is the part after the last dot" =
   Path.extension "a.tar.gz" == Just "gz"
-    and Path.extension "dir/main.voxi" == Just "voxi"
+    and Path.extension "dir/main.sari" == Just "sari"
     and Path.extension "a." == Just ""
     and Path.extension "é.€" == Just "€"
     and Path.extension "😀.😀" == Just "😀"

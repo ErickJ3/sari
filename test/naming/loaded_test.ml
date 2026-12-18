@@ -1,5 +1,5 @@
 let loaded source =
-  Resolve.program [ ("main.voxi", source) ]
+  Resolve.program [ ("main.sari", source) ]
   |> List.map (fun (env : Resolve.env) -> env.module_.name)
   |> List.sort compare
 
@@ -37,7 +37,7 @@ let () =
     [ ("Prelude", "type Int"); ("A.Z", ""); ("A.B", ""); ("Lib", "type T") ]
   in
   let envs =
-    Resolve.program ~std [ ("main.voxi", "use Lib as A\n\nn : Int\nn = 1\n") ]
+    Resolve.program ~std [ ("main.sari", "use Lib as A\n\nn : Int\nn = 1\n") ]
   in
   assert (List.length envs = 3);
   match Resolve.errors envs with

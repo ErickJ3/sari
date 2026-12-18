@@ -96,7 +96,7 @@ let diagnostic ~location source ({ span; message; related } : Diagnostic.t) =
     ([
        ("range", range source span);
        ("severity", Int 1);
-       ("source", String "voxi");
+       ("source", String "sari");
        ("message", String message);
      ]
     @ related_information)
@@ -159,17 +159,17 @@ let publish state document =
   notify state "textDocument/publishDiagnostics"
     (Object [ ("uri", String document.uri); ("diagnostics", diagnostics) ])
 
-(* With VOXI_LSP_DEBUG set, each refresh lists on standard error the documents
+(* With SARI_LSP_DEBUG set, each refresh lists on standard error the documents
    it rechecked, then checks every open document afresh and reports those whose
    published diagnostics differ. *)
-let debug = Sys.getenv_opt "VOXI_LSP_DEBUG" <> None
+let debug = Sys.getenv_opt "SARI_LSP_DEBUG" <> None
 
 let report_stale state documents =
   List.iter
     (fun document ->
       let fresh = diagnostics state { document with analysis = None } in
       if Hashtbl.find_opt state.published document.uri <> Some fresh then
-        Printf.eprintf "voxi lsp: stale diagnostics for %s\n%!" document.uri)
+        Printf.eprintf "sari lsp: stale diagnostics for %s\n%!" document.uri)
     documents
 
 (* Whether [document] now belongs to another package than when it was checked,
@@ -223,7 +223,7 @@ let refresh ?changed ?previous state =
        (List.length documents))
     (fun () -> List.iter (publish state) rechecked);
   if debug then begin
-    Printf.eprintf "voxi lsp: rechecked %d of %d:%s\n%!" (List.length rechecked)
+    Printf.eprintf "sari lsp: rechecked %d of %d:%s\n%!" (List.length rechecked)
       (List.length documents)
       (String.concat ""
          (List.map (fun document -> " " ^ document.uri) rechecked));
@@ -623,7 +623,7 @@ let hover state params =
               Json.Object
                 [
                   ("kind", String "markdown");
-                  ("value", String ("```voxi\n" ^ text ^ "\n```"));
+                  ("value", String ("```sari\n" ^ text ^ "\n```"));
                 ] )
           in
           let range =

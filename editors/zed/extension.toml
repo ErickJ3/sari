@@ -1,16 +1,16 @@
-id = "voxi"
-name = "Voxi"
+id = "sari"
+name = "Sari"
 version = "0.1.0"
 schema_version = 1
-description = "Voxi language support"
+description = "Sari language support"
 repository = "https://github.com/ErickJ3/voxi"
 authors = ["Erick Jesus"]
 
-[language_servers.voxi]
-name = "voxi"
-languages = ["Voxi"]
+[language_servers.sari]
+name = "sari"
+languages = ["Sari"]
 
-[grammars.voxi]
+[grammars.sari]
 repository = "https://github.com/ErickJ3/voxi"
 rev = "7425564fdc838aa4994f43e876664b45f66b20e0"
-path = "editors/tree-sitter-voxi"
+path = "editors/tree-sitter-sari"

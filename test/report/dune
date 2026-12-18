@@ -3,4 +3,4 @@
  (libraries parsing report))
 
 (cram
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))
