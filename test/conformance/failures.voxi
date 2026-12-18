@@ -1,0 +1,39 @@
+use Console, Files, Maybe, Result, Text.Parse as Parse
+
+type Problem
+  = File Files.Problem
+  | Number Text
+
+number : Text -> Result Int Text
+number text = Parse.int text |> Maybe.map Ok |> Maybe.with_default (Err text)
+
+port_in : Files => Text -> Result Int Problem
+port_in path =
+  text = try (Files.read path |> Result.map_error File)
+  port = try (number text |> Result.map_error Number)
+  Ok (port + 1)
+
+describe : Result Int Problem -> Text
+describe (Ok n) = "Ok {n}"
+describe (Err (File problem)) = "Err file {Files.describe problem}"
+describe (Err (Number text)) = "Err number '{text}'"
+
+shown : Maybe Text -> Text
+shown (Just text) = "Just '{text}'"
+shown Nothing = "Nothing"
+
+main : Console, Files => List Text -> ()
+main _ =
+  Console.print (shown (Maybe.map (\t -> t ++ "!") (Just "é€😀")))
+  Console.print (shown (Maybe.map (\t -> t ++ "!") Nothing))
+  Console.print (shown (Maybe.map (\_ -> "") (Just "x")))
+  Console.print "{Maybe.with_default 0 (Just 7)} {Maybe.with_default 0 Nothing}"
+  Console.print (Maybe.with_default "none" (Parse.int "12" |> Maybe.map show))
+  Console.print (Maybe.with_default "none" (Parse.int "x" |> Maybe.map show))
+  Console.print (describe (Result.map (\n -> n * 2) (Ok 21)))
+  Console.print (describe (Result.map (\n -> n * 2) (Err (Number "kept"))))
+  Console.print (describe (Result.map_error (\_ -> Number "changed") (Ok 5)))
+  Console.print (describe (Result.map_error Number (Err "")))
+  Console.print (describe (port_in "port.txt"))
+  Console.print (describe (port_in "bad.txt"))
+  Console.print (describe (port_in "absent.txt"))
