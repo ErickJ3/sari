@@ -1,0 +1,16 @@
+use Console, Clock, Timer
+
+measure : Timer => () -> Clock.Duration
+measure () =
+  started = Timer.elapsed ()
+  ended = Timer.elapsed ()
+  ended - started
+
+main : Console => List Text -> ()
+main _ =
+  with Timer.fixed 1500
+  Console.print "{(Timer.elapsed ()).millis} {(measure ()).millis}"
+  with Timer.fixed 0
+  Console.print "{(Timer.elapsed ()).millis}"
+  with Timer.fixed -3
+  Console.print "{(Timer.elapsed ()).millis}"

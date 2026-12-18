@@ -182,6 +182,16 @@ let clock () =
           duration (Int (Int64.of_float (Unix.gettimeofday () *. 1000.)))) );
   ]
 
+external monotonic_millis : unit -> int = "voxi_monotonic_millis" [@@noalloc]
+
+let timer () =
+  let duration = unary "Clock.Duration" in
+  [
+    ( "elapsed",
+      function1 (fun _ -> duration (Int (Int64.of_int (monotonic_millis ()))))
+    );
+  ]
+
 let net () =
   let refused = unary "Net.Refused" (Text "network access is not available") in
   [ ("get", function1 (fun _ -> !err refused)) ]
@@ -192,6 +202,7 @@ let handlers =
   [
     ("Console.Console", console);
     ("Clock.Clock", clock);
+    ("Timer.Timer", timer);
     ("Net.Net", net);
     ("Files.Files", files);
     ("Stdin.Stdin", standard_input);
