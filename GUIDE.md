@@ -198,6 +198,17 @@ $ voxi test --list --filter greeting .
 main.voxi:7 greeting names the package
 ```
 
+## The Json package
+
+`packages/json` is a package written in Voxi that parses JSON. A program takes it with `require Json path "DIR"` in its manifest, where `DIR` leads to `packages/json`. `Json.voxi` holds the value type, `Json/Parse.voxi` the parser, and `Tests.voxi`, which only the package can use, its tests. Its `README.md` describes the values and the errors:
+
+```console
+$ voxi test packages/json
+ok an integer spelling gives its Int
+...
+39 passed, 0 failed
+```
+
 ## Run the test suite
 
 From the root of the repository, `dune test` runs the compiler's tests, including every program of `test/conformance/` on both the interpreter and native executables. It prints nothing when they all pass:

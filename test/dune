@@ -30,3 +30,9 @@
 (cram
  (applies_to init)
  (deps %{bin:voxi}))
+
+(cram
+ (applies_to json)
+ (deps
+  %{bin:voxi}
+  (source_tree %{project_root}/packages/json)))
