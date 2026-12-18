@@ -208,6 +208,12 @@ static V vx_con(V token, int tag, int count) {
   return (V)h;
 }
 
+/* A unique cell of the constructor about to be allocated, kept as it is. */
+static inline V vx_reuse_in_place(V token) {
+  VX_IN_DEBUG(vx_reused++);
+  return token;
+}
+
 static V vx_just(V v) {
   V j = vx_con(0, VX_TAG_JUST, 1);
   VX_F(j, 0) = v;

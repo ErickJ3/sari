@@ -42,7 +42,14 @@ let fn out { name; form; params; borrowed; unboxed; returns; body } =
         Printf.sprintf "unboxed %s(%s)" name (atoms args)
     | Alloc { tag; args; token } ->
         Printf.sprintf "alloc #%d(%s)%s" tag (atoms args)
-          (match token with Some t -> " reusing " ^ var t | None -> "")
+          (match token with
+          | Some { var = t; kept = None } -> " reusing " ^ var t
+          | Some { var = t; kept = Some [] } ->
+              " reusing " ^ var t ^ " in place"
+          | Some { var = t; kept = Some fields } ->
+              Printf.sprintf " reusing %s in place keeping %s" (var t)
+                (String.concat " " (List.map string_of_int fields))
+          | None -> "")
     | Field { path = p; count; borrowed } ->
         Printf.sprintf "field %s of %d%s" (path p) count
           (if borrowed then " borrowed" else "")

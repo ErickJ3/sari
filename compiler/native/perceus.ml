@@ -62,7 +62,11 @@ let drop st v e =
 let rec assign token count = function
   | Let (x, Alloc ({ token = None; args; _ } as alloc), body)
     when List.length args = count ->
-      Some (Let (x, Alloc { alloc with token = Some token }, body))
+      Some
+        (Let
+           ( x,
+             Alloc { alloc with token = Some { var = token; kept = None } },
+             body ))
   | Let (x, rhs, body) ->
       Option.map (fun body -> Let (x, rhs, body)) (assign token count body)
   | If (tests, yes, no) -> (
@@ -247,6 +251,69 @@ let rec specialize pending e =
   | Drop_taken _ | Jump _ | Return _ | Tail _ | Loop _ | Unreachable ->
       stop pending e
 
+(* Reuse in place: a token whose cell a test showed to be of the
+   constructor allocated keeps the cell's header, and the fields that
+   already hold the value allocated: a field read back from the cell, or the
+   constructor without fields a test found there. *)
+type known = {
+  tokens : (var * var) list;
+  reads : (var * (var * int)) list;
+  tags : (var * int) list;
+  values : ((var * int) * atom) list;
+}
+
+let rec in_place known e =
+  let continue = in_place known in
+  match e with
+  | Let (x, (Alloc ({ tag; args; token = Some token } as alloc) as rhs), body)
+    ->
+      let rhs =
+        match List.assoc_opt token.var known.tokens with
+        | Some cell when List.assoc_opt cell known.tags = Some tag ->
+            let held i a =
+              (match a with
+                | Var v -> List.assoc_opt v known.reads = Some (cell, i)
+                | Static _ -> false)
+              || List.assoc_opt (cell, i) known.values = Some a
+            in
+            let kept =
+              List.concat
+                (List.mapi (fun i a -> if held i a then [ i ] else []) args)
+            in
+            Alloc { alloc with token = Some { token with kept = Some kept } }
+        | _ -> rhs
+      in
+      Let (x, rhs, continue body)
+  | Let (x, (Reuse (cell, _) as rhs), body) ->
+      Let
+        (x, rhs, in_place { known with tokens = (x, cell) :: known.tokens } body)
+  | Let (x, (Field { path = cell, [ i ]; _ } as rhs), body) ->
+      Let
+        ( x,
+          rhs,
+          in_place { known with reads = (x, (cell, i)) :: known.reads } body )
+  | Let (x, rhs, body) -> Let (x, rhs, continue body)
+  | If (tests, yes, no) ->
+      let learn known = function
+        | (cell, []), Tag (tag, (Sole_cell | Cell)) ->
+            { known with tags = (cell, tag) :: known.tags }
+        | (cell, []), Cons -> { known with tags = (cell, 0) :: known.tags }
+        | (cell, [ i ]), Tag (tag, Immediate) ->
+            {
+              known with
+              values =
+                ((cell, i), Static (Lower_state.enum tag)) :: known.values;
+            }
+        | _ -> known
+      in
+      If (tests, in_place (List.fold_left learn known tests) yes, continue no)
+  | Join (x, e, rest) -> Join (x, continue e, continue rest)
+  | Dup (v, e) -> Dup (v, continue e)
+  | Drop (v, e) -> Drop (v, continue e)
+  | Drop_taken (v, taken, e) -> Drop_taken (v, taken, continue e)
+  | Free_token (v, e) -> Free_token (v, continue e)
+  | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> e
+
 let fn st (f : fn) =
   List.iter (fun p -> Hashtbl.replace st.lent p ()) f.borrowed;
   let unboxed = List.map fst f.unboxed in
@@ -257,7 +324,9 @@ let fn st (f : fn) =
   let st =
     { st with self = borrows f; scalars = Vars.of_list (unboxed @ scalars) }
   in
-  { f with body = specialize [] (go st owned Vars.empty IMap.empty f.body) }
+  let body = specialize [] (go st owned Vars.empty IMap.empty f.body) in
+  let known = { tokens = []; reads = []; tags = []; values = [] } in
+  { f with body = in_place known body }
 
 let program ~fresh fns =
   let by_name = Hashtbl.create 64 in

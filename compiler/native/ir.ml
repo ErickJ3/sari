@@ -25,6 +25,12 @@ type scalar = Double | Int64
    references and a shared one dups them. *)
 type taken = { count : int; fields : int list }
 
+(* The reuse token an allocation fills, 0 at run time when the cell was
+   shared. [kept] is [Some fields] when the cell is known to be of the
+   constructor allocated: a unique cell then keeps its header and [fields],
+   which already hold the values allocated. *)
+type token = { var : var; kept : int list option }
+
 type rhs =
   | Atom of atom
   (* A call of a closure. *)
@@ -40,7 +46,7 @@ type rhs =
      reading a boxed value it borrows. An unboxed argument is the variable
      of another [Unboxed] or a C literal. *)
   | Unboxed of { name : string; args : atom list; scalar : scalar }
-  | Alloc of { tag : int; args : atom list; token : var option }
+  | Alloc of { tag : int; args : atom list; token : token option }
   (* A field, read from a variable the caller keeps; [count] is how many
      fields the variable's cell has. A [borrowed] field takes no reference
      of its own: its parent is borrowed and outlives it, or its parent
@@ -97,7 +103,8 @@ let rhs_vars = function
   | Call (f, args) -> atom_vars (f :: args)
   | Known (_, _, args) | Prim { args; _ } | Unboxed { args; _ } ->
       atom_vars args
-  | Alloc { args; token; _ } -> atom_vars args @ Option.to_list token
+  | Alloc { args; token; _ } ->
+      atom_vars args @ Option.to_list (Option.map (fun t -> t.var) token)
   | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) | Reuse (v, _) ->
       [ v ]
   | Closure { captures; _ } -> atom_vars captures

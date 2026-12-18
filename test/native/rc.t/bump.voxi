@@ -1,0 +1,12 @@
+type Color = Red | Black
+
+type Tree
+  = Leaf
+  | Node Color Tree Int Tree
+
+bump : Tree -> Tree
+bump (Node Red l k r) = Node Red l (k + 1) r
+bump tree = tree
+
+main : List Text -> ()
+main _ = ()
