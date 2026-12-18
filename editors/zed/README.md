@@ -15,7 +15,7 @@ Zed fetches the grammar from git, at the commit named in `extension.toml`:
 
 ```toml
 [grammars.sari]
-repository = "https://github.com/ErickJ3/voxi"
+repository = "https://github.com/ErickJ3/sari"
 rev = "<commit that contains editors/tree-sitter-sari>"
 path = "editors/tree-sitter-sari"
 ```
