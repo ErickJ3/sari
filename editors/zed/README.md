@@ -1,13 +1,15 @@
 # Voxi for Zed
 
-Syntax highlighting for `.voxi` files in [Zed](https://zed.dev). The grammar
-lives next door in `editors/tree-sitter-voxi`.
+Syntax highlighting and the Voxi language server for `.voxi` files in
+[Zed](https://zed.dev). The grammar lives next door in
+`editors/tree-sitter-voxi`.
 
 ## Install
 
 In Zed, run `zed: install dev extension` from the command palette and pick
 this `editors/zed` directory. The first install compiles the grammar to
-WebAssembly, so it is slow and needs network.
+WebAssembly and builds the extension with Rust, so it is slow and needs
+network. Zed needs `rustup` for the Rust part.
 
 Zed fetches the grammar from git, at the commit named in `extension.toml`:
 
@@ -27,6 +29,30 @@ rev = "<local commit>"
 ```
 
 Then run `zed: rebuild dev extension`, or reinstall it.
+
+## Language server
+
+The extension starts `voxi lsp` from the `PATH` Zed sees in the project. It
+gives diagnostics, hover, go to definition and formatting (`editor: format`).
+
+Put `voxi` on `PATH` in one of two ways, from the repository root:
+
+```sh
+dune build && dune install
+```
+
+installs it into the current opam switch, whose `bin` is on `PATH` once
+`eval $(opam env)` has run. Or run `dune build` and add the build directory to
+`PATH` in your shell profile, since Zed reads `PATH` from a login shell in the
+project directory:
+
+```sh
+export PATH="/path/to/voxi/_build/install/default/bin:$PATH"
+```
+
+If `voxi` is missing, Zed shows "voxi is not on PATH" in the language server
+log. Restart the server with `editor: restart language server` after fixing
+`PATH`.
 
 ## Changing the grammar
 
