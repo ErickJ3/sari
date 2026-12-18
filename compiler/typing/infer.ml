@@ -4,8 +4,6 @@ open Globals
 open State
 open Equality
 
-let literal shape arity = { Patterns.shape; arity; siblings = None }
-
 let tuple arity =
   { Patterns.shape = Tuple; arity; siblings = Some [ (Patterns.Tuple, arity) ] }
 
@@ -25,11 +23,10 @@ let rec pattern st b (p : pattern) expected : Typed.pattern * Patterns.t =
   | Int_pattern text ->
       expect st p.span ~expected T.int;
       let value = int_literal st p.span text in
-      ( Typed.Int value,
-        Constructor (literal (Literal (Int64.to_string value)) 0, []) )
+      (Typed.Int value, Patterns.literal (Int value))
   | Text_pattern text ->
       expect st p.span ~expected T.text;
-      (Typed.Text text, Constructor (literal (Literal (quote text)) 0, []))
+      (Typed.Text text, Patterns.literal (Text text))
   | Unit_pattern ->
       expect st p.span ~expected T.unit;
       (Typed.Unit, Constructor (tuple 0, []))
@@ -46,8 +43,7 @@ let rec pattern st b (p : pattern) expected : Typed.pattern * Patterns.t =
       let typed, analysed =
         List.split (List.map (fun p -> pattern st b p element) patterns)
       in
-      ( Typed.List typed,
-        Constructor (literal List (List.length patterns), analysed) )
+      (Typed.List typed, List.fold_right Patterns.cons analysed Patterns.nil)
   | Constructor_pattern (path, arguments) -> (
       let ignore_arguments () =
         b.complete <- false;

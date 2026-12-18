@@ -1,0 +1,51 @@
+one : List Int -> Int
+one [x] = x
+
+short : List Int -> Int
+short [] = 0
+short [a] = a
+short [a, b] = a + b
+
+again : List Int -> Int
+again [] = 0
+again [_, _] = 1
+again [a, b] = a + b
+again _ = 2
+
+after : List Int -> Int
+after xs =
+  when xs is
+    _ -> 0
+    [x] -> x
+
+firsts : List Int -> Int
+firsts [1, _] = 1
+firsts [_, 2] = 2
+firsts [] = 0
+firsts [_] = 3
+
+paired : (Bool, List Int) -> Int
+paired (True, []) = 0
+paired (False, [x]) = x
+paired (_, [a, b]) = a + b
+
+inside : Maybe (List Int) -> Int
+inside Nothing = 0
+inside (Just []) = 0
+
+nested : List (List Int) -> Int
+nested [] = 0
+nested [[]] = 1
+nested [[x]] = x
+nested [_, _] = 2
+
+covered : List Int -> Int
+covered [] = 0
+covered [_] = 1
+covered _ = 2
+
+result : Maybe (List Int) -> Int
+result (Just [x]) = x
+result (Just _) = 0
+result Nothing = 0
+result (Just [_, _]) = 0

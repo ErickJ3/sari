@@ -37,6 +37,37 @@ value, so `1_000` after `1000` and `-0` after `0` cannot match.
   coverage.voxi:48:5: unreachable case
   [1]
 
+A list is empty or a head and a tail, so `[a, b]` is a head and a tail whose
+tail is a head and the empty list. A missing case prints as a list literal,
+the shortest one that no case matches.
+
+  $ voxi check lists.voxi
+  lists.voxi:2:1: equations of one do not cover []
+  lists.voxi:5:1: equations of short do not cover [_, _, _]
+  lists.voxi:12:1: unreachable case
+  lists.voxi:19:5: unreachable case
+  lists.voxi:22:1: equations of firsts do not cover [0, 0]
+  lists.voxi:28:1: equations of paired do not cover (False, []), (True, [_])
+  lists.voxi:33:1: equations of inside do not cover Just [_]
+  lists.voxi:37:1: equations of nested do not cover [[], _, _]
+  lists.voxi:51:1: unreachable case
+  [1]
+
+A missing case is a value that no case matches: where the cases test an
+`Int` or a `Text`, it names the smallest non-negative integer or the shortest
+text of `a`s that none of them names. Adding it as a case is never
+unreachable, and the check then finds the next one.
+
+  $ voxi check witnesses.voxi
+  witnesses.voxi:2:1: equations of corner do not cover (0, 0)
+  witnesses.voxi:6:1: equations of named do not cover ("aa", True)
+  witnesses.voxi:11:1: equations of firsts do not cover [2, 0]
+  witnesses.voxi:18:1: equations of shifted do not cover (1, 0)
+  witnesses.voxi:23:1: equations of shifted_witness do not cover (3, 0)
+  witnesses.voxi:29:1: equations of corner_witness do not cover (2, 0)
+  witnesses.voxi:34:1: equations of named_witness do not cover ("aaa", True)
+  [1]
+
 A capability is in scope through the enclosing signature or a `with`.
 Referencing a function value needs its capabilities where the reference is
 written. A handler implements every operation, with the right types, and its
