@@ -1,0 +1,15 @@
+use Shape as S
+
+loop : S.Square -> S.Rectangle -> S.Circle -> Int -> Int -> Int
+loop square rectangle circle i total =
+  if i == 0 then total
+  else
+    next = S.visit circle i (S.visit rectangle i (S.visit square i total))
+    loop square rectangle circle (i - 1) next
+
+main : Console => List Text -> ()
+main [argument] =
+  when Text.Parse.int argument is
+    Just n -> Console.print "{loop (S.Square 7) (S.Rectangle 3 5) (S.Circle 4) n 0}"
+    Nothing -> Console.print "usage: dispatch SIZE"
+main _ = Console.print "usage: dispatch SIZE"

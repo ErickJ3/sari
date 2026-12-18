@@ -34,3 +34,36 @@ package loads and types the whole package as one program.
   timing total N s
   timing peak-heap N MiB
   $ voxi build gen/single.voxi -o single 2>&1
+
+The runner records the executable size and checksum outside the timed build.
+It can still compare a build with a result that ends at c_bytes.
+
+  $ mkdir bin out
+  $ cat > bin/git <<'SH'
+  > #!/bin/sh
+  > case "$*" in
+  >   *rev-parse*) echo bbbbbbb ;;
+  >   *log*) printf 'bbbbbbb\naaaaaaa\n' ;;
+  > esac
+  > SH
+  $ chmod +x bin/git
+  $ cat > out/aaaaaaa.txt <<'EOF'
+  > case seconds kib heap loading typing lowering emission cc loads c_bytes
+  > build 1 20000 1 0.1 0.1 0.1 0.1 0.6 1 100000
+  > EOF
+  $ PATH=$PWD/bin:$PATH VOXI=$(command -v voxi) LSP_FRAME=../test/lsp/lsp_frame.exe \
+  >   sh compile/run.sh --results out --modules 3 --lines 40 > ratios 2> log || cat log
+  $ awk '$1 == "build" { print $1, NF }' ratios
+  build 4
+  $ awk '
+  >   $1 == "case" { print $9, $11, $12, $13, $14 }
+  >   $1 == "check" { print $1, $9, $11, $12, $13, $14 }
+  >   $1 == "build" || $1 == "single-build" {
+  >     if ($3 != "-" && $3 + 0 <= 0) print "invalid peak RSS"
+  >     if ($9 + 0 <= 0 || $11 + 0 <= 0 || $13 + 0 <= 0) print "missing time or size"
+  >     print $1, $12, $14
+  >   }' out/bbbbbbb.txt
+  cc c_bytes jobs exe_bytes checksum
+  check - - - - -
+  build 1 2275340276
+  single-build 1 835504438

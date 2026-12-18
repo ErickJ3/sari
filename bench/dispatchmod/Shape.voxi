@@ -1,0 +1,27 @@
+class Shape a
+  area : a -> Int
+  stretch : Int -> a -> Int
+
+type Square
+  = Square Int
+
+type Rectangle
+  = Rectangle Int Int
+
+type Circle
+  = Circle Int
+
+instance Shape Square
+  area (Square side) = side * side
+  stretch i (Square side) = i * side
+
+instance Shape Rectangle
+  area (Rectangle width height) = width * height
+  stretch i (Rectangle width height) = i * width + height
+
+instance Shape Circle
+  area (Circle radius) = 3 * radius * radius
+  stretch i (Circle radius) = 6 * i * radius
+
+visit : Shape a => a -> Int -> Int -> Int
+visit shape i total = (total + area shape + stretch i shape) % 1000003

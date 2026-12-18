@@ -44,6 +44,7 @@ The options are:
 | `closures`    | Closures          | Running total after `N` steps, each building a partial application and a lambda, composing them into a closure that captures both, and calling it        |
 | `deriv`       | Tree rebuilding   | Node count of the `N`th derivative of `x^x`, simplified as in the Koka and Perceus benchmark                                                             |
 | `dispatch`    | Class dispatch    | Running total after `N` rounds of calling two class methods, through a polymorphic function, on a square, a rectangle and a circle                       |
+| `dispatchmod` | Class dispatch    | Same total as `dispatch`, with the loop calling `visit` across a module boundary. Both benchmarks share the C program and input sizes                    |
 | `fib`         | Non-tail calls    | Naive doubly recursive Fibonacci of `N` on `Int`, with no memoization                                                                                    |
 | `floatmath`   | Float arithmetic  | Sum of the Mandelbrot escape counts, at most 50 each, over an `N` by `N` grid of the rectangle from -2-1.25i to 0.5+1.25i                                |
 | `intmath`     | Int arithmetic    | Hash, wrapping like `Int`, of `N` steps of a 64-bit LCG, each mixing in a quotient of the state and the Collatz step count of its remainder              |
@@ -72,7 +73,9 @@ sh bench/compile/run.sh
 
 `bench/compile/generate.sh DIR [MODULES [LINES]]` writes a package to `DIR/package`: `MODULES` modules `Lib/M1` to `Lib/MN` (50 by default) of about `LINES` lines each (200 by default), a module `Shared` of the same size that every one of them uses, and a `main` that uses them all. Each `Lib/Mi` also uses its parent `Lib/M(i/2)`, so the modules form a binary tree, and those above `N/2`, such as `Lib/MN`, are leaves that only `main` uses. It also writes a single file, `DIR/single.voxi`, of about `LINES` lines. Every file is in the canonical layout.
 
-The runner generates the package in a temporary directory and runs `voxi` on it with `VOXI_TIMINGS=1`, which makes `voxi` print the wall time of each phase (loading, typing, lowering, emission and `cc`), its total and its peak heap on standard error. It records, for each case, the total in seconds, the peak resident set size in KiB of `voxi` and the C compiler it ran, the peak heap of `voxi` in MiB, each phase in seconds, how many programs were loaded and, for a build, the size of the emitted C in bytes:
+The runner generates the package in a temporary directory and runs `voxi` with `VOXI_TIMINGS=1`. Each row gives the total wall time and each phase in seconds, the peak heap of `voxi` in MiB and the number of programs loaded. The `kib` column gives the peak resident set size in KiB reported by `/usr/bin/time` (`-l` on macOS or `-v` with GNU time), or `-` when unavailable.
+
+For builds, `jobs` counts C compiler jobs (currently one). The driver compiles and links in one call, so `cc` covers both. The runner records the sizes of the emitted C (`c_bytes`) and the executable (`exe_bytes`) in bytes. After timing each build it runs the executable and records the CRC that `cksum` computes over standard output, including the final newline. All columns come from the fastest run of each case.
 
 - `check-cold`: the first `voxi check` of the package after it was written, one run.
 - `check`: `voxi check` again, the best of 3 runs.
@@ -91,4 +94,4 @@ The options are:
 
 `VOXI` names the compiler and `LSP_FRAME` the session driver. They default to `_build/default/bin/main.exe` and `_build/default/test/lsp/lsp_frame.exe`.
 
-`compile.t` checks that the generated package and file check, are in the canonical layout and run, and that `VOXI_TIMINGS` prints the expected phases.
+`compile.t` runs `voxi check`, `voxi fmt --check` and `voxi run` on both generated inputs. It also checks the timing phases, build results and comparison with older files.
