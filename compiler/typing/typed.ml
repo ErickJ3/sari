@@ -110,4 +110,11 @@ type declaration =
   | Capability of { name : id; operations : string list }
   | Test of { description : string; body : expression }
 
-type module_ = { name : string; declarations : declaration list }
+(* [names] has the type of each name that is not an expression: a variable
+   of a pattern, the name of an equation, a field of an update, and a
+   constructor or field where its type declares it. *)
+type module_ = {
+  name : string;
+  declarations : declaration list;
+  names : (Span.t * string * Types.t) list;
+}

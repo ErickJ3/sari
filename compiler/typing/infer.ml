@@ -19,6 +19,7 @@ let rec pattern st b (p : pattern) expected : Typed.pattern * Patterns.t =
   match p.value with
   | Wildcard -> (Typed.Wildcard, Patterns.Any)
   | Variable_pattern name ->
+      name_type st p.span name expected;
       b.bindings <- (name, expected) :: b.bindings;
       (Typed.Bind name, Any)
   | Int_pattern text ->
@@ -61,6 +62,7 @@ let rec pattern st b (p : pattern) expected : Typed.pattern * Patterns.t =
       | Some c ->
           let types, result = constructor_type c in
           expect st p.span ~expected result;
+          name_type st path.span (T.short c.id) (arrows types result);
           let arity = List.length types in
           if arity <> List.length arguments then (
             report st.env p.span
@@ -193,6 +195,7 @@ let rec infer st scope (e : expression) : Typed.expression =
           (fun ((name : name), value) ->
             let type_ = T.fresh () in
             field st target.type_ name.value type_ name.span;
+            name_type st name.span name.value type_;
             (name.value, check st scope value type_))
           updates
       in
@@ -473,6 +476,7 @@ and clauses st scope (equations : equation list) type_ name : Typed.clause list
     List.map
       (fun (equation : equation) ->
         let { name = equation_name; parameters; body } = equation.value in
+        name_type st equation_name.span equation_name.value type_;
         if List.length parameters <> count then (
           report st.env equation_name.span
             (sprintf "equations of %s have different numbers of parameters" name);
