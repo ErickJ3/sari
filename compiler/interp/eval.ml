@@ -21,10 +21,20 @@ let rec bind env (pattern : Typed.pattern) value =
   | Text a, Text b -> if String.equal a b then Some env else None
   | Unit, Unit -> Some env
   | Tuple patterns, Tuple values -> bind_all env patterns values
-  | List patterns, List values ->
+  | List (patterns, None), List values ->
       if List.compare_lengths patterns values = 0 then
         bind_all env patterns values
       else None
+  | List (patterns, Some tail), List values ->
+      let rec heads env patterns values =
+        match (patterns, values) with
+        | [], values -> bind env tail (List values)
+        | pattern :: patterns, value :: values ->
+            Option.bind (bind env pattern value) (fun env ->
+                heads env patterns values)
+        | _ :: _, [] -> None
+      in
+      heads env patterns values
   | _ -> None
 
 and bind_all env patterns values =
@@ -258,9 +268,16 @@ and value p (e : Typed.expression) : value Env.t -> value =
   | Tuple items ->
       let items = List.map (value p) items in
       fun env -> Tuple (List.map (fun item -> item env) items)
-  | List items ->
+  | List (items, None) ->
       let items = List.map (value p) items in
       fun env -> List (List.map (fun item -> item env) items)
+  | List (items, Some tail) -> (
+      let items = List.map (value p) items and tail = value p tail in
+      fun env ->
+        let items = List.map (fun item -> item env) items in
+        match tail env with
+        | List tail -> List (items @ tail)
+        | _ -> assert false)
   | Try operand -> (
       let operand = value p operand in
       fun env ->

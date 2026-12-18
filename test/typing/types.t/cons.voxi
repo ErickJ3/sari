@@ -1,0 +1,41 @@
+cover : List Int -> Int
+cover [] = 0
+cover [x | _] = x
+cover [x] = x
+
+headless : List Int -> Int
+headless [x | _] = x
+
+two : List Int -> Int
+two [] = 0
+two [a, b | _] = a + b
+
+rest : List a -> List a
+rest [_ | tail] = tail
+rest [] = []
+
+first : List Int -> Int
+first xs =
+  [x | _] = xs
+  x
+
+heads : List (List Int) -> Int
+heads [[x | _] | _] = x
+heads [[] | _] = 0
+heads [] = 0
+
+local : List Int -> Int
+local xs =
+  go [y | _] = y
+  go [] = 0
+  go xs
+
+added : List Int -> Int
+added [] = 0
+added [x | y] = x + y
+
+prepend : Int -> List Int -> List Int
+prepend x xs = [xs | x]
+
+texts : Int -> List Int -> List Text
+texts x xs = [x | xs]

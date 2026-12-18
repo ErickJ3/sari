@@ -376,8 +376,10 @@ and value p ctx env (e : Typed.expression) k =
   | Tuple items ->
       values p ctx env items (fun atoms ->
           bind p (Alloc { tag = 0; args = atoms; token = None }) k)
-  | List items ->
-      values p ctx env items (fun atoms ->
+  | List (items, tail) ->
+      values p ctx env
+        (items @ Option.to_list tail)
+        (fun atoms ->
           let rec build tail = function
             | [] -> k tail
             | item :: rest ->
@@ -385,7 +387,9 @@ and value p ctx env (e : Typed.expression) k =
                   (Alloc { tag = 0; args = [ item; tail ]; token = None })
                   (fun cell -> build cell rest)
           in
-          build (Static "VX_NIL") (List.rev atoms))
+          match (List.rev atoms, tail) with
+          | last :: items, Some _ -> build last items
+          | items, _ -> build (Static "VX_NIL") items)
   | Try operand ->
       value p ctx env operand (fun a ->
           as_var p a (fun v ->

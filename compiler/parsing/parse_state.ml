@@ -177,8 +177,14 @@ let bracketed state item =
   advance state;
   if peek state = Token.Symbol "]" then (
     advance state;
-    [])
+    ([], None))
   else
     let items = separated state item "," in
+    let tail =
+      if peek state = Token.Symbol "|" then (
+        advance state;
+        Some (item state))
+      else None
+    in
     expect state (Token.Symbol "]") "']'";
-    items
+    (items, tail)

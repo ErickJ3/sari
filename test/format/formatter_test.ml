@@ -62,6 +62,21 @@ let () =
     \  cccccccccccccccccccccc,\n\
     \  ddd\n\
      ]\n";
+  check_output "a list with a tail keeps its bar"
+    "f [x|xs] = [x,x  |xs]\ng [a, b | [c]] = [a | g [b, c]]\n"
+    "f [x | xs] = [x, x | xs]\ng [a, b | [c]] = [a | g [b, c]]\n";
+  check_output "a long list with a tail breaks before the bar"
+    "f = g [aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbb, \
+     cccccccccccccccccccccc | ddd]\n"
+    "f = g [\n\
+    \  aaaaaaaaaaaaaaaaaaaa,\n\
+    \  bbbbbbbbbbbbbbbbbbbbbbbbb,\n\
+    \  cccccccccccccccccccccc\n\
+    \  | ddd\n\
+     ]\n";
+  check_output "a local equation on a list with a tail"
+    "f xs =\n  go [y|_] = y\n  go []=0\n  go xs\n"
+    "f xs =\n  go [y | _] = y\n  go [] = 0\n  go xs\n";
   check_output "a long update breaks before each comma"
     "f = record with field_one = value_one, field_two = value_two, field_three \
      = 33333\n"

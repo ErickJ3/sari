@@ -16,14 +16,19 @@ let comma_separated docs =
   | first :: rest ->
       first :: List.concat_map (fun doc -> [ Text ","; Line " "; doc ]) rest
 
-let bracket opening closing = function
+let bracket ?tail opening closing = function
   | [] -> Text (opening ^ closing)
   | items ->
+      let tail =
+        match tail with
+        | None -> []
+        | Some tail -> [ Line " "; Text "| "; tail ]
+      in
       Group
         (Cat
            [
              Text opening;
-             Nest (Cat (Line "" :: comma_separated items));
+             Nest (Cat ((Line "" :: comma_separated items) @ tail));
              Line "";
              Text closing;
            ])
@@ -58,10 +63,15 @@ let rec pattern_text state min (pattern : pattern) =
           ^ String.concat ", " (List.map (pattern_text state 0) patterns)
           ^ ")",
           1 )
-    | List_pattern patterns ->
+    | List_pattern (patterns, tail) ->
+        let tail =
+          match tail with
+          | None -> ""
+          | Some tail -> " | " ^ pattern_text state 0 tail
+        in
         ( "["
           ^ String.concat ", " (List.map (pattern_text state 0) patterns)
-          ^ "]",
+          ^ tail ^ "]",
           1 )
   in
   Type_text.parenthesize_below min level text
@@ -138,8 +148,11 @@ and expression_doc state position nested (node : expression) =
   | Unit -> Text "()"
   | Tuple items ->
       bracket "(" ")" (List.map (expression state ~nested:true 0) items)
-  | List_literal items ->
-      bracket "[" "]" (List.map (expression state ~nested:true 0) items)
+  | List_literal (items, tail) ->
+      bracket
+        ?tail:(Option.map (expression state ~nested:true 0) tail)
+        "[" "]"
+        (List.map (expression state ~nested:true 0) items)
   | Access (target, member) -> Cat [ sub 13 target; Text ("." ^ member.value) ]
   | Application (callee, arguments) ->
       let callee = sub 13 callee in

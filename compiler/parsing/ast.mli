@@ -22,7 +22,7 @@ and pattern_kind =
   | Text_pattern of string
   | Unit_pattern
   | Tuple_pattern of pattern list
-  | List_pattern of pattern list
+  | List_pattern of pattern list * pattern option
 
 type expression = expression_kind node
 
@@ -35,7 +35,7 @@ and expression_kind =
   | Field_function of string
   | Unit
   | Tuple of expression list
-  | List_literal of expression list
+  | List_literal of expression list * expression option
   | Access of expression * name
   | Application of expression * expression list
   | Try of expression

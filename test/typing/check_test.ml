@@ -19,7 +19,8 @@ let exists test (module_ : Typed.module_) =
     | Field (target, _) -> expression target
     | Update (target, updates) ->
         expression target || List.exists (fun (_, e) -> expression e) updates
-    | Tuple items | List items -> List.exists expression items
+    | Tuple items -> List.exists expression items
+    | List (items, tail) -> List.exists expression (items @ Option.to_list tail)
     | Apply (callee, arguments) -> List.exists expression (callee :: arguments)
     | Try e | Not e -> expression e
     | And (l, r) | Or (l, r) | Equal (l, r) | Not_equal (l, r) | Pipe (l, r) ->

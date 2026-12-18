@@ -1,0 +1,9 @@
+sum : Int -> List Int -> Int
+sum total [] = total
+sum total [x | xs] = sum (total + x) xs
+
+cons : Int -> List Int -> List Int
+cons x xs = [x, x | xs]
+
+main : List Text -> ()
+main _ = ()

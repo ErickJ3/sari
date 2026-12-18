@@ -198,8 +198,8 @@ and pattern_atom state =
           Tuple_pattern patterns)
   | Symbol "[" ->
       let start = start state in
-      let patterns = bracketed state pattern in
-      finish state start (List_pattern patterns)
+      let patterns, tail = bracketed state pattern in
+      finish state start (List_pattern (patterns, tail))
   | _ -> fail_expected state "a pattern"
 
 and equation state =
@@ -282,8 +282,11 @@ and as_pattern state (expression : expression) =
       pattern (Text_pattern (String.concat "" text))
   | Unit -> pattern Unit_pattern
   | Tuple items -> pattern (Tuple_pattern (List.map (as_pattern state) items))
-  | List_literal items ->
-      pattern (List_pattern (List.map (as_pattern state) items))
+  | List_literal (items, tail) ->
+      pattern
+        (List_pattern
+           ( List.map (as_pattern state) items,
+             Option.map (as_pattern state) tail ))
   | _ -> not_a_pattern state expression
 
 and as_path state (expression : expression) =
@@ -466,7 +469,7 @@ and atom state =
           Tuple items)
   | Symbol "[" ->
       let start = start state in
-      let items = bracketed state expression in
-      finish state start (List_literal items)
+      let items, tail = bracketed state expression in
+      finish state start (List_literal (items, tail))
   | Symbol "-" -> fail state "there is no unary minus, write 0 - x"
   | _ -> fail_expected state "an expression"

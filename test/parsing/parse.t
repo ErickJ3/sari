@@ -142,6 +142,28 @@ pattern, and a `use` after a broken declaration.
   rejected.voxi:7:1: a use must come before every declaration
   [1]
 
+A list with a bar after its items has those items in front of the list after
+the bar, in a pattern, in an expression and in a local equation, which is
+read as an expression first.
+
+  $ cat > cons.voxi <<'EOF'
+  > f [x | xs] = [x, x | xs]
+  > g [a, b | [c]] = [a | g [b, c]]
+  > h =
+  >   go [_ | rest] = rest
+  >   [y | ys] = go [1 | []]
+  >   y
+  > EOF
+  $ voxi parse cons.voxi
+  (file
+    (= (f (list x | xs)) (list x x | xs))
+    (= (g (list a b | (list c))) (list a | (g (list b c))))
+    (= h
+      (block
+        (= (go (list _ | rest)) rest)
+        (let (list y | ys) (go (list 1 | (list))))
+        y)))
+
 A type with no definition parses. The checker accepts it only in a standard
 module.
 
