@@ -189,7 +189,9 @@ let attachments source (file : file) =
     | Binary (_, left, right) -> List.iter expression [ left; right ]
     | Application (callee, arguments) ->
         List.iter expression (callee :: arguments)
-    | Tuple items | List_literal items -> List.iter expression items
+    | Tuple items -> List.iter expression items
+    | List_literal (items, tail) ->
+        List.iter expression (items @ Option.to_list tail)
     | Variable _ | Constructor _ | Int _ | Float _ | Text _ | Field_function _
     | Unit ->
         ()

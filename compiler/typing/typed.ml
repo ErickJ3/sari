@@ -28,7 +28,7 @@ type pattern =
   | Text of string
   | Unit
   | Tuple of pattern list
-  | List of pattern list
+  | List of pattern list * pattern option
 
 type expression = { kind : kind; type_ : Types.t; span : Span.t }
 
@@ -46,7 +46,7 @@ and kind =
   | Update of expression * (string * expression) list
   | Unit
   | Tuple of expression list
-  | List of expression list
+  | List of expression list * expression option
   | Apply of expression * expression list
   | Try of expression
   | Not of expression

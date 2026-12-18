@@ -1,0 +1,70 @@
+use Console
+
+sum : List Int -> Int
+sum [] = 0
+sum [x | xs] = x + sum xs
+
+map : (a -> b) -> List a -> List b
+map _ [] = []
+map f [x | xs] = [f x | map f xs]
+
+total : Int -> List Int -> Int
+total sum [] = sum
+total sum [x | xs] = total (sum + x) xs
+
+count : Int -> List Int -> List Int
+count 0 items = items
+count n items = count (n - 1) [n | items]
+
+pairs : List Int -> List Int
+pairs [x, y | rest] = [x * 10 + y | pairs rest]
+pairs _ = []
+
+join : List Int -> Text
+join [] = ""
+join [x] = "{x}"
+join [x | xs] = "{x}, {join xs}"
+
+show_list : List Int -> Text
+show_list items = "[{join items}]"
+
+describe : List Int -> Text
+describe items =
+  when items is
+    [] -> "empty"
+    [x] -> "one {x}"
+    [x, y | [z]] -> "three ending {z} after {x} {y}"
+    [x | _] -> "starts with {x}"
+
+marked : Console => Text -> Int -> Int
+marked marker value =
+  Console.print marker
+  value
+
+marked_list : Console => Text -> List Int -> List Int
+marked_list marker items =
+  Console.print marker
+  items
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "{sum []} {sum [1, 2, 3, 4]}"
+  Console.print "{show_list (map (\x -> x * 2) [1, 2, 3])} {show_list (map (\x -> x * 2) [])}"
+  Console.print "{total 0 (count 1000000 [])}"
+  Console.print (show_list (pairs [1, 2, 3, 4, 5]))
+  Console.print "{describe []} | {describe [7]} | {describe [1, 2, 3]}"
+  Console.print "{describe [4, 5]} | {describe [1, 2, 3, 4]}"
+  shared = [10, 20, 30]
+  front = [1 | shared]
+  back = [2, 3 | shared]
+  bumped =
+    when front is
+      [_ | tail] -> map (\x -> x + 1) tail
+      [] -> []
+  Console.print "{show_list front} {show_list back} {show_list bumped} {show_list shared}"
+  first [x | _] = x
+  first [] = 0
+  Console.print "{first shared} {first []} {first [9 | []]}"
+  one = [marked "head" 1 | marked_list "tail" [2]]
+  two = [marked "first" 1, marked "second" 2 | marked_list "rest" [3]]
+  Console.print "{show_list one} {show_list two}"

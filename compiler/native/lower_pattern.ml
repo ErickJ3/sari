@@ -13,12 +13,13 @@ let rec pattern p path count (pat : Typed.pattern) (tests, binds) =
   | Constructor { name; arguments; _ } ->
       patterns p sub arguments count (tests @ [ (path, tag_test p name) ], binds)
   | Tuple items -> patterns p sub items count (tests, binds)
-  | List items ->
+  | List (items, tail) ->
       let rec cells depth items acc =
         let tails = List.init depth (fun _ -> 1) in
-        match items with
-        | [] -> (fst acc @ [ (sub tails, Nil) ], snd acc)
-        | item :: rest ->
+        match (items, tail) with
+        | [], None -> (fst acc @ [ (sub tails, Nil) ], snd acc)
+        | [], Some tail -> pattern p (sub tails) count tail acc
+        | item :: rest, _ ->
             let tests, binds = acc in
             let acc =
               pattern p
@@ -41,7 +42,7 @@ let root_count (pat : Typed.pattern) =
   match pat with
   | Constructor { arguments; _ } -> List.length arguments
   | Tuple items -> List.length items
-  | List (_ :: _) -> 2
+  | List (_ :: _, _) -> 2
   | _ -> 0
 
 let match_patterns p subjects pats =

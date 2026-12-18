@@ -37,13 +37,22 @@ let rec pattern st b (p : pattern) expected : Typed.pattern * Patterns.t =
         List.split (List.map2 (pattern st b) patterns types)
       in
       (Typed.Tuple typed, Constructor (tuple (List.length patterns), analysed))
-  | List_pattern patterns ->
+  | List_pattern (patterns, tail) ->
       let element = T.fresh () in
-      expect st p.span ~expected (T.list element);
+      let list = T.list element in
+      expect st p.span ~expected list;
       let typed, analysed =
         List.split (List.map (fun p -> pattern st b p element) patterns)
       in
-      (Typed.List typed, List.fold_right Patterns.cons analysed Patterns.nil)
+      let typed_tail, analysed_tail =
+        match tail with
+        | None -> (None, Patterns.nil)
+        | Some tail ->
+            let typed, analysed = pattern st b tail list in
+            (Some typed, analysed)
+      in
+      ( Typed.List (typed, typed_tail),
+        List.fold_right Patterns.cons analysed analysed_tail )
   | Constructor_pattern (path, arguments) -> (
       let ignore_arguments () =
         b.complete <- false;
@@ -158,10 +167,12 @@ let rec infer st scope (e : expression) : Typed.expression =
       node (Typed.Tuple items)
         (T.Tuple (List.map (fun (item : Typed.expression) -> item.type_) items))
         span
-  | List_literal items ->
+  | List_literal (items, tail) ->
       let element = T.fresh () in
+      let list = T.list element in
       let items = List.map (fun item -> check st scope item element) items in
-      node (Typed.List items) (T.list element) span
+      let tail = Option.map (fun tail -> check st scope tail list) tail in
+      node (Typed.List (items, tail)) list span
   | Access (target, member) -> (
       match Resolve.qualifiers_of target with
       | Some qualifiers -> (

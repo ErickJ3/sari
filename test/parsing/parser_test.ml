@@ -84,6 +84,15 @@ let () =
       ( "_ as a local equation name",
         "f =\n  _ x = 1\n  x\n",
         "2:3: '_' can only be a pattern" );
+      ( "a list tail without a head",
+        "f [| xs] = xs\n",
+        "1:4: expected a pattern, found '|'" );
+      ( "an item after a list tail",
+        "f = [x | xs, y]\n",
+        "1:12: expected ']', found ','" );
+      ( "a second list tail",
+        "f = [x | xs | ys]\n",
+        "1:13: expected ']', found '|'" );
       ( "a statement followed by more tokens",
         "f =\n  g x : Int\n  x\n",
         "2:7: expected end of line, found ':'" );

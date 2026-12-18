@@ -53,6 +53,22 @@ the shortest one that no case matches.
   lists.voxi:51:1: unreachable case
   [1]
 
+`[x | xs]` is a head and a tail: `x` has the element type and `xs` the list
+type. It covers every list but the empty one, so `[]` and `[x | xs]` cover a
+list and a later `[x]` is unreachable. A binding to it can fail, and so does
+not check.
+
+  $ voxi check cons.voxi
+  cons.voxi:4:1: unreachable case
+  cons.voxi:7:1: equations of headless do not cover []
+  cons.voxi:10:1: equations of two do not cover [_]
+  cons.voxi:19:3: binding does not cover []; use when or try
+  cons.voxi:35:21: expected Int, found List Int
+  cons.voxi:38:16: expected List Int, found List (List Int)
+  cons.voxi:38:22: expected List (List Int), found Int
+  cons.voxi:41:14: expected List Text, found List Int
+  [1]
+
 A missing case is a value that no case matches: where the cases test an
 `Int` or a `Text`, it names the smallest non-negative integer or the shortest
 text of `a`s that none of them names. Adding it as a case is never

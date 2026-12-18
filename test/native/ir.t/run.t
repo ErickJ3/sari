@@ -91,6 +91,35 @@ A self tail call is a loop, any other tail call a `tail`.
   fn vx_program(v0)
     tail g3_tail_main(v0)
 
+`[x | xs]` tests for a cons cell and reads its head and tail, and as an
+expression allocates cells in front of the tail it is given.
+
+  $ voxi build --emit-ir cons.voxi
+  fn g1_cons_sum(int64 v0, v1) -> int64
+    if v1 is nil
+      return v0
+    else
+      if v1 is cons
+        let v2 = field v1.0 of 2
+        let v3 = field v1.1 of 2
+        let v4 = unboxed vx_int(v2)
+        let v5 = unboxed vx_int64_add(v0, v4)
+        loop(v5, v3)
+      else
+        unreachable
+  
+  fn g2_cons_cons(int64 v0, v1)
+    let v2 = prim vx_mkint(v0) borrows
+    let v3 = alloc #0(v2, v1)
+    let v4 = alloc #0(v2, v3)
+    return v4
+  
+  fn g3_cons_main(v0)
+    return VX_UNIT
+  
+  fn vx_program(v0)
+    tail g3_cons_main(v0)
+
 A top-level function takes and returns its `Float` parameters and result
 as C doubles, and Float arithmetic and comparisons work on them: a literal is
 a C literal, and a result would be boxed with `vx_mkfloat` only where a boxed
@@ -181,6 +210,7 @@ Nothing is written next to the files.
 
   $ ls
   closure.voxi
+  cons.voxi
   float.voxi
   int.voxi
   shape.voxi

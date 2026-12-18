@@ -237,13 +237,13 @@ let rec bind env (pattern : pattern) bound =
       else { name; span = pattern.span; used = false } :: bound
   | Constructor_pattern (names, arguments) ->
       constructor env names.value names.span;
-      List.fold_left
-        (fun bound argument -> bind env argument bound)
-        bound arguments
-  | Tuple_pattern patterns | List_pattern patterns ->
-      List.fold_left
-        (fun bound pattern -> bind env pattern bound)
-        bound patterns
+      bind_all env arguments bound
+  | Tuple_pattern patterns -> bind_all env patterns bound
+  | List_pattern (patterns, tail) ->
+      bind_all env (patterns @ Option.to_list tail) bound
+
+and bind_all env patterns bound =
+  List.fold_left (fun bound pattern -> bind env pattern bound) bound patterns
 
 let unused env bindings =
   List.iter
@@ -280,7 +280,8 @@ let rec expression env locals (node : expression) =
         (function Literal _ -> () | Interpolation part -> recurse part)
         parts
   | Field_function name -> field env name node.span
-  | Tuple items | List_literal items -> List.iter recurse items
+  | Tuple items -> List.iter recurse items
+  | List_literal (items, tail) -> List.iter recurse (items @ Option.to_list tail)
   | Access (target, member) -> (
       match qualifiers_of target with
       | Some qualifiers -> qualified env qualifiers member.value node.span

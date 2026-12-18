@@ -94,7 +94,8 @@ let children (expression : Typed.expression) =
   | Field (target, _) | Try target | Not target | Lambda (_, target) ->
       [ target ]
   | Update (target, updates) -> target :: List.map snd updates
-  | Tuple items | List items -> items
+  | Tuple items -> items
+  | List (items, tail) -> items @ Option.to_list tail
   | Apply (callee, arguments) -> callee :: arguments
   | And (left, right)
   | Or (left, right)

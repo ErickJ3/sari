@@ -22,7 +22,7 @@ and pattern_kind =
   | Text_pattern of string
   | Unit_pattern
   | Tuple_pattern of pattern list
-  | List_pattern of pattern list
+  | List_pattern of pattern list * pattern option
 
 type expression = expression_kind node
 
@@ -35,7 +35,7 @@ and expression_kind =
   | Field_function of string
   | Unit
   | Tuple of expression list
-  | List_literal of expression list
+  | List_literal of expression list * expression option
   | Access of expression * name
   | Application of expression * expression list
   | Try of expression
@@ -133,6 +133,10 @@ let rec type_sexp (type_ : type_) =
   | Unit_type -> Atom "()"
   | Tuple_type types -> node "tuple" (List.map type_sexp types)
 
+let tail_sexp sexp = function
+  | None -> []
+  | Some tail -> [ Atom "|"; sexp tail ]
+
 let rec pattern_sexp (pattern : pattern) =
   match pattern.value with
   | Wildcard -> Atom "_"
@@ -143,7 +147,8 @@ let rec pattern_sexp (pattern : pattern) =
   | Text_pattern text -> Atom (quote text)
   | Unit_pattern -> Atom "()"
   | Tuple_pattern patterns -> node "tuple" (List.map pattern_sexp patterns)
-  | List_pattern patterns -> node "list" (List.map pattern_sexp patterns)
+  | List_pattern (patterns, tail) ->
+      node "list" (List.map pattern_sexp patterns @ tail_sexp pattern_sexp tail)
 
 let rec expression_sexp (expression : expression) =
   match expression.value with
@@ -160,7 +165,9 @@ let rec expression_sexp (expression : expression) =
   | Field_function name -> Atom ("." ^ name)
   | Unit -> Atom "()"
   | Tuple items -> node "tuple" (List.map expression_sexp items)
-  | List_literal items -> node "list" (List.map expression_sexp items)
+  | List_literal (items, tail) ->
+      node "list"
+        (List.map expression_sexp items @ tail_sexp expression_sexp tail)
   | Access (target, member) -> (
       match expression_sexp target with
       | Atom target -> Atom (target ^ "." ^ member.value)
