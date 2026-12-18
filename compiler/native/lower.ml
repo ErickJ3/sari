@@ -196,7 +196,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       (Unbox.fn
          ~fresh:(fun () -> fresh p)
          ~literal:(Hashtbl.find_opt p.literals))
-      (List.rev p.fns)
+      (Inline.program ~fresh:(fun () -> fresh p) (List.rev p.fns))
   in
   {
     fns;

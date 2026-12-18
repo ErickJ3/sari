@@ -4,7 +4,8 @@ with that dictionary bound, whose method calls are known calls: `total` for
 `Box`, and `largest` for `Int` compares with `vx_int_gt` and keeps its loop.
 `report` keeps its `Console` handler as a parameter, and `matches` the
 structural `Eq` dictionary. `total` passed as a
-value takes its dictionary, so `apply total` uses the generic `total`.
+value takes its dictionary, so `apply total` uses the generic `total`; it
+passes a known function, so `apply` and then `total` are inlined into `main`.
 
   $ voxi build --emit-ir specialize.voxi
   fn m1_specialize_Size_specialize_Box_size(v0)
@@ -128,15 +129,23 @@ value takes its dictionary, so `apply total` uses the generic `total`.
     let v7 = prim vx_show_int(v6) borrows
     let v8 = s77_specialize_largest_Prelude_Int(VX_INT_IMM((int64_t)3ULL), VX_INT_IMM((int64_t)9ULL), VX_INT_IMM((int64_t)2ULL))
     let v9 = prim vx_show_int(v8) borrows
-    let v10 = call (V)&g2_specialize_total_clo((V)&object51_dictionary_specialize_Size_specialize_Box)
-    let v11 = g7_specialize_apply(v10)
-    let v12 = prim vx_show_int(v11) borrows
-    let v13 = alloc #0(VX_INT_IMM((int64_t)6ULL))
-    let v14 = alloc #0(VX_INT_IMM((int64_t)6ULL))
-    let v15 = s92_specialize_matches_specialize_Box((V)&vx_eq_dictionary, v13, v14)
-    let v16 = prim vx_show_int(v15) borrows
-    let v17 = prim vx_concat(v7, (V)&text74_, v9, (V)&text74_, v12, (V)&text74_, v16) borrows array
-    tail call v4(v17)
+    let v10 = alloc #0(VX_INT_IMM((int64_t)5ULL))
+    let v11 = (V)&object51_dictionary_specialize_Size_specialize_Box
+    let v12 = member v11.0
+    let v13 = call v12(v10)
+    let v14 = member v11.0
+    let v15 = call v14(v10)
+    let v16 = unboxed vx_int(v13)
+    let v17 = unboxed vx_int(v15)
+    let v18 = unboxed vx_int64_add(v16, v17)
+    let v19 = prim vx_mkint(v18) borrows
+    let v20 = prim vx_show_int(v19) borrows
+    let v21 = alloc #0(VX_INT_IMM((int64_t)6ULL))
+    let v22 = alloc #0(VX_INT_IMM((int64_t)6ULL))
+    let v23 = s92_specialize_matches_specialize_Box((V)&vx_eq_dictionary, v21, v22)
+    let v24 = prim vx_show_int(v23) borrows
+    let v25 = prim vx_concat(v7, (V)&text74_, v9, (V)&text74_, v20, (V)&text74_, v24) borrows array
+    tail call v4(v25)
   
   fn vx_program(v0)
     tail g8_specialize_main((V)&object106_handler_Console_Console, v0)

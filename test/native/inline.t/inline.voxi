@@ -1,0 +1,27 @@
+use Console
+
+add : Int -> Int -> Int
+add a b = a + b
+
+compose : (Int -> Int) -> (Int -> Int) -> Int -> Int
+compose f g x = f (g x)
+
+step : Int -> Int -> Int
+step i total =
+  scale = \x -> x * 3 + i
+  composed = compose (add i) scale
+  composed total
+
+repeat : (Int -> Int) -> Int -> Int -> Int
+repeat _ 0 x = x
+repeat f n x = repeat f (n - 1) (f x)
+
+hop : (Int -> Int -> Int) -> Int -> Int -> Int
+hop _ 0 total = total
+hop next n total = next (n - 1) (total + n)
+
+jump : Int -> Int -> Int
+jump n total = hop jump n total
+
+main : Console => List Text -> ()
+main _ = Console.print "{step 2 5} {repeat (add 1) 3 0} {jump 4 0}"
