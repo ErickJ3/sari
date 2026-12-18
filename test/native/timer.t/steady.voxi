@@ -1,0 +1,13 @@
+use Console, Clock, Timer
+
+steady : Timer => Int -> Clock.Duration -> Bool
+steady 0 _ = True
+steady n previous =
+  current = Timer.elapsed ()
+  if current < previous then False
+  else steady (n - 1) current
+
+main : Timer, Console => List Text -> ()
+main _ =
+  started = Timer.elapsed ()
+  Console.print "{started.millis >= 0} {steady 100000 started}"

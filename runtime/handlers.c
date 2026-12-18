@@ -44,6 +44,14 @@ static V vx_clock_now(V unit) {
   return vx_unary(VX_TAG_DURATION, vx_mkint((int64_t)millis));
 }
 
+static V vx_timer_elapsed(V unit) {
+  (void)unit;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  int64_t millis = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+  return vx_unary(VX_TAG_DURATION, vx_mkint(millis));
+}
+
 static V vx_net_get(V url) {
   (void)url;
   V reason = vx_text_of("network access is not available", 31);

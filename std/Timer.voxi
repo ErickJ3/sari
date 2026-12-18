@@ -1,0 +1,9 @@
+use Clock
+
+capability Timer
+  elapsed : () -> Clock.Duration
+
+fixed : Int -> Timer
+fixed millis =
+  Timer where
+    elapsed () = Clock.Duration millis
