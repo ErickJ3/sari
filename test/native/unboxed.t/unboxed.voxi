@@ -1,0 +1,26 @@
+use Console
+
+fib : Int -> Int
+fib 0 = 0
+fib 1 = 1
+fib n = fib (n - 1) + fib (n - 2)
+
+inc : Int -> Int
+inc n = n + 1
+
+times : (Int -> Int) -> Int -> Int -> Int
+times _ 0 x = x
+times f n x = times f (n - 1) (f x)
+
+ping : Int -> Int
+ping 0 = 0
+ping n = pong (n - 1)
+
+pong : Int -> Int
+pong n = ping n
+
+same : Float -> Float -> Bool
+same x y = x == y
+
+main : Console => List Text -> ()
+main _ = Console.print "{fib 20} {times inc 3 0} {ping 5} {same 0.5 0.5}"

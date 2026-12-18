@@ -117,7 +117,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
         | Some (c, arity, borrows) ->
             Hashtbl.replace p.globals name (Primitive { c; arity; borrows })
         | None -> unsupported ("no primitive " ^ name))
-    | Function { name; implicits; clauses } ->
+    | Function { name; implicits; clauses; type_ } ->
         let c = new_name p "g" name in
         let params = arity clauses in
         if params = 0 && implicits = [] then (
@@ -127,8 +127,9 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
           Hashtbl.replace p.globals name
             (User { c; implicits = List.length implicits; params });
           if implicits <> [] then
-            Hashtbl.replace p.generics c (name, implicits, clauses));
-        bodies := (c, implicits, Fun.const SMap.empty, clauses) :: !bodies
+            Hashtbl.replace p.generics c (name, implicits, type_, clauses));
+        bodies :=
+          (c, implicits, Fun.const SMap.empty, Some type_, clauses) :: !bodies
     | Instance { class_; type_; methods } ->
         let defaults, implicit = Hashtbl.find class_defaults class_ in
         List.iter
@@ -137,7 +138,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
               let c = new_name p "m" (class_ ^ "_" ^ type_ ^ "_" ^ m) in
               Hashtbl.replace p.methods (class_, type_, m)
                 (User { c; implicits = 0; params = arity clauses });
-              bodies := (c, [], env, clauses) :: !bodies
+              bodies := (c, [], env, None, clauses) :: !bodies
             in
             match (List.assoc_opt m methods, List.assoc_opt m defaults) with
             | Some clauses, _ -> user clauses (Fun.const SMap.empty)
@@ -167,8 +168,8 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     imported;
   let own = ref 0 in
   List.iteri
-    (fun i (name, implicits, env, clauses) ->
-      function_body p ~name ~dynamic:implicits ~env:(env ()) clauses;
+    (fun i (name, implicits, env, type_, clauses) ->
+      function_body p ~name ~dynamic:implicits ~env:(env ()) ?type_ clauses;
       if i + 1 = root_bodies then own := List.length p.fns)
     (List.rev !bodies);
   let arguments = fresh p in
@@ -188,14 +189,15 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       form = Direct;
       params = [ arguments ];
       borrowed = [];
+      unboxed = [];
+      returns = None;
       body;
     }
     :: p.fns;
   let fns =
-    List.map
-      (Unbox.fn
-         ~fresh:(fun () -> fresh p)
-         ~literal:(Hashtbl.find_opt p.literals))
+    Unbox.program
+      ~fresh:(fun () -> fresh p)
+      ~literal:(Hashtbl.find_opt p.literals)
       (Inline.program ~fresh:(fun () -> fresh p) (List.rev p.fns))
   in
   {

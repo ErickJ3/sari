@@ -67,12 +67,17 @@ type expr =
   | Free_token of var * expr
 
 (* [borrowed]: the parameters a known direct call lends to the function,
-   which neither consumes nor drops them. *)
+   which neither consumes nor drops them. [unboxed]: the parameters a known
+   direct call passes as C scalars, outside reference counting; [returns]:
+   the scalar the function returns, if it returns one. Its [_code] takes and
+   returns boxed values. *)
 type fn = {
   name : string;
   form : form;
   params : var list;
   borrowed : var list;
+  unboxed : (var * scalar) list;
+  returns : scalar option;
   body : expr;
 }
 
@@ -109,3 +114,63 @@ let rec free = function
   | Unreachable -> Vars.empty
   | Dup (v, e) | Drop (v, e) | Drop_taken (v, _, e) | Free_token (v, e) ->
       Vars.add v (free e)
+
+(* The variables a body binds to C scalars: the results of [Unboxed] and of
+   known calls of the functions that [returns] says return one. *)
+let scalars returns body =
+  let rec go acc = function
+    | Let (x, rhs, e) ->
+        let acc =
+          match rhs with
+          | Unboxed { scalar; _ } -> (x, scalar) :: acc
+          | Known (name, _, _) -> (
+              match returns name with Some s -> (x, s) :: acc | None -> acc)
+          | _ -> acc
+        in
+        go acc e
+    | Dup (_, e) | Drop (_, e) | Drop_taken (_, _, e) | Free_token (_, e) ->
+        go acc e
+    | If (_, a, b) | Join (_, a, b) -> go (go acc a) b
+    | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
+  in
+  go [] body
+
+(* The functions a body tail-calls by name, [None] for a call of a closure. *)
+let rec tail_calls acc = function
+  | Let (_, _, e)
+  | Dup (_, e)
+  | Drop (_, e)
+  | Drop_taken (_, _, e)
+  | Free_token (_, e) ->
+      tail_calls acc e
+  | If (_, e, other) | Join (_, e, other) -> tail_calls (tail_calls acc e) other
+  | Tail (Known (name, _, _)) -> Some name :: acc
+  | Tail _ -> None :: acc
+  | Jump _ | Return _ | Loop _ | Unreachable -> acc
+
+(* The functions that never return VX_TAILCALL: each of their tail calls
+   goes to such a function, which they call directly. The least fixpoint, so
+   that mutual tail recursion stays on the trampoline, in constant stack. *)
+let settled fns =
+  let settled = Hashtbl.create 256 in
+  let is_settled = function
+    | Some name -> Hashtbl.mem settled name
+    | None -> false
+  in
+  let rec grow unsettled =
+    let now, later =
+      List.partition (fun (_, tails) -> List.for_all is_settled tails) unsettled
+    in
+    List.iter (fun (name, _) -> Hashtbl.replace settled name ()) now;
+    if now <> [] then grow later
+  in
+  grow (List.map (fun (f : fn) -> (f.name, tail_calls [] f.body)) fns);
+  Hashtbl.mem settled
+
+(* Which function returns which scalar, by name. *)
+let returns fns =
+  let table = Hashtbl.create 64 in
+  List.iter
+    (fun (f : fn) -> Option.iter (Hashtbl.replace table f.name) f.returns)
+    fns;
+  Hashtbl.find_opt table

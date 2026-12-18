@@ -382,7 +382,7 @@ let load (modules : Typed.module_ list) =
           | Typed.Function { name; clauses = []; _ } ->
               let primitive = List.assoc name primitives in
               Hashtbl.replace p.globals name (fun _ -> primitive)
-          | Typed.Function { name; implicits; clauses } ->
+          | Typed.Function { name; implicits; clauses; _ } ->
               Hashtbl.replace p.globals name
                 (global name implicits (compile_clauses p clauses))
           | Class { name; methods; defaults; implicit } ->

@@ -22,13 +22,17 @@ open Ir
 module IMap = Map.Make (Int)
 
 (* [borrows]: for each function with borrowed parameters, which positions
-   are borrowed; [self]: the same for the function being counted. *)
+   are borrowed; [self]: the same for the function being counted;
+   [scalars]: its variables that hold C scalars, outside reference
+   counting. *)
 type state = {
   tokens : (var, unit) Hashtbl.t;
   lent : (var, unit) Hashtbl.t;
   fresh : unit -> var;
   borrows : (string, bool list) Hashtbl.t;
+  returns : string -> scalar option;
   self : bool list;
+  scalars : Vars.t;
 }
 
 let split borrows atoms =
@@ -37,13 +41,19 @@ let split borrows atoms =
   in
   (pick false, pick true)
 
-let uses st = function
-  | Known (name, Direct, args) when Hashtbl.mem st.borrows name ->
-      split (Hashtbl.find st.borrows name) args
-  | Prim { borrows = true; args; _ } | Unboxed { args; _ } ->
-      ([], atom_vars args)
-  | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) -> ([], [ v ])
-  | rhs -> (rhs_vars rhs, [])
+let counted st vars = List.filter (fun v -> not (Vars.mem v st.scalars)) vars
+
+let uses st rhs =
+  let owned, borrowed =
+    match rhs with
+    | Known (name, Direct, args) when Hashtbl.mem st.borrows name ->
+        split (Hashtbl.find st.borrows name) args
+    | Prim { borrows = true; args; _ } | Unboxed { args; _ } ->
+        ([], atom_vars args)
+    | Field { path = v, _; _ } | Captured (v, _) | Member (v, _) -> ([], [ v ])
+    | rhs -> (rhs_vars rhs, [])
+  in
+  (counted st owned, counted st borrowed)
 
 let drop st v e =
   if Hashtbl.mem st.tokens v then Free_token (v, e) else Drop (v, e)
@@ -137,7 +147,7 @@ and step st owned borrowed shapes = function
         | Field { path = v, _ :: _; count; _ } -> IMap.add v count shapes
         | _ -> shapes
       in
-      let owned = match rhs with Unboxed _ -> owned | _ -> Vars.add x owned in
+      let owned = if Vars.mem x st.scalars then owned else Vars.add x owned in
       wrap_dups dups (Let (x, rhs, go st owned borrowed shapes body))
   | If (tests, yes, no) ->
       If (tests, go st owned borrowed shapes yes, go st owned borrowed shapes no)
@@ -157,8 +167,8 @@ and step st owned borrowed shapes = function
   | (Tail _ | Loop _) as call ->
       let occurrences =
         match call with
-        | Tail call -> rhs_vars call
-        | Loop args -> fst (split st.self args)
+        | Tail call -> counted st (rhs_vars call)
+        | Loop args -> counted st (fst (split st.self args))
         | _ -> []
       in
       let dups, leaving = consume (Vars.union owned borrowed) occurrences in
@@ -239,8 +249,14 @@ let rec specialize pending e =
 
 let fn st (f : fn) =
   List.iter (fun p -> Hashtbl.replace st.lent p ()) f.borrowed;
-  let owned = Vars.diff (Vars.of_list f.params) (Vars.of_list f.borrowed) in
-  let st = { st with self = borrows f } in
+  let unboxed = List.map fst f.unboxed in
+  let owned =
+    Vars.diff (Vars.of_list f.params) (Vars.of_list (f.borrowed @ unboxed))
+  in
+  let scalars = List.map fst (scalars st.returns f.body) in
+  let st =
+    { st with self = borrows f; scalars = Vars.of_list (unboxed @ scalars) }
+  in
   { f with body = specialize [] (go st owned Vars.empty IMap.empty f.body) }
 
 let program ~fresh fns =
@@ -255,7 +271,9 @@ let program ~fresh fns =
       lent = Hashtbl.create 16;
       fresh;
       borrows = by_name;
+      returns = returns fns;
       self = [];
+      scalars = Vars.empty;
     }
   in
   List.map (fn st) fns

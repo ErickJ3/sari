@@ -1,6 +1,6 @@
 open Ir
 
-let fn out { name; form; params; borrowed; body } =
+let fn out { name; form; params; borrowed; unboxed; returns; body } =
   let names = Hashtbl.create 16 in
   let var v =
     match Hashtbl.find_opt names v with
@@ -92,12 +92,20 @@ let fn out { name; form; params; borrowed; body } =
         line depth ("free " ^ var v);
         expr depth e
   in
-  let param p = (if List.mem p borrowed then "borrow " else "") ^ var p in
+  let scalar = function Double -> "double" | Int64 -> "int64" in
+  let param p =
+    (if List.mem p borrowed then "borrow " else "")
+    ^ (match List.assoc_opt p unboxed with
+      | Some s -> scalar s ^ " "
+      | None -> "")
+    ^ var p
+  in
   let params = String.concat ", " (List.map param params) in
   line 0
-    (Printf.sprintf "%s %s(%s)"
+    (Printf.sprintf "%s %s(%s)%s"
        (match form with Direct -> "fn" | Code -> "code")
-       name params);
+       name params
+       (match returns with Some s -> " -> " ^ scalar s | None -> ""));
   expr 1 body
 
 let program fns =

@@ -29,43 +29,17 @@ let test ~int64s (where, test) =
   | _, Cons -> at ^ " != VX_NIL"
   | _, Nil -> at ^ " == VX_NIL"
 
-(* The functions that never return VX_TAILCALL: each of their tail calls
-   goes to such a function, which they call directly. The least fixpoint, so
-   that mutual tail recursion stays on the trampoline, in constant stack. *)
-let settled fns =
-  let rec callees acc = function
-    | Let (_, _, e)
-    | Dup (_, e)
-    | Drop (_, e)
-    | Drop_taken (_, _, e)
-    | Free_token (_, e) ->
-        callees acc e
-    | If (_, e, other) | Join (_, e, other) -> callees (callees acc e) other
-    | Tail (Known (name, _, _)) -> Some name :: acc
-    | Tail _ -> None :: acc
-    | Jump _ | Return _ | Loop _ | Unreachable -> acc
-  in
-  let settled = Hashtbl.create 256 in
-  let is_settled = function
-    | Some name -> Hashtbl.mem settled name
-    | None -> false
-  in
-  let rec grow unsettled =
-    let now, later =
-      List.partition (fun (_, tails) -> List.for_all is_settled tails) unsettled
-    in
-    List.iter (fun (name, _) -> Hashtbl.replace settled name ()) now;
-    if now <> [] then grow later
-  in
-  grow (List.map (fun (f : fn) -> (f.name, callees [] f.body)) fns);
-  Hashtbl.mem settled
-
 let known name form args =
   match (form, args) with
   | Direct, args -> Printf.sprintf "%s(%s)" name (atoms args)
   | Code, self :: args ->
       Printf.sprintf "%s(%s, %s)" name (atom self) (array args)
   | Code, [] -> invalid_arg "Emit.known: a closure call without self"
+
+let c_type = function
+  | None -> "V"
+  | Some Double -> "double"
+  | Some Int64 -> "int64_t"
 
 let run ~settled name call =
   if settled name then call else "vx_run(" ^ call ^ ")"
@@ -81,14 +55,18 @@ let give_away out c { count; fields } ~unique ~shared =
   List.iter (Printf.bprintf out "  vx_dup(VX_F(%s, %d));\n" c) fields;
   Printf.bprintf out "  vx_decref(%s);\n%s  }\n" c shared
 
-let rhs ~settled out x = function
+let rhs ~settled ~returns out x = function
   | Atom a -> Printf.bprintf out "  %s = %s;\n" x (atom a)
   | Call (f, args) ->
       Printf.bprintf out "  %s = vx_run(vx_apply(%s, %d, %s));\n" x (atom f)
         (List.length args) (array args)
-  | Known (name, form, args) ->
+  | Known (name, form, args) -> (
       Printf.bprintf out "  %s = %s;\n" x
-        (run ~settled name (known name form args))
+        (run ~settled name (known name form args));
+      match returns name with
+      | Some Int64 -> Printf.bprintf out "  VX_OPAQUE_INT64(%s);\n" x
+      | Some Double -> Printf.bprintf out "  VX_OPAQUE_DOUBLE(%s);\n" x
+      | None -> ())
   | Prim { name; args; array = false; _ } | Unboxed { name; args; _ } ->
       Printf.bprintf out "  %s = %s(%s);\n" x name (atoms args)
   | Prim { name; args; array = true; _ } ->
@@ -126,12 +104,13 @@ let rhs ~settled out x = function
 
 let lent_args borrows args = List.filteri (fun i _ -> List.nth borrows i) args
 
-(* Returns what [call] returns, [call] having taken its arguments owned:
-   [lent] are the ones its function only borrows, dropped once it returns. *)
-let return_owned out call lent =
+(* Returns what [call] returns, a [result], [call] having taken its
+   arguments owned: [lent] are the ones its function only borrows, dropped
+   once it returns. *)
+let return_owned out ~result call lent =
   if lent = [] then Printf.bprintf out "  return %s;\n" call
   else (
-    Printf.bprintf out "  {\n  V r = %s;\n" call;
+    Printf.bprintf out "  {\n  %s r = %s;\n" (c_type result) call;
     List.iter (Printf.bprintf out "  vx_drop(%s);\n") lent;
     Buffer.add_string out "  return r;\n  }\n")
 
@@ -139,11 +118,11 @@ let tail out f args =
   Printf.bprintf out "  return vx_tail(%s, %d, %s);\n" (atom f)
     (List.length args) (array args)
 
-let rec expr out ~settled ~lent ~int64s ~params ~join e =
-  let continue = expr out ~settled ~lent ~int64s ~params ~join in
+let rec expr out ~settled ~lent ~returns ~int64s ~params ~join e =
+  let continue = expr out ~settled ~lent ~returns ~int64s ~params ~join in
   match e with
   | Let (x, r, body) ->
-      rhs ~settled out (var x) r;
+      rhs ~settled ~returns out (var x) r;
       continue body
   | If (tests, yes, no) ->
       Printf.bprintf out "  if (%s) {\n"
@@ -155,7 +134,7 @@ let rec expr out ~settled ~lent ~int64s ~params ~join e =
       Buffer.add_string out "  }\n"
   | Join (x, e, rest) ->
       Buffer.add_string out "  {\n";
-      expr out ~settled ~lent ~int64s ~params ~join:(Some x) e;
+      expr out ~settled ~lent ~returns ~int64s ~params ~join:(Some x) e;
       Buffer.add_string out "  }\n";
       continue rest
   | Jump a -> (
@@ -164,7 +143,7 @@ let rec expr out ~settled ~lent ~int64s ~params ~join e =
       | None -> invalid_arg "Emit.expr: a jump outside a join")
   | Return a -> Printf.bprintf out "  return %s;\n" (atom a)
   | Tail (Known (name, form, args)) when settled name ->
-      return_owned out (known name form args)
+      return_owned out ~result:(returns name) (known name form args)
         (match Hashtbl.find_opt lent name with
         | Some borrows -> List.map var (atom_vars (lent_args borrows args))
         | None -> [])
@@ -177,10 +156,11 @@ let rec expr out ~settled ~lent ~int64s ~params ~join e =
   | Loop args ->
       Buffer.add_string out "  {\n";
       List.iteri
-        (fun i a -> Printf.bprintf out "  V t%d = %s;\n" i (atom a))
-        args;
+        (fun i (a, (_, kind)) ->
+          Printf.bprintf out "  %s t%d = %s;\n" (c_type kind) i (atom a))
+        (List.combine args params);
       List.iteri
-        (fun i p -> Printf.bprintf out "  %s = t%d;\n" (var p) i)
+        (fun i (p, _) -> Printf.bprintf out "  %s = t%d;\n" (var p) i)
         params;
       Buffer.add_string out "  goto top;\n  }\n"
   | Unreachable -> Buffer.add_string out "  return vx_unreachable();\n"
@@ -201,7 +181,6 @@ let rec expr out ~settled ~lent ~int64s ~params ~join e =
       continue e
 
 let rec locals acc = function
-  | Let (_, Unboxed _, body) -> locals acc body
   | Let (x, _, body) -> locals (x :: acc) body
   | If (_, yes, no) -> locals (locals acc yes) no
   | Join (x, e, rest) -> locals (locals (x :: acc) e) rest
@@ -209,28 +188,22 @@ let rec locals acc = function
       locals acc e
   | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
 
-let rec scalars acc = function
-  | Let (x, Unboxed { scalar; _ }, body) -> scalars ((x, scalar) :: acc) body
-  | Let (_, _, e)
-  | Dup (_, e)
-  | Drop (_, e)
-  | Drop_taken (_, _, e)
-  | Free_token (_, e) ->
-      scalars acc e
-  | If (_, a, b) | Join (_, a, b) -> scalars (scalars acc a) b
-  | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> acc
+let kinds (f : fn) =
+  List.map (fun p -> (p, List.assoc_opt p f.unboxed)) f.params
 
 let signature (f : fn) =
+  let result = c_type f.returns in
   match (f.form, f.params) with
-  | Direct, [] -> Printf.sprintf "static V %s(void)" f.name
-  | Direct, params ->
-      Printf.sprintf "static V %s(%s)" f.name
-        (String.concat ", " (List.map (fun p -> "V " ^ var p) params))
+  | Direct, [] -> Printf.sprintf "static %s %s(void)" result f.name
+  | Direct, _ ->
+      Printf.sprintf "static %s %s(%s)" result f.name
+        (String.concat ", "
+           (List.map (fun (p, kind) -> c_type kind ^ " " ^ var p) (kinds f)))
   | Code, self :: _ ->
       Printf.sprintf "static V %s(V %s, V *args)" f.name (var self)
   | Code, [] -> invalid_arg "Emit.signature: a closure without self"
 
-let fn ~settled ~lent out (f : fn) =
+let fn ~settled ~lent ~returns out (f : fn) =
   Printf.bprintf out "%s {\n" (signature f);
   (match (f.form, f.params) with
   | Code, _ :: params ->
@@ -239,11 +212,15 @@ let fn ~settled ~lent out (f : fn) =
         params;
       if params = [] then Buffer.add_string out "  (void)args;\n"
   | _ -> ());
-  let declared = List.sort_uniq compare (locals [] f.body) in
+  let scalars = Ir.scalars returns f.body in
+  let declared =
+    List.filter
+      (fun x -> not (List.mem_assoc x scalars))
+      (List.sort_uniq compare (locals [] f.body))
+  in
   if declared <> [] then
     Printf.bprintf out "  V %s;\n" (String.concat ", " (List.map var declared));
-  let scalars = scalars [] f.body in
-  let of_scalar scalar =
+  let of_scalar scalar scalars =
     List.filter_map (fun (x, s) -> if s = scalar then Some x else None) scalars
   in
   let declare c_type vars =
@@ -251,11 +228,11 @@ let fn ~settled ~lent out (f : fn) =
       Printf.bprintf out "  %s %s;\n" c_type
         (String.concat ", " (List.map var vars))
   in
-  declare "double" (of_scalar Double);
-  let int64s = of_scalar Int64 in
-  declare "int64_t" int64s;
+  declare "double" (of_scalar Double scalars);
+  declare "int64_t" (of_scalar Int64 scalars);
+  let int64s = of_scalar Int64 (f.unboxed @ scalars) in
   Buffer.add_string out "  VX_CHECK_STACK();\ntop:\n";
-  expr out ~settled ~lent ~int64s ~params:f.params ~join:None f.body;
+  expr out ~settled ~lent ~returns ~int64s ~params:(kinds f) ~join:None f.body;
   Buffer.add_string out "}\n\n"
 
 let rec max_arguments acc = function
@@ -276,15 +253,31 @@ let rec max_arguments acc = function
       max_arguments acc e
   | Jump _ | Return _ | Unreachable -> acc
 
-(* The code of a function's static closure takes every argument owned, so it
-   drops the ones the function only borrows. *)
+(* The code of a function's static closure takes every argument owned and
+   boxed: it reads and drops the ones the function takes as scalars, boxes a
+   scalar result, and drops the arguments the function only borrows once it
+   returns. *)
 let code_wrapper out (f : fn) =
-  let args = List.mapi (fun i _ -> Printf.sprintf "a[%d]" i) f.params in
   Printf.bprintf out
     "static V %s_code(V self, V *a) {\n  (void)self;\n  (void)a;\n" f.name;
-  return_owned out
-    (Printf.sprintf "%s(%s)" f.name (String.concat ", " args))
-    (lent_args (Ir.borrows f) args);
+  let args =
+    List.mapi
+      (fun i (_, kind) ->
+        match kind with
+        | Some s ->
+            Printf.bprintf out "  %s u%d = %s(a[%d]);\n  vx_drop(a[%d]);\n"
+              (c_type kind) i (Unbox.reader s) i i;
+            Printf.sprintf "u%d" i
+        | None -> Printf.sprintf "a[%d]" i)
+      (kinds f)
+  in
+  let call = Printf.sprintf "%s(%s)" f.name (String.concat ", " args) in
+  let call =
+    match f.returns with
+    | Some s -> Printf.sprintf "%s(%s)" (Unbox.boxer s) call
+    | None -> call
+  in
+  return_owned out ~result:None call (lent_args (Ir.borrows f) args);
   Buffer.add_string out "}\n\n"
 
 let standard_tags =
@@ -304,7 +297,8 @@ let standard_tags =
 
 let source ~debug (lowered : Lower.output) fns =
   let out = Buffer.create 65536 in
-  let settled = settled fns in
+  let settled = Ir.settled fns in
+  let returns = Ir.returns fns in
   let lent = Hashtbl.create 256 in
   List.iter
     (fun (f : fn) ->
@@ -365,7 +359,7 @@ let source ~debug (lowered : Lower.output) fns =
     lowered.constants;
   List.iter
     (fun (f : fn) ->
-      fn ~settled ~lent out f;
+      fn ~settled ~lent ~returns out f;
       if f.form = Direct then code_wrapper out f)
     fns;
   Buffer.add_string out
