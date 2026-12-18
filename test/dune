@@ -28,6 +28,7 @@
  (deps
   %{bin:voxi}
   %{project_root}/examples/links.voxi
+  %{project_root}/examples/links_batch.voxi
   (source_tree %{project_root}/examples/stock)
   (source_tree %{project_root}/packages/json)))
 

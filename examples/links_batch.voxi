@@ -1,0 +1,104 @@
+type Status
+  = Alive Int
+  | Dead Text
+
+type Report =
+  url : Text
+  status : Status
+
+type Tally =
+  alive : Int
+  dead : Int
+
+-- How many requests are in progress at once when LINKS_LIMIT is unset or
+-- empty.
+default_limit : Int
+default_limit = 4
+
+-- The integer the variable holds: Ok Nothing when it is unset or empty, Err
+-- the problem when it is not an integer.
+setting : Env => Text -> Result (Maybe Int) Text
+setting name =
+  when Env.get name is
+    Nothing -> Ok Nothing
+    Just text ->
+      if text == "" then Ok Nothing
+      else
+        when Text.Parse.int text is
+          Just number -> Ok (Just number)
+          Nothing -> Err "{name} is not an integer"
+
+status : Result Net.Response Net.Problem -> Status
+status (Ok response) = Alive response.code
+status (Err problem) = Dead (Net.describe problem)
+
+reports : List Text -> List (Result Net.Response Net.Problem) -> List Report
+reports [url | urls] [result | results] =
+  [Report url (status result) | reports urls results]
+reports _ _ = []
+
+-- Gets the URLs as one batch, LINKS_LIMIT at a time, all within
+-- LINKS_TIMEOUT_MS when it is set, and gives a report per URL in their
+-- order, or the problem that stopped the batch.
+check : Fetch, Env => List Text -> Result (List Report) Text
+check urls =
+  when (setting "LINKS_LIMIT", setting "LINKS_TIMEOUT_MS") is
+    (Err problem, _) -> Err problem
+    (_, Err problem) -> Err problem
+    (Ok limit, Ok millis) ->
+      most = Maybe.with_default default_limit limit
+      deadline = Maybe.map Clock.Duration millis
+      Fetch.get_all most deadline (List.map Fetch.Request urls)
+        |> Result.map (reports urls)
+        |> Result.map_error Fetch.describe
+
+line : Report -> Text
+line report =
+  when report.status is
+    Alive code -> "{report.url}\t{code}"
+    Dead reason -> "{report.url}\tDEAD\t{reason}"
+
+count : Tally -> Status -> Tally
+count tally (Alive _) = tally with alive = tally.alive + 1
+count tally (Dead _) = tally with dead = tally.dead + 1
+
+main : Fetch, Env, Console, Stderr => List Text -> Int
+main urls =
+  when check urls is
+    Err problem ->
+      _ = Stderr.write "links_batch: {problem}\n"
+      2
+    Ok found ->
+      found |> List.each (line >> Console.print)
+      tally =
+        found
+          |> List.map .status
+          |> List.fold count (Tally 0 0)
+      Console.print "{tally.alive} alive, {tally.dead} dead"
+      if tally.dead == 0 then 0
+      else 1
+
+answer : Fetch.Request -> Result Net.Response Net.Problem
+answer request =
+  if request.url == "https://example.org/gone" then Err Net.Timeout
+  else Ok (Net.Response 404 "")
+
+test "the reports keep the order of the URLs" =
+  with Env.fixed [], Fetch.scripted answer
+  gone = "https://example.org/gone"
+  home = "https://example.org/"
+  check [gone, home]
+    == Ok [Report gone (Dead "timeout"), Report home (Alive 404)]
+
+test "a deadline of zero leaves every link dead" =
+  with Env.fixed [("LINKS_TIMEOUT_MS", "0")], Fetch.scripted answer
+  check ["https://example.org/"]
+    == Ok [Report "https://example.org/" (Dead "timeout")]
+
+test "LINKS_LIMIT below 1 stops the batch" =
+  with Env.fixed [("LINKS_LIMIT", "0")], Fetch.scripted answer
+  check ["https://example.org/"] == Err "the limit must be at least 1, not 0"
+
+test "a malformed LINKS_TIMEOUT_MS stops the batch" =
+  with Env.fixed [("LINKS_TIMEOUT_MS", "soon")], Fetch.scripted answer
+  check ["https://example.org/"] == Err "LINKS_TIMEOUT_MS is not an integer"
