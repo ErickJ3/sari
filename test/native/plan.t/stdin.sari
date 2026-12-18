@@ -1,0 +1,5 @@
+main : Stdin => List Text -> Int
+main _ =
+  when Stdin.line () is
+    Ok Nothing -> 0
+    _ -> 1

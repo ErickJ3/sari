@@ -1,0 +1,5 @@
+main : Fetch, Console => List Text -> ()
+main _ =
+  when Fetch.get_all 1 Nothing [Fetch.Request "ftp://unused"] is
+    Ok [Err (Net.Refused reason)] -> Console.print reason
+    _ -> Console.print "unexpected batch"

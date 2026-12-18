@@ -1,0 +1,5 @@
+main : Net => List Text -> Int
+main _ =
+  when Net.get "ftp://unused" is
+    Err (Net.Refused "unsupported scheme") -> 0
+    _ -> 1

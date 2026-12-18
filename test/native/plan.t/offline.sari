@@ -1,0 +1,18 @@
+request : Net, Fetch, Process => Text -> Text
+request url =
+  when Net.get url is
+    Ok _ -> "unexpected response"
+    Err _ ->
+      when Fetch.get_all 1 Nothing [Fetch.Request url] is
+        Ok [Err Net.Timeout] ->
+          when Process.run (Process.command "unused" []) is
+            Err Process.Missing -> "offline"
+            _ -> "unexpected process"
+        _ -> "unexpected batch"
+
+main : Console => List Text -> ()
+main _ =
+  with Net.offline
+  with Fetch.scripted (\_ -> Err Net.Timeout)
+  with Process.scripted (\_ -> Err Process.Missing)
+  Console.print (request "https://example.org")

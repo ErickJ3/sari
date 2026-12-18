@@ -1,0 +1,8 @@
+main : Process, Console => List Text -> ()
+main _ =
+  when Process.run (Process.command "/bin/echo" ["child"]) is
+    Ok finished ->
+      when finished.ending is
+        Process.Exited status -> Console.print (show status)
+        _ -> Console.print "unexpected signal"
+    Err problem -> Console.print (Process.describe problem)

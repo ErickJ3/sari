@@ -5,9 +5,5 @@
   %{project_root}/examples/settings.txt))
 
 (cram
- (applies_to units)
- (deps %{project_root}/runtime/runtime.h %{project_root}/runtime/owner.c))
-
-(cram
  (applies_to fixed)
  (deps %{project_root}/runtime/fixed.h))
