@@ -1,31 +1,42 @@
+/* The standard output of Console.print and Stdout.write, written out each
+   time the buffer fills. A write that fails returns its errno and drops the
+   buffer and the rest of the text. */
 static char vx_out[1 << 16];
 static size_t vx_out_len;
 
-static void vx_write_all(int fd, const char *bytes, size_t len) {
+static int vx_write_all(int fd, const char *bytes, size_t len) {
   while (len > 0) {
     ssize_t written = write(fd, bytes, len);
     if (written < 0) {
       if (errno == EINTR) continue;
-      return;
+      return errno;
     }
     bytes += written;
     len -= (size_t)written;
   }
+  return 0;
 }
 
-static void vx_flush(void) {
-  vx_write_all(1, vx_out, vx_out_len);
+static int vx_flush(void) {
+  size_t len = vx_out_len;
   vx_out_len = 0;
+  return vx_write_all(1, vx_out, len);
 }
 
-static void vx_output(const char *bytes, size_t len) {
-  if (vx_out_len + len > sizeof vx_out) vx_flush();
-  if (len > sizeof vx_out)
-    vx_write_all(1, bytes, len);
-  else {
-    memcpy(vx_out + vx_out_len, bytes, len);
-    vx_out_len += len;
+static int vx_output(const char *bytes, size_t len) {
+  while (len > 0) {
+    size_t room = sizeof vx_out - vx_out_len;
+    size_t part = len < room ? len : room;
+    memcpy(vx_out + vx_out_len, bytes, part);
+    vx_out_len += part;
+    bytes += part;
+    len -= part;
+    if (vx_out_len == sizeof vx_out) {
+      int error = vx_flush();
+      if (error) return error;
+    }
   }
+  return 0;
 }
 
 static void vx_abort(const char *message) {

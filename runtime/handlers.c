@@ -1,9 +1,39 @@
 /* The operations of the real handlers borrow their arguments. */
 
+/* SIGPIPE is ignored so that Stdout.write sees EPIPE. Console.print cannot
+   return it, so it dies as the signal would have. */
 static V vx_console_print(V text) {
-  vx_output(vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
-  vx_output("\n", 1);
+  int error = vx_output(vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
+  if (!error) error = vx_output("\n", 1);
+  if (error == EPIPE) {
+    signal(SIGPIPE, SIG_DFL);
+    raise(SIGPIPE);
+  }
   return VX_UNIT;
+}
+
+static V vx_stream_result(int error, int closed, int failed) {
+  if (!error) return vx_unary(VX_TAG_OK, VX_UNIT);
+  if (error == EPIPE) return vx_unary(VX_TAG_ERR, VX_ENUM(closed));
+  const char *message = strerror(error);
+  return vx_unary(VX_TAG_ERR,
+                  vx_unary(failed, vx_text_of(message, strlen(message))));
+}
+
+static V vx_stdout_write(V text) {
+  int error = vx_output(vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
+  return vx_stream_result(error, VX_TAG_STDOUT_CLOSED, VX_TAG_STDOUT_FAILED);
+}
+
+static V vx_stdout_flush(V unit) {
+  (void)unit;
+  return vx_stream_result(vx_flush(), VX_TAG_STDOUT_CLOSED,
+                          VX_TAG_STDOUT_FAILED);
+}
+
+static V vx_stderr_write(V text) {
+  int error = vx_write_all(2, vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
+  return vx_stream_result(error, VX_TAG_STDERR_CLOSED, VX_TAG_STDERR_FAILED);
 }
 
 static V vx_clock_now(V unit) {

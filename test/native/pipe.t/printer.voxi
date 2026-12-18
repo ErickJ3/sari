@@ -1,0 +1,9 @@
+use Console
+
+forever : Console => Int -> ()
+forever n =
+  Console.print "line {n}"
+  forever (n + 1)
+
+main : Console => List Text -> ()
+main _ = forever 0

@@ -1,0 +1,13 @@
+use Stdout, Stderr
+
+fill : Stdout => () -> Stdout.Problem
+fill () =
+  when Stdout.write "a line of output\n" is
+    Ok () -> fill ()
+    Err problem -> problem
+
+main : Stdout, Stderr => List Text -> ()
+main _ =
+  problem = fill ()
+  when Stderr.write "stdout: {Stdout.describe problem}\n" is
+    _ -> ()

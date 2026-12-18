@@ -104,6 +104,10 @@ let handlers =
     ( "Files.Files",
       [ ("read", ("vx_files_read", 1)); ("write", ("vx_files_write", 2)) ] );
     ("Stdin.Stdin", [ ("line", ("vx_stdin_line", 1)) ]);
+    ( "Stdout.Stdout",
+      [ ("write", ("vx_stdout_write", 1)); ("flush", ("vx_stdout_flush", 1)) ]
+    );
+    ("Stderr.Stderr", [ ("write", ("vx_stderr_write", 1)) ]);
   ]
 
 let fresh p =

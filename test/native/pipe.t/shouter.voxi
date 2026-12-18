@@ -1,0 +1,10 @@
+use Console, Stderr
+
+fill : Stderr => () -> Stderr.Problem
+fill () =
+  when Stderr.write "a line of errors\n" is
+    Ok () -> fill ()
+    Err problem -> problem
+
+main : Console, Stderr => List Text -> ()
+main _ = Console.print "stderr: {Stderr.describe (fill ())}"

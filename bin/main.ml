@@ -75,6 +75,7 @@ let run_program arguments path source =
         Printf.eprintf "voxi: argument %d is not valid UTF-8\n" (index + 1);
         exit 1))
     arguments;
+  Sys.set_signal Sys.sigpipe Sys.Signal_ignore;
   match Eval.run_main modules arguments with
   | status -> status
   | exception Stack_overflow -> aborted "stack overflow"

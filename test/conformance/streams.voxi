@@ -1,0 +1,45 @@
+use Console, List, Stdout, Stderr, Text
+
+written : Result () Stdout.Problem -> Text
+written result =
+  when result is
+    Ok () -> "ok"
+    Err problem -> "error: {Stdout.describe problem}"
+
+logged : Result () Stderr.Problem -> Text
+logged result =
+  when result is
+    Ok () -> "ok"
+    Err problem -> "error: {Stderr.describe problem}"
+
+scalar : Int -> Text
+scalar code =
+  when Text.from_scalar code is
+    Just text -> text
+    Nothing -> ""
+
+main : Console, Stdout, Stderr => List Text -> ()
+main _ =
+  Console.print (written (Stdout.write ""))
+  Console.print (written (Stdout.write "no newline, "))
+  Console.print "then print"
+  _ = Stdout.write "a"
+  _ = Stdout.write "é"
+  _ = Stdout.write "€"
+  _ = Stdout.write "😀"
+  _ = Stdout.write "[{scalar 0}]"
+  _ = Stdout.write "{scalar 13}\n"
+  Console.print (written (Stdout.flush ()))
+  Console.print (logged (Stderr.write ""))
+  Console.print (logged (Stderr.write "to stderr, "))
+  Console.print (logged (Stderr.write "a é € 😀 [{scalar 0}]\n"))
+  List.each (\word -> Console.print (written (Stdout.write "{word} "))) [
+    "one",
+    "two"
+  ]
+  Console.print (Stdout.describe Stdout.Closed)
+  Console.print (Stdout.describe (Stdout.Failed "reason"))
+  Console.print (Stderr.describe Stderr.Closed)
+  Console.print (Stderr.describe (Stderr.Failed "reason"))
+  when Stdout.write "last, unterminated" is
+    _ -> ()

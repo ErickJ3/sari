@@ -95,13 +95,83 @@ let standard_input () =
           | exception Sys_error reason -> failed reason) );
   ]
 
+(* The standard output of [Console.print] and [Stdout.write], buffered as
+   runtime/io.c buffers it, so that a write fails at the same call in both
+   backends: the buffer is written out each time it fills. A failing write
+   raises [Unix.Unix_error] and drops the buffer and the rest of the text. *)
+let output = Bytes.create 65536
+let output_length = ref 0
+
+let rec write_all descriptor bytes offset length =
+  if length > 0 then
+    match Unix.single_write descriptor bytes offset length with
+    | written -> write_all descriptor bytes (offset + written) (length - written)
+    | exception Unix.Unix_error (Unix.EINTR, _, _) ->
+        write_all descriptor bytes offset length
+
+let flush_output () =
+  let length = !output_length in
+  output_length := 0;
+  write_all Unix.stdout output 0 length
+
+let output_text text =
+  let rec copy offset =
+    let length =
+      min (String.length text - offset) (Bytes.length output - !output_length)
+    in
+    Bytes.blit_string text offset output !output_length length;
+    output_length := !output_length + length;
+    if !output_length = Bytes.length output then flush_output ();
+    if offset + length < String.length text then copy (offset + length)
+  in
+  copy 0
+
+(* [voxi run] ignores SIGPIPE so that [Stdout.write] sees EPIPE.
+   [Console.print] cannot return it, so it dies as the signal would have. *)
 let console () =
   [
     ( "print",
       function1 (fun s ->
-          print_string (text s);
-          print_char '\n';
+          (match
+             output_text (text s);
+             output_text "\n"
+           with
+          | () -> ()
+          | exception Unix.Unix_error (Unix.EPIPE, _, _) ->
+              Sys.set_signal Sys.sigpipe Sys.Signal_default;
+              Unix.kill (Unix.getpid ()) Sys.sigpipe
+          | exception Unix.Unix_error _ -> ());
           Unit) );
+  ]
+
+(* The [Ok ()] or [Err] of a write to a standard stream, whose module
+   declares [Closed | Failed Text]. *)
+let stream_result module_ =
+  let closed = constant (module_ ^ ".Closed") in
+  let failed = unary (module_ ^ ".Failed") in
+  fun write ->
+    match write () with
+    | () -> !ok Unit
+    | exception Unix.Unix_error (Unix.EPIPE, _, _) -> !err closed
+    | exception Unix.Unix_error (error, _, _) ->
+        !err (failed (Text (Unix.error_message error)))
+
+let standard_output () =
+  let result = stream_result "Stdout" in
+  [
+    ("write", function1 (fun s -> result (fun () -> output_text (text s))));
+    ("flush", function1 (fun _ -> result flush_output));
+  ]
+
+let standard_error () =
+  let result = stream_result "Stderr" in
+  [
+    ( "write",
+      function1 (fun s ->
+          let s = text s in
+          result (fun () ->
+              write_all Unix.stderr (Bytes.unsafe_of_string s) 0
+                (String.length s))) );
   ]
 
 let clock () =
@@ -125,4 +195,6 @@ let handlers =
     ("Net.Net", net);
     ("Files.Files", files);
     ("Stdin.Stdin", standard_input);
+    ("Stdout.Stdout", standard_output);
+    ("Stderr.Stderr", standard_error);
   ]

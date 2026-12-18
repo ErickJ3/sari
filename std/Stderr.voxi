@@ -1,0 +1,10 @@
+type Problem
+  = Closed
+  | Failed Text
+
+capability Stderr
+  write : Text -> Result () Problem
+
+describe : Problem -> Text
+describe Closed = "closed"
+describe (Failed reason) = reason
