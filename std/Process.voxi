@@ -63,3 +63,10 @@ describe Missing = "missing"
 describe Denied = "denied"
 describe (Directory problem) = "directory: {Files.describe problem}"
 describe (Failed reason) = reason
+
+-- A handler whose run gives what the function gives for the command and
+-- starts no program, for tests.
+scripted : (Command -> Result Finished Problem) -> Process
+scripted answer =
+  Process where
+    run command = answer command

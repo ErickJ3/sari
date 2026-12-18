@@ -77,6 +77,13 @@ Tests have no capability except the handlers their `with` supplies.
 Every example with tests passes them.
 
   $ for example in ../../../examples/*.voxi; do voxi test $example; done
+  ok the exit status passes through
+  ok a signal is 128 plus its number
+  ok a missing program is 127
+  ok CHECK_TIMEOUT_MS sets the deadline
+  ok a malformed CHECK_TIMEOUT_MS starts nothing
+  ok bytes after invalid UTF-8 are left out
+  6 passed, 0 failed
   ok a missing host is reported
   ok escapes keep braces and quotes
   ok pairs are trimmed and blank lines and comments skipped
