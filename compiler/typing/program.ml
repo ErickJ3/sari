@@ -334,7 +334,7 @@ type result = {
   envs : Resolve.env list;
 }
 
-let program ?std ?packages ?buffer ?root root_path root_source =
+let program ?std ?packages ?buffer ?root ?(entry = true) root_path root_source =
   let envs =
     Resolve.program ?std ?packages ?buffer ?root root_path root_source
   in
@@ -365,7 +365,7 @@ let program ?std ?packages ?buffer ?root root_path root_source =
         if env.module_.std then Some env.module_.name else None)
       envs
   in
-  check_main g (List.hd envs) std_modules;
+  if entry then check_main g (List.hd envs) std_modules;
   { files = Resolve.errors envs; modules; envs }
 
 let module_of = Globals.module_of

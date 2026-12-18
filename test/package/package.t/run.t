@@ -379,3 +379,22 @@ branch or tag holds it any more.
   $ sed "s|$PWD|ROOT|g" err
   voxi: cannot update Gone: Gone: no commit old in file://ROOT/gone
   $ cmp dropped/voxi.lock kept
+
+Without DIR, voxi fetch, voxi fetch --locked and voxi update work on the
+package that encloses the current directory, so they work from a subdirectory
+and write the lock at the package root.
+
+  $ mkdir -p sub/Deep/Er && printf "package Sub\nrequire Steady git \"file://$PWD/steady\" \"main\"\n" > sub/voxi.pkg
+  $ cd sub/Deep/Er
+  $ voxi fetch --locked
+  voxi: ../../voxi.lock is missing, run voxi fetch
+  [1]
+  $ voxi fetch && voxi fetch --locked && voxi update Steady
+  $ voxi update Missing
+  voxi: Missing is not a git dependency of ../..
+  [1]
+  $ cd ../../..
+  $ cut -d' ' -f1 sub/voxi.lock
+  Steady
+  $ test -e sub/Deep/Er/voxi.lock
+  [1]

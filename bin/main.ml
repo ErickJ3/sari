@@ -65,6 +65,84 @@ let program path source =
 let check path source =
   match program path source with Ok _ -> 0 | Error status -> status
 
+(* Each source is checked as its own program, so a module several of them load
+   comes back once per program. Its errors are the same each time except for
+   an import cycle, which each program reports at the import that closes it
+   from its own root: a cycle is kept from the first source, in path order,
+   that finds it. The package's own modules come in path order, then the
+   modules of other packages as they were first loaded. *)
+let check_package root =
+  match Package.packages root with
+  | Error message ->
+      prerr_endline ("voxi: " ^ message);
+      1
+  | Ok packages ->
+      let entry = Filename.concat root "main.voxi" in
+      let files = Hashtbl.create 16 and loaded = ref [] and status = ref 0 in
+      let cycles = Hashtbl.create 4 in
+      let fresh path (diagnostic : Diagnostic.t) =
+        match Loader.cycle diagnostic.message with
+        | Some cycle when Hashtbl.mem cycles cycle -> false
+        | Some cycle ->
+            Hashtbl.add cycles cycle ();
+            true
+        | None -> (
+            match Hashtbl.find_opt files path with
+            | Some (_, _, kept) -> not (List.mem diagnostic kept)
+            | None -> true)
+      in
+      let keep (path, source, errors) =
+        let errors = List.filter (fresh path) errors in
+        match Hashtbl.find_opt files path with
+        | Some (_, _, kept) ->
+            Hashtbl.replace files path
+              ( path,
+                source,
+                List.stable_sort Diagnostic.by_start (kept @ errors) )
+        | None ->
+            Hashtbl.add files path (path, source, errors);
+            loaded := path :: !loaded
+      in
+      let sources = Package.sources root in
+      (* shortcut: a module shared by several sources is checked once per
+         source that loads it; load them as one program when packages grow
+         large. *)
+      List.iter
+        (fun path ->
+          match In_channel.with_open_bin path In_channel.input_all with
+          | exception Sys_error message ->
+              prerr_endline ("voxi: " ^ message);
+              status := 1
+          | source ->
+              List.iter keep
+                (Program.program ~packages ~root ~entry:(path = entry) path
+                   source)
+                  .files)
+        sources;
+      let others =
+        List.filter (fun path -> not (List.mem path sources)) (List.rev !loaded)
+      in
+      let order = List.filter (Hashtbl.mem files) sources @ others in
+      max !status (report_files (List.map (Hashtbl.find files) order))
+
+let check_directory directory =
+  match Package.enclosing directory with
+  | None ->
+      prerr_endline ("voxi: " ^ directory ^ " is not inside a package");
+      1
+  | Some root -> (
+      try check_package root
+      with Sys_error message ->
+        prerr_endline ("voxi: " ^ message);
+        1)
+
+(* The package that encloses the current directory, or the current directory,
+   whose missing manifest is then the error. *)
+let current_package () =
+  Option.value
+    (Package.enclosing Filename.current_dir_name)
+    ~default:Filename.current_dir_name
+
 let package_command = function
   | Ok () -> 0
   | Error message ->
@@ -235,6 +313,7 @@ let help =
   {|usage: voxi COMMAND ...
 
   check FILE                   type-check FILE and every module it uses
+  check DIR                    type-check every source of the package of DIR
   run FILE [ARGS...]           run the main of FILE on the interpreter
   test FILE                    run the tests of FILE
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
@@ -255,6 +334,8 @@ command forces either form.
 Build flags: --debug checks memory at run time, --emit-c keeps the C file,
 --emit-ir and --emit-rc print the intermediate code and stop.
 The C compiler is $CC, or cc when CC is not set.
+Without DIR, fetch and update work on the package that encloses the current
+directory.
 |}
 
 let () =
@@ -280,13 +361,17 @@ let () =
   match arguments with
   | [ "lex"; path ] -> run lex path
   | [ "parse"; path ] -> run parse path
+  | [ "check"; path ] when Sys.file_exists path && Sys.is_directory path ->
+      exit (check_directory path)
   | [ "check"; path ] -> run check path
-  | [ "fetch" ] -> exit (package_command (Package.fetch "."))
-  | [ "fetch"; "--locked" ] -> exit (package_command (Package.fetch_locked "."))
+  | [ "fetch" ] -> exit (package_command (Package.fetch (current_package ())))
+  | [ "fetch"; "--locked" ] ->
+      exit (package_command (Package.fetch_locked (current_package ())))
   | [ "fetch"; "--locked"; directory ] ->
       exit (package_command (Package.fetch_locked directory))
   | [ "fetch"; directory ] -> exit (package_command (Package.fetch directory))
-  | [ "update"; name ] -> exit (package_command (Package.update "." name))
+  | [ "update"; name ] ->
+      exit (package_command (Package.update (current_package ()) name))
   | [ "update"; name; directory ] ->
       exit (package_command (Package.update directory name))
   | [ "init"; name ] -> exit (init name)
@@ -307,7 +392,7 @@ let () =
   | _ ->
       prerr_endline
         "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
-         run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] \
-         [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update \
-         NAME [DIR] | voxi init NAME | voxi lsp";
+         check DIR | voxi run FILE [ARGS...] | voxi build [--emit-c | \
+         --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch \
+         [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp";
       exit 2

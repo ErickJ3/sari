@@ -35,6 +35,26 @@ let rec canonical path =
       if parent = path then path
       else Filename.concat (canonical parent) (Filename.basename path)
 
+let cycle_prefix = "import cycle: "
+
+let cycle message =
+  match String.starts_with ~prefix:cycle_prefix message with
+  | false -> None
+  | true ->
+      let length = String.length cycle_prefix in
+      let names =
+        String.sub message length (String.length message - length)
+        |> String.split_on_char ' '
+        |> List.filter (( <> ) "->")
+        |> List.tl
+      in
+      let least = List.fold_left min (List.hd names) names in
+      let rec rotate = function
+        | name :: rest when name <> least -> rotate (rest @ [ name ])
+        | names -> names
+      in
+      Some (rotate names)
+
 let load ~std ~packages ~buffer ~root:root_directory root_path root_source =
   let file_directory = Filename.dirname root_path in
   let under root relative =
@@ -144,7 +164,7 @@ let load ~std ~packages ~buffer ~root:root_directory root_path root_source =
           in
           let names = List.rev (cycle stack) @ [ name ] in
           error importer module_name.span
-            ("import cycle: " ^ String.concat " -> " names)
+            (cycle_prefix ^ String.concat " -> " names)
         end;
         match Hashtbl.find_opt loaded key with
         | Some module_ -> Some module_

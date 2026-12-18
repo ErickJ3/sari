@@ -10,7 +10,7 @@ let has_manifest directory =
    symbolic link finds the package the file lives in. The root keeps the
    spelling of the given path when that names the same directory, so module
    paths in messages stay relative; otherwise it is the real path. *)
-let root file =
+let enclosing directory =
   let real directory =
     try Some (Unix.realpath directory) with Unix.Unix_error _ -> None
   in
@@ -27,8 +27,49 @@ let root file =
       let parent = Filename.dirname physical in
       if parent = physical then None else up (spelled_parent spelled) parent
   in
-  let directory = Filename.dirname file in
   Option.bind (real directory) (up directory)
+
+let root file = enclosing (Filename.dirname file)
+
+(* Directory links are not followed: one may lead out of the package or back
+   up to an ancestor, and module lookup never goes through one either. *)
+let sources root =
+  let real path =
+    try Some (Unix.realpath path) with Unix.Unix_error _ -> None
+  in
+  let cache = try real (Git.cache ()) with Failed _ -> None in
+  let kind path =
+    try Some (Unix.lstat path).st_kind with Unix.Unix_error _ -> None
+  in
+  let is_file path =
+    try (Unix.stat path).st_kind = S_REG with Unix.Unix_error _ -> false
+  in
+  let rec walk relative =
+    let directory =
+      if relative = "" then root else Filename.concat root relative
+    in
+    Sys.readdir directory |> Array.to_list
+    |> List.concat_map (fun name ->
+        let relative =
+          if relative = "" then name else Filename.concat relative name
+        in
+        let path = Filename.concat root relative in
+        if String.starts_with ~prefix:"." name then []
+        else
+          match kind path with
+          | Some S_DIR
+            when (not (has_manifest path))
+                 && (cache = None || real path <> cache) ->
+              walk relative
+          | Some (S_REG | S_LNK)
+            when Filename.check_suffix name ".voxi" && is_file path ->
+              [ relative ]
+          | _ -> [])
+  in
+  walk "" |> List.sort compare
+  |> List.map (fun relative ->
+      if root = Filename.current_dir_name then relative
+      else Filename.concat root relative)
 
 let lock_of directory = parse_lock (Filename.concat directory lock_file)
 
