@@ -96,6 +96,11 @@ Every example with tests passes them.
   ok areas add up
   ok count ignores the shape
   2 passed, 0 failed
+  ok words are split on runs of spaces, tabs, CR and form feed, not on vertical tab or NUL
+  ok words keep their case and every scalar of their UTF-8
+  ok a blank line counts nothing
+  ok counting a line leaves the earlier counts unchanged
+  4 passed, 0 failed
 
 `links.voxi` runs; nothing listens on port 1, so the link is dead.
 
