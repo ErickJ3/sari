@@ -92,10 +92,8 @@ let prototypes bindings =
            | shapes -> String.concat ", " (List.map c_argument shapes)))
        (distinct bindings))
 
-let pure bindings =
-  List.filter (fun { binding; _ } -> binding.trust = Trusted_pure) bindings
-  |> List.map (fun { binding; _ } -> binding)
-
+(* A group's C adapters, if it needs any, are runtime/host/<group>.c. *)
+let adapter group = String.lowercase_ascii group ^ ".c"
 let stub_name binding = "sari_foreign_" ^ binding.symbol
 
 (* An OCaml allocation failure ends the run, so the text needs no cleanup
@@ -135,32 +133,67 @@ let interp_stubs bindings =
              | Text | Bytes | Maybe _ -> [ c_argument shape ])
            binding.arguments)
     in
-    let call =
-      Printf.sprintf "%s(%s)" binding.symbol (String.concat ", " arguments)
-    in
-    Printf.sprintf "value %s(%s) {\n  %s;\n}\n" (stub_name binding)
-      (String.concat ", " parameters)
-      (match binding.result with
+    let return_ call =
+      match binding.result with
       | Int -> "return caml_copy_int64(" ^ call ^ ")"
       | Float -> "return caml_copy_double(" ^ call ^ ")"
       | Bool -> "return Val_bool(" ^ call ^ ")"
       | Unit -> call ^ ";\n  return Val_unit"
       | Text -> "return sari_foreign_text(" ^ call ^ ")"
       | Maybe Int -> "return sari_foreign_maybe_int(" ^ call ^ ")"
-      | (Bytes | Maybe _) as shape -> c_type shape)
+      | (Bytes | Maybe _) as shape -> c_type shape
+    in
+    let body =
+      match binding.trust with
+      | Trusted_pure ->
+          return_
+            (Printf.sprintf "%s(%s)" binding.symbol
+               (String.concat ", " arguments))
+      | Operation _ ->
+          (* An operation may block, as a sleep does, so it runs outside
+             the OCaml runtime lock, on arguments already read into C. *)
+          let shapes = List.filter (( <> ) Unit) binding.arguments in
+          let locals = List.mapi (fun i _ -> Printf.sprintf "x%d" i) shapes in
+          let call =
+            Printf.sprintf "%s(%s)" binding.symbol (String.concat ", " locals)
+          in
+          String.concat ""
+            (List.map2
+               (fun (shape, local) argument ->
+                 Printf.sprintf "%s %s = %s;\n  " (c_argument shape) local
+                   argument)
+               (List.combine shapes locals)
+               arguments
+            @ [
+                "caml_enter_blocking_section();\n  ";
+                (if binding.result = Unit then call ^ ";\n  "
+                 else
+                   Printf.sprintf "%s r = %s;\n  " (c_type binding.result) call);
+                "caml_leave_blocking_section();\n  ";
+                (if binding.result = Unit then "return Val_unit"
+                 else return_ "r");
+              ])
+    in
+    Printf.sprintf "value %s(%s) {\n  %s;\n}\n" (stub_name binding)
+      (String.concat ", " parameters)
+      body
   in
-  let bindings = distinct (pure bindings) in
+  let adapters =
+    List.sort_uniq String.compare
+      (List.map (fun { group; _ } -> adapter group) bindings)
+  in
+  let bindings = distinct (List.map (fun { binding; _ } -> binding) bindings) in
   String.concat ""
     ([
        "#define CAML_NAME_SPACE\n";
        "#include <caml/alloc.h>\n";
        "#include <caml/fail.h>\n";
        "#include <caml/mlvalues.h>\n";
+       "#include <caml/signals.h>\n";
        abi;
-       "#include \"math.c\"\n";
-       prototypes bindings;
-       interp_conversions;
      ]
+    @ List.map (Printf.sprintf "#include \"%s\"\n") adapters
+    @ [ prototypes bindings; interp_conversions ]
     @ List.map stub bindings)
 
 let ocaml_type = function
@@ -172,9 +205,9 @@ let ocaml_type = function
   | Maybe Int -> "int64 option"
   | (Bytes | Maybe _) as shape -> c_type shape
 
-(* The interpreter's function of each pure binding, by its Sari name. *)
+(* The interpreter's function of each binding, by its Sari name. *)
 let interp_table bindings =
-  let bindings = pure bindings in
+  let bindings = List.map (fun { binding; _ } -> binding) bindings in
   let external_ binding =
     (* shortcut: an external of more than 5 arguments also needs a bytecode
        stub; generate one when a binding takes that many. *)
@@ -187,7 +220,9 @@ let interp_table bindings =
   in
   let entry binding =
     let parameters =
-      List.mapi (fun i _ -> Printf.sprintf "a%d" i) binding.arguments
+      List.mapi
+        (fun i shape -> if shape = Unit then "_" else Printf.sprintf "a%d" i)
+        binding.arguments
     in
     let arguments =
       List.mapi
@@ -231,6 +266,96 @@ let interp_table bindings =
     @ [ "\nlet functions =\n  [\n" ]
     @ List.map entry bindings @ [ "  ]\n" ])
 
+(* A provider's entry: a function [R => () -> C] whose only equation gives
+   a handler literal of the standard capability [C] over the provider's own
+   foreign capability [R]. Each standard capability has at most one. *)
+type entry = { capability : Typed.id; provider : string; function_ : Typed.id }
+
+let provider_prefix = "<host>."
+
+let rec handler_literal (body : Typed.expression) =
+  match body.kind with
+  | Handler { capability; operations } -> Some (capability, operations)
+  | Block [ Expression body ] -> handler_literal body
+  | _ -> None
+
+let entries (modules : Typed.module_ list) =
+  let found = Hashtbl.create 8 in
+  let standard_capability id =
+    List.exists
+      (fun (m : Typed.module_) ->
+        (not (String.starts_with ~prefix:provider_prefix m.name))
+        && List.exists
+             (function Typed.Capability c -> c.name = id | _ -> false)
+             m.declarations)
+      modules
+  in
+  let entry provider (module_ : Typed.module_) = function
+    | Typed.Function { name; implicits = [ raw ]; clauses; type_ }
+      when List.exists
+             (fun (b : Foreign_binding.t) -> b.trust = Operation raw)
+             module_.foreign -> (
+        match Types.zonk type_ with
+        | Types.Arrow (Con "()", Con capability)
+          when standard_capability capability ->
+            let literal =
+              match clauses with
+              | [ { parameters = [ Typed.Unit ]; body } ] -> (
+                  match handler_literal body with
+                  | Some (handled, _) -> handled = capability
+                  | None -> false)
+              | _ -> false
+            in
+            if not literal then
+              failwith
+                (Printf.sprintf "provider for %s must be a handler literal"
+                   capability);
+            if Hashtbl.mem found capability then
+              failwith ("two providers for " ^ capability);
+            Hashtbl.add found capability
+              { capability; provider; function_ = name }
+        | _ -> ())
+    | _ -> ()
+  in
+  List.iter
+    (fun (m : Typed.module_) ->
+      if String.starts_with ~prefix:provider_prefix m.name then
+        let provider =
+          String.sub m.name
+            (String.length provider_prefix)
+            (String.length m.name - String.length provider_prefix)
+        in
+        List.iter (entry provider m) m.declarations)
+    modules;
+  Hashtbl.fold (fun _ entry all -> entry :: all) found []
+  |> List.sort (fun a b -> String.compare a.capability b.capability)
+
+(* The OCaml module of the embedded providers: their sources, and the entry
+   of each standard capability they implement. *)
+let host roots modules =
+  let sources =
+    List.filter_map
+      (function
+        | Loader.Provider (name, source) -> Some (name, source) | _ -> None)
+      roots
+  in
+  String.concat ""
+    ("let sources =\n  [\n"
+     :: List.map
+          (fun (name, source) -> Printf.sprintf "    (%S, %S);\n" name source)
+          sources
+    @ [
+        "  ]\n\n\
+         (* Each standard capability's provider and entry. *)\n\
+         let entries =\n\
+        \  [\n";
+      ]
+    @ List.map
+        (fun { capability; provider; function_ } ->
+          Printf.sprintf "    (%S, (%S, %S));\n" capability provider function_)
+        (entries modules)
+    @ [ "  ]\n" ])
+
 let generate ~grants roots =
   let checked = Program.providers roots in
   let sources path =
@@ -257,7 +382,8 @@ let generate ~grants roots =
     | [| _; "stubs" |] -> interp_stubs bindings
     | [| _; "table" |] -> interp_table bindings
     | [| _; "abi" |] -> abi
-    | _ -> failwith "usage: generate [inventory | stubs | table | abi]"
+    | [| _; "host" |] -> host roots checked.modules
+    | _ -> failwith "usage: generate [inventory | stubs | table | abi | host]"
   with
   | generated -> print_string generated
   | exception Failure message ->

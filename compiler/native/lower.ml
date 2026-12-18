@@ -25,10 +25,21 @@ let missing (modules : Typed.module_ list) =
         | _ -> None)
       declarations
   in
+  let foreign_capability name =
+    List.exists
+      (fun (m : Typed.module_) ->
+        List.exists
+          (fun (binding : Foreign_binding.t) -> binding.trust = Operation name)
+          m.foreign)
+      modules
+  in
   List.concat_map
     (function
       | Typed.Function { name; clauses = []; _ } ->
           if List.mem_assoc name primitives then [] else [ name ]
+      | Capability { name; _ }
+        when List.mem_assoc name Host.entries || foreign_capability name ->
+          []
       | Instance { class_; type_; methods } ->
           let all, defaults = List.assoc class_ classes in
           List.filter_map
@@ -95,6 +106,68 @@ type output = {
   foreign : Foreign_binding.t list;
 }
 
+(* The real handler that a provider's entry builds, as one static object.
+   The entry is a handler literal whose operations name only the raw
+   capability, which is a static object of the generated wrappers. So each
+   operation is a closure without captures, and installing the handler
+   allocates nothing. *)
+let provided p declarations foreign capability entry =
+  static p ("handler:" ^ capability) (fun () ->
+      let raw, operations =
+        match
+          List.find_map
+            (function
+              | Typed.Function
+                  { name; implicits = [ raw ]; clauses = [ { body; _ } ]; _ }
+                when name = entry ->
+                  Option.map
+                    (fun (_, operations) -> (raw, operations))
+                    (Foreign.handler_literal body)
+              | _ -> None)
+            declarations
+        with
+        | Some found -> found
+        | None -> unsupported ("no real provider for " ^ capability)
+      in
+      let wrapper name =
+        match
+          List.find_opt
+            (fun (b : Foreign_binding.t) -> b.id = raw ^ "." ^ name)
+            foreign
+        with
+        | Some b ->
+            ( name,
+              Primitive
+                {
+                  c = Wrapper.boxed b;
+                  arity = List.length b.arguments;
+                  borrows = true;
+                } )
+        | None -> unsupported ("no foreign operation " ^ raw ^ "." ^ name)
+      in
+      let wrappers = List.map wrapper (Hashtbl.find p.capabilities raw) in
+      let raw_handler =
+        static_object p ("handler " ^ raw)
+          (List.map (fun (_, impl) -> impl_closure p impl) wrappers)
+      in
+      Hashtbl.replace p.raw_handlers raw_handler wrappers;
+      let ctx = { name = "sr_program"; outer = None; captured = [] } in
+      let env =
+        SMap.singleton raw { atom = Static raw_handler; known = None }
+      in
+      let operation name =
+        let field = ref None in
+        ignore
+          (closure p ctx env (List.assoc name operations) (fun atom _ ->
+               field := Some atom;
+               Unreachable));
+        match !field with
+        | Some (Static atom) -> atom
+        | _ -> unsupported ("a provider operation that captures: " ^ name)
+      in
+      static_object p ("handler " ^ capability)
+        (List.map operation (Hashtbl.find p.capabilities capability)))
+
 (* The program whose entry point, [sr_program], calls [main] with the real
    handlers its context names and the list of arguments. *)
 let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
@@ -110,6 +183,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       statics = [];
       static_names = Hashtbl.create 64;
       instances = Hashtbl.create 16;
+      raw_handlers = Hashtbl.create 4;
       literals = Hashtbl.create 16;
       generics = Hashtbl.create 16;
       specializations = Hashtbl.create 16;
@@ -165,6 +239,9 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     declarations;
   let bodies = ref [] in
   let declare = function
+    | Typed.Function { name; _ }
+      when List.exists (fun (_, (_, entry)) -> entry = name) Host.entries ->
+        ()
     | Typed.Function { name; clauses = []; _ } -> (
         match List.assoc_opt name primitives with
         | Some (c, arity, borrows) ->
@@ -215,7 +292,6 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
   in
   let foreign =
     List.concat_map (fun (m : Typed.module_) -> m.foreign) modules
-    |> List.filter (fun (b : Foreign_binding.t) -> b.trust = Trusted_pure)
   in
   List.iter
     (fun (b : Foreign_binding.t) ->
@@ -240,7 +316,14 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       if i + 1 = root_bodies then own := List.length p.fns)
     (List.rev !bodies);
   let arguments = fresh p in
-  let handlers = List.map (fun c -> Static (real_handler p c)) main_implicits in
+  let handlers =
+    List.map
+      (fun c ->
+        match List.assoc_opt c Host.entries with
+        | Some (_, entry) -> Static (provided p declarations foreign c entry)
+        | None -> Static (real_handler p c))
+      main_implicits
+  in
   let body =
     match global p main_name with
     | Constant getter ->

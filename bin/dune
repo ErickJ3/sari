@@ -13,4 +13,5 @@
   report
   unix
   std
+  host
   runtime))

@@ -39,3 +39,43 @@ Formatting preserves the binding and the comment on each operation.
     write : Text -> Bytes -> () = "sr_host_write"
   $ sari fmt --check formatted.sari
   $ sari parse messy.sari > before && sari parse formatted.sari | diff before -
+
+No program can name the private capability of a provider, the provider
+module or an entry: a file on its own and a package module get the ordinary
+errors for names that do not exist.
+
+  $ cat > raw.sari <<'SARI'
+  > main : TimeIO, Console => List Text -> ()
+  > main _ = Console.print "{TimeIO.wall_ms ()}"
+  > SARI
+  $ sari check raw.sari
+  raw.sari:1:8: unknown capability or class TimeIO
+  raw.sari:2:26: unknown name TimeIO.wall_ms
+  [1]
+  $ cat > entry.sari <<'SARI'
+  > use Time
+  > 
+  > main : Console => List Text -> ()
+  > main _ =
+  >   with Clock.clock ()
+  >   Console.print "{(Clock.now ()).millis}"
+  > SARI
+  $ sari check entry.sari
+  entry.sari:1:5: unknown module Time
+  entry.sari:5:8: unknown name Clock.clock
+  [1]
+  $ cat > angle.sari <<'SARI'
+  > main : Console => List Text -> ()
+  > main _ = Console.print "{<host>.Time.timer ()}"
+  > SARI
+  $ sari check angle.sari
+  angle.sari:2:26: expected an expression, found '<'
+  [1]
+  $ mkdir App && echo 'package App' > App/sari.pkg
+  $ cp raw.sari App/main.sari && cp entry.sari App/Entry.sari
+  $ sari check App
+  App/Entry.sari:1:5: unknown module Time
+  App/Entry.sari:5:8: unknown name Clock.clock
+  App/main.sari:1:8: unknown capability or class TimeIO
+  App/main.sari:2:26: unknown name TimeIO.wall_ms
+  [1]

@@ -411,28 +411,6 @@ let standard_error () =
                 (String.length s))) );
   ]
 
-let clock () =
-  let duration = unary "Clock.Duration" in
-  [
-    ( "now",
-      function1 (fun _ ->
-          duration (Int (Int64.of_float (Unix.gettimeofday () *. 1000.)))) );
-  ]
-
-external monotonic_millis : unit -> int = "sari_monotonic_millis" [@@noalloc]
-
-let timer () =
-  let duration = unary "Clock.Duration" in
-  [
-    ( "elapsed",
-      function1 (fun _ -> duration (Int (Int64.of_int (monotonic_millis ()))))
-    );
-    ( "sleep",
-      function1 (fun span ->
-          Unix.sleepf (Int64.to_float (int (field span "millis")) /. 1000.);
-          Unit) );
-  ]
-
 (* A name with = or a zero byte would match the wrong entry of environ, or
    be cut short, in runtime/handlers.c. *)
 let valid_variable name =
@@ -640,8 +618,6 @@ let process () =
 let handlers =
   [
     ("Console.Console", console);
-    ("Clock.Clock", clock);
-    ("Timer.Timer", timer);
     ("Env.Env", env);
     ("Net.Net", net);
     ("Fetch.Fetch", fetch);

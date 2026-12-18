@@ -128,3 +128,42 @@ foreign capability Raw
            (Printf.sprintf "foreign trusted_pure sqrt : Float -> Float = \"%s\""
               symbol)))
     [ "1bad"; ""; "sr_{name}"; "s\\qrt"; "a-b" ]
+
+let () =
+  let raw = {|foreign capability TimeIO
+  now : () -> Int = "sr_host_now"
+|} in
+  let entries source = Foreign.entries (private_source source).modules in
+  let expect_entries_error expected source =
+    match entries source with
+    | exception Failure message when message = expected -> ()
+    | _ -> failwith ("expected " ^ expected)
+  in
+  let literal name =
+    Printf.sprintf
+      "%s : TimeIO => () -> Clock\n\
+       %s () =\n\
+      \  Clock where\n\
+      \    now () = Clock.Duration (TimeIO.now ())\n"
+      name name
+  in
+  (match entries (raw ^ literal "clock") with
+  | [ { capability = "Clock.Clock"; provider = "Fixture"; function_ } ]
+    when function_ = "<host>.Fixture.clock" ->
+      ()
+  | _ -> failwith "expected the entry of Clock.Clock");
+  expect_entries_error "provider for Clock.Clock must be a handler literal"
+    (raw
+   ^ "clock : TimeIO => () -> Clock\nclock () = Clock.fixed (TimeIO.now ())\n");
+  (* A function of type () -> C without the provider's foreign capability
+     is an ordinary helper, not an entry. *)
+  let helpers =
+    "fake : () -> Clock\nfake () = Clock.fixed 0\n"
+    ^ "use_raw : TimeIO => () -> Int\nuse_raw () = TimeIO.now ()\n"
+  in
+  (match entries (raw ^ literal "clock" ^ helpers) with
+  | [ { function_; _ } ] when function_ = "<host>.Fixture.clock" -> ()
+  | _ -> failwith "expected only clock as an entry");
+  if entries (raw ^ helpers) <> [] then failwith "expected no entry";
+  expect_entries_error "two providers for Clock.Clock"
+    (raw ^ literal "clock" ^ literal "wall")

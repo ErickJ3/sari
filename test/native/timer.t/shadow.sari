@@ -1,0 +1,13 @@
+measure : Timer => () -> Int
+measure () = (Timer.elapsed ()).millis
+
+main : Timer, Console => List Text -> ()
+main _ =
+  real = measure ()
+  later = Timer.elapsed
+  with Timer.fixed 7
+  Console.print "{real >= 0} {measure ()} {(later ()).millis >= real}"
+
+test "a test gets no real handler" =
+  with Timer.fixed 3
+  measure () == 3

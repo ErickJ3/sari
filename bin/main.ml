@@ -154,13 +154,18 @@ let aborted message =
   prerr_endline ("sari: " ^ message);
   exit 2
 
+let with_providers modules =
+  match Emit.main_of modules with
+  | None -> modules
+  | Some (_, main) -> Bootstrap.with_providers ~main modules
+
 let checked path source =
   match program path source with
   | Ok modules -> modules
   | Error status -> exit status
 
 let run_program arguments path source =
-  let modules = checked path source in
+  let modules = with_providers (checked path source) in
   if not (Eval.has_main modules) then (
     prerr_endline (path ^ ": no main to run");
     exit 1);
@@ -379,7 +384,7 @@ let build_modules options path modules =
                 2))
 
 let build options path source =
-  let modules = checked path source in
+  let modules = with_providers (checked path source) in
   match Cc.deferring_signals (fun () -> build_modules options path modules) with
   | status -> status
   | exception Lower.Too_large message ->
