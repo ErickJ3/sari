@@ -1,0 +1,18 @@
+ascending: size 15000, found 15000, missing True, height 20, balanced True
+descending: size 15000, found 15000, missing True, height 20, balanced True
+same pairs True True, same tree False
+persistent True True 15000
+sorted True True
+empty True 0 Nothing
+replaced Just one Just two Just two Nothing Just three 1 2
+[] 0
+[B] 1
+[a] 1
+[é] 1
+[€] 1
+[😀] 1
+set True True False True False
+empty set True False
+model True True 400 True
+small True
+own order True True True True

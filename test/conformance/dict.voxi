@@ -1,0 +1,182 @@
+use Console, Dict, List, Set, Text
+
+count_up : Int -> Int -> Dict Int Int -> Dict Int Int
+count_up n limit dict =
+  if n >= limit then dict
+  else count_up (n + 1) limit (Dict.insert n (n * 2) dict)
+
+count_down : Int -> Dict Int Int -> Dict Int Int
+count_down n dict =
+  if n < 0 then dict
+  else count_down (n - 1) (Dict.insert n (n * 2) dict)
+
+found : Int -> Int -> Int -> Dict Int Int -> Int
+found n limit hits dict =
+  if n >= limit then hits
+  else
+    hit = Dict.get n dict == Just (n * 2)
+    found (n + 1) limit (if hit then hits + 1 else hits) dict
+
+height : Dict k v -> Int
+height Dict.Leaf = 0
+height (Dict.Node _ left _ _ right) =
+  l = height left
+  r = height right
+  1 + (if l > r then l else r)
+
+black_height : Dict k v -> Maybe Int
+black_height Dict.Leaf = Just 0
+black_height (Dict.Node color left _ _ right) =
+  when (
+    red_child color left,
+    red_child color right,
+    black_height left,
+    black_height right
+  ) is
+    (False, False, Just l, Just r) ->
+      if l != r then Nothing
+      else if color == Dict.Black then Just (l + 1) else Just l
+    _ -> Nothing
+
+red_child : Dict.Color -> Dict k v -> Bool
+red_child Dict.Red (Dict.Node Dict.Red _ _ _ _) = True
+red_child _ _ = False
+
+power : Int -> Int
+power 0 = 1
+power h = 2 * power (h - 1)
+
+balanced : Int -> Dict k v -> Bool
+balanced n dict =
+  h = height dict
+  power h <= (n + 1) * (n + 1) and black_height dict != Nothing
+
+describe : Console => Text -> Int -> Dict Int Int -> ()
+describe name n dict =
+  missing = Dict.get -1 dict == Nothing and Dict.get n dict == Nothing
+  Console.print "{name}: size {Dict.size dict}, found {found 0 n 0 dict}, missing {missing}, height {height dict}, balanced {balanced n dict}"
+
+scrambled : Int -> Dict Int Int -> Dict Int Int
+scrambled 4999 dict = dict
+scrambled k dict = scrambled (k + 1) (Dict.insert (k * 7919 % 4999) k dict)
+
+range : Int -> Int -> List Int
+range low high =
+  onto done n = if n < low then done else onto [n | done] (n - 1)
+  onto [] (high - 1)
+
+keys : List (k, v) -> List k
+keys [] = []
+keys [(k, _) | rest] = [k | keys rest]
+
+show_maybe : Maybe Text -> Text
+show_maybe (Just text) = "Just {text}"
+show_maybe Nothing = "Nothing"
+
+add_length : Text -> Dict Text Int -> Dict Text Int
+add_length key dict = Dict.insert key (Text.length key) dict
+
+print_length : Console => (Text, Int) -> ()
+print_length (key, length) = Console.print "[{key}] {length}"
+
+next_seed : Int -> Int
+next_seed seed = (seed * 1103515245 + 12345) % 2147483648
+
+random_pairs : Int -> Int -> List (Int, Int) -> List (Int, Int)
+random_pairs 0 _ pairs = pairs
+random_pairs n seed pairs =
+  next = next_seed seed
+  random_pairs (n - 1) next [(next / 65536 % 400 - 200, n) | pairs]
+
+insert_all : Ord k => List (k, v) -> Dict k v -> Dict k v
+insert_all [] dict = dict
+insert_all [(k, v) | rest] dict = insert_all rest (Dict.insert k v dict)
+
+latest : Int -> List (Int, Int) -> Maybe Int
+latest key newest_first =
+  when List.find (\(k, _) -> k == key) newest_first is
+    Just (_, v) -> Just v
+    Nothing -> Nothing
+
+model_list : Int -> Int -> List (Int, Int) -> List (Int, Int)
+model_list low high newest_first =
+  onto done n =
+    if n < low then done
+    else
+      when latest n newest_first is
+        Just v -> onto [(n, v) | done] (n - 1)
+        Nothing -> onto done (n - 1)
+  onto [] (high - 1)
+
+agrees : Int -> Int -> List (Int, Int) -> Dict Int Int -> Bool
+agrees n high newest_first dict =
+  if n >= high then True
+  else if Dict.get n dict != latest n newest_first then False
+    else agrees (n + 1) high newest_first dict
+
+type Descending
+  = Descending Int
+
+instance Ord Descending
+  compare (Descending a) (Descending b) = compare b a
+
+descending_keys : Int -> Dict Descending Int -> Dict Descending Int
+descending_keys 0 dict = dict
+descending_keys n dict =
+  descending_keys (n - 1) (Dict.insert (Descending (n * 7919 % 3001)) n dict)
+
+own_found : Int -> Dict Descending Int -> Bool
+own_found k dict =
+  if k > 3000 then True
+  else
+    when Dict.get (Descending k) dict is
+      Just n -> n * 7919 % 3001 == k and own_found (k + 1) dict
+      Nothing -> False
+
+unwrap : List (Descending, Int) -> List Int
+unwrap [] = []
+unwrap [(Descending k, _) | rest] = [k | unwrap rest]
+
+no_texts : Dict Int Text
+no_texts = Dict.empty
+
+no_ints : Set Int
+no_ints = Set.empty
+
+main : Console => List Text -> ()
+main _ =
+  n = 15000
+  ascending = count_up 0 n Dict.empty
+  descending = count_down (n - 1) Dict.empty
+  describe "ascending" n ascending
+  describe "descending" n descending
+  up = count_up 0 4 Dict.empty
+  down = count_down 3 Dict.empty
+  Console.print "same pairs {Dict.to_list up == Dict.to_list down} {Dict.to_list ascending == Dict.to_list descending}, same tree {up == down}"
+  changed = Dict.insert 5 -1 ascending
+  Console.print "persistent {Dict.get 5 ascending == Just 10} {Dict.get 5 changed == Just -1} {Dict.size changed}"
+  shuffled = scrambled 0 Dict.empty
+  Console.print "sorted {keys (Dict.to_list shuffled) == range 0 4999} {balanced 4999 shuffled}"
+  empty = no_texts
+  Console.print "empty {Dict.to_list empty == []} {Dict.size empty} {show_maybe (Dict.get 0 empty)}"
+  k = "k"
+  j = "j"
+  one = Dict.insert k "one" Dict.empty
+  two = Dict.insert k "two" one
+  three = Dict.insert j "three" two
+  Console.print "replaced {show_maybe (Dict.get k one)} {show_maybe (Dict.get k two)} {show_maybe (Dict.get k three)} {show_maybe (Dict.get j two)} {show_maybe (Dict.get j three)} {Dict.size two} {Dict.size three}"
+  words = ["😀", "é", "", "a", "€", "é", "B"]
+  lengths = List.fold (\dict key -> add_length key dict) Dict.empty words
+  List.each print_length (Dict.to_list lengths)
+  numbers = [3, 1, 2, 3, 1]
+  set = List.fold (\items item -> Set.insert item items) Set.empty numbers
+  Console.print "set {Set.to_list set == [1, 2, 3]} {Set.member 2 set} {Set.member 4 set} {Set.member 4 (Set.insert 4 set)} {Set.member 4 set}"
+  Console.print "empty set {Set.to_list no_ints == []} {Set.member 0 no_ints}"
+  pairs = random_pairs 2000 42 []
+  model = insert_all pairs Dict.empty
+  newest_first = List.reverse pairs
+  Console.print "model {agrees -201 201 newest_first model} {Dict.to_list model == model_list -200 200 newest_first} {Dict.size model} {balanced 2000 model}"
+  small = [(2, 1), (1, 2), (2, 3)]
+  Console.print "small {Dict.to_list (insert_all small Dict.empty) == [(1, 2), (2, 3)]}"
+  reversed = descending_keys 3000 Dict.empty
+  Console.print "own order {unwrap (Dict.to_list reversed) == List.reverse (range 1 3001)} {Dict.get (Descending 0) reversed == Nothing} {own_found 1 reversed} {balanced 3000 reversed}"
