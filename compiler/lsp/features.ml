@@ -2,19 +2,31 @@ open Position
 open Protocol
 
 let stamp path : stamp =
-  match Unix.stat path with
-  | { st_mtime; st_size; _ } -> Some (st_mtime, st_size)
-  | exception Unix.Unix_error _ -> None
+  let file stat =
+    match stat path with
+    | ({ st_dev; st_ino; st_size; st_mtime; st_ctime; _ } : Unix.stats) ->
+        Some
+          {
+            device = st_dev;
+            inode = st_ino;
+            size = st_size;
+            modified = st_mtime;
+            changed = st_ctime;
+          }
+    | exception Unix.Unix_error _ -> None
+  in
+  (file Unix.lstat, file Unix.stat)
+
+let manifest_stamps directory =
+  ( stamp (Filename.concat directory Package.manifest_file),
+    stamp (Filename.concat directory Package.lock_file) )
 
 (* Resolving packages may run git, so it is done again only when the manifest
    or the lock of the directory change. *)
 let packages state = function
   | None -> Ok (fun _ -> [])
   | Some directory -> (
-      let stamps =
-        ( stamp (Filename.concat directory Package.manifest_file),
-          stamp (Filename.concat directory Package.lock_file) )
-      in
+      let stamps = manifest_stamps directory in
       match Hashtbl.find_opt state.packages directory with
       | Some (seen, packages) when seen = stamps -> packages
       | _ ->
@@ -23,29 +35,42 @@ let packages state = function
           packages)
 
 (* Checks [text] as the contents of [document], reading the other open
-   documents from their buffers. *)
-let check state document text =
+   documents from their buffers. The loader asks [buffer] for every module path
+   it looks up, transitively and whether or not a file is there, so those paths
+   are all the files the result depends on. *)
+let check_inputs state document text =
   let buffers = open_buffers state in
+  let looked_up = ref [] in
   let buffer path =
-    Option.map
-      (fun other -> other.source.text)
-      (List.assoc_opt (Loader.canonical path) buffers)
+    let key = Loader.canonical path in
+    looked_up := (key, path) :: !looked_up;
+    Option.map (fun other -> other.source.text) (List.assoc_opt key buffers)
   in
   let root = Package.root document.path in
-  match packages state root with
-  | Error message -> Error message
-  | Ok packages -> (
-      try Ok (Program.program ~packages ~buffer ?root document.path text)
-      with error ->
-        Error ("internal error while checking: " ^ Printexc.to_string error))
+  let result =
+    match packages state root with
+    | Error message -> Error message
+    | Ok packages -> (
+        try Ok (Program.program ~packages ~buffer ?root document.path text)
+        with error ->
+          Error ("internal error while checking: " ^ Printexc.to_string error))
+  in
+  let inputs =
+    List.map
+      (fun (key, path) -> (key, path, stamp path))
+      (List.sort_uniq compare !looked_up)
+  in
+  { result; root; inputs }
+
+let check state document text = (check_inputs state document text).result
 
 let analysis state document =
   match document.analysis with
-  | Some analysis -> analysis
+  | Some checked -> checked.result
   | None ->
-      let analysis = check state document document.source.text in
-      document.analysis <- Some analysis;
-      analysis
+      let checked = check_inputs state document document.source.text in
+      document.analysis <- Some checked;
+      checked.result
 
 (* [location related] is the LSP location of a related span, which may lie in
    another file than [source]. *)
@@ -97,9 +122,9 @@ let fold_std_notes (envs : Resolve.env list) (error : Diagnostic.t) =
   in
   { error with message; related }
 
-let publish state document =
-  let diagnostics =
-    match analysis state document with
+let diagnostics state document =
+  Json.List
+    (match analysis state document with
     | Ok { files = (_, _, errors) :: _ as files; envs; _ } ->
         let location (related : Diagnostic.related) =
           let source =
@@ -126,28 +151,84 @@ let publish state document =
             ~location:(fun _ -> Json.Null)
             document.source
             (Diagnostic.make { start = 0; stop = 0 } message);
-        ]
-  in
-  notify state "textDocument/publishDiagnostics"
-    (Object [ ("uri", String document.uri); ("diagnostics", List diagnostics) ])
+        ])
 
-(* shortcut: rechecks every open document on each change, fine for the few
-   files an editor keeps open; track imports to recheck only dependents if it
-   gets slow. *)
-let refresh state =
+let publish state document =
+  let diagnostics = diagnostics state document in
+  Hashtbl.replace state.published document.uri diagnostics;
+  notify state "textDocument/publishDiagnostics"
+    (Object [ ("uri", String document.uri); ("diagnostics", diagnostics) ])
+
+(* With VOXI_LSP_DEBUG set, each refresh lists on standard error the documents
+   it rechecked, then checks every open document afresh and reports those whose
+   published diagnostics differ. *)
+let debug = Sys.getenv_opt "VOXI_LSP_DEBUG" <> None
+
+let report_stale state documents =
+  List.iter
+    (fun document ->
+      let fresh = diagnostics state { document with analysis = None } in
+      if Hashtbl.find_opt state.published document.uri <> Some fresh then
+        Printf.eprintf "voxi lsp: stale diagnostics for %s\n%!" document.uri)
+    documents
+
+(* Whether [document] now belongs to another package than when it was checked,
+   or the manifest or lock of its package changed since they were resolved. *)
+let package_changed state document =
+  let root = Package.root document.path in
+  (match document.analysis with
+    | Some checked -> checked.root <> root
+    | None -> false)
+  ||
+  match root with
+  | None -> false
+  | Some directory -> (
+      match Hashtbl.find_opt state.packages directory with
+      | Some (seen, _) -> seen <> manifest_stamps directory
+      | None -> false)
+
+(* Rechecks the open documents whose analysis may be out of date after the
+   buffer of [changed] was opened, edited or closed: those not checked yet,
+   those that looked up [changed], and those that read a file whose stamp
+   changed on disk, such as a missing import that now exists. A change to a
+   manifest or a lock, or a document now in another package than when it was
+   last checked, [changed] included by its [previous] check, rechecks them
+   all. *)
+let refresh ?changed ?previous state =
+  let moved =
+    match (changed, previous) with
+    | Some path, Some previous -> previous.root <> Package.root path
+    | _ -> false
+  in
+  let changed = Option.map Loader.canonical changed in
   let documents =
     List.sort
       (fun left right -> compare left.uri right.uri)
       (List.of_seq (Hashtbl.to_seq_values state.documents))
   in
-  List.iter (fun document -> document.analysis <- None) documents;
-  let stale =
-    List.filter (fun document -> Option.is_none document.analysis) documents
+  let full = moved || List.exists (package_changed state) documents in
+  let out_of_date document =
+    match document.analysis with
+    | None -> true
+    | Some { inputs; _ } ->
+        full
+        || List.exists
+             (fun (key, path, seen) -> Some key = changed || stamp path <> seen)
+             inputs
   in
+  let rechecked = List.filter out_of_date documents in
+  List.iter (fun document -> document.analysis <- None) rechecked;
   Timings.measure_each "refresh"
-    (Printf.sprintf "rechecked %d of %d documents" (List.length stale)
+    (Printf.sprintf "rechecked %d of %d documents" (List.length rechecked)
        (List.length documents))
-    (fun () -> List.iter (publish state) documents)
+    (fun () -> List.iter (publish state) rechecked);
+  if debug then begin
+    Printf.eprintf "voxi lsp: rechecked %d of %d:%s\n%!" (List.length rechecked)
+      (List.length documents)
+      (String.concat ""
+         (List.map (fun document -> " " ^ document.uri) rechecked));
+    report_stale state documents
+  end
 
 let children (expression : Typed.expression) =
   let bodies clauses =

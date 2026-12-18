@@ -45,14 +45,19 @@ let request state method_ params =
 let open_document state params =
   let item = field "textDocument" params in
   let uri = string_field "uri" item in
+  let path = path_of_uri uri in
+  let previous =
+    Option.bind (Hashtbl.find_opt state.documents uri) (fun document ->
+        document.analysis)
+  in
   Hashtbl.replace state.documents uri
     {
       uri;
-      path = path_of_uri uri;
+      path;
       source = source_of (string_field "text" item);
       analysis = None;
     };
-  refresh state
+  refresh ~changed:path ?previous state
 
 let change_document state params =
   let uri = string_field "uri" (field "textDocument" params) in
@@ -66,15 +71,17 @@ let change_document state params =
   | Some document ->
       Hashtbl.replace state.documents uri
         { document with source = source_of text; analysis = None };
-      refresh state
+      refresh ~changed:document.path ?previous:document.analysis state
   | None -> raise (Invalid_params ("document is not open: " ^ uri))
 
 let close_document state params =
   let uri = string_field "uri" (field "textDocument" params) in
+  let closed = Hashtbl.find_opt state.documents uri in
   Hashtbl.remove state.documents uri;
+  Hashtbl.remove state.published uri;
   notify state "textDocument/publishDiagnostics"
     (Object [ ("uri", String uri); ("diagnostics", List []) ]);
-  refresh state
+  refresh ?changed:(Option.map (fun document -> document.path) closed) state
 
 let notification state method_ params =
   match method_ with
@@ -203,6 +210,7 @@ let serve input output =
       output;
       documents = Hashtbl.create 8;
       packages = Hashtbl.create 4;
+      published = Hashtbl.create 8;
       initialized = false;
       shut_down = false;
     }
