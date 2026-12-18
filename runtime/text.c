@@ -213,3 +213,18 @@ static V vx_text_from_scalar(V scalar) {
   }
   return vx_just(vx_text_of(b, (size_t)n));
 }
+
+static V vx_text_slice(V start, V stop, V text) {
+  int64_t from = vx_int(start), to = vx_int(stop);
+  if (from < 0 || to < from) return VX_ENUM(VX_TAG_NOTHING);
+  const unsigned char *s = (const unsigned char *)vx_txt(text)->bytes;
+  int64_t len = vx_txt(text)->len, i = 0, first = 0;
+  for (int64_t count = 0; count < to; count++) {
+    if (count == from) first = i;
+    if (i >= len) return VX_ENUM(VX_TAG_NOTHING);
+    do i++;
+    while (i < len && vx_is_continuation(s[i]));
+  }
+  if (from == to) first = i;
+  return vx_just(vx_text_of((const char *)s + first, (size_t)(i - first)));
+}

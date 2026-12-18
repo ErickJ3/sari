@@ -7,3 +7,5 @@ length : Text -> Int
 fold : (a -> Int -> a) -> a -> Text -> a
 
 from_scalar : Int -> Maybe Text
+
+slice : Int -> Int -> Text -> Maybe Text

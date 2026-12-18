@@ -60,6 +60,7 @@ let primitives =
     ("Text.length", ("vx_text_length", 1, true));
     ("Text.fold", ("vx_text_fold", 3, false));
     ("Text.from_scalar", ("vx_text_from_scalar", 1, true));
+    ("Text.slice", ("vx_text_slice", 3, true));
   ]
 
 let method_primitives =
