@@ -1,0 +1,37 @@
+corner : (Int, Int) -> Int
+corner (1, _) = 1
+corner (_, 2) = 2
+
+named : (Text, Bool) -> Int
+named ("", _) = 0
+named ("a", True) = 1
+named (_, False) = 2
+
+firsts : List Int -> Int
+firsts [1, _] = 1
+firsts [_, 2] = 2
+firsts [] = 0
+firsts [_] = 3
+firsts [0, 0] = 4
+
+shifted : (Int, Int) -> Int
+shifted (0, _) = 0
+shifted (_, 1) = 1
+shifted (2, 0) = 2
+
+shifted_witness : (Int, Int) -> Int
+shifted_witness (0, _) = 0
+shifted_witness (_, 1) = 1
+shifted_witness (2, 0) = 2
+shifted_witness (1, 0) = 3
+
+corner_witness : (Int, Int) -> Int
+corner_witness (1, _) = 1
+corner_witness (_, 2) = 2
+corner_witness (0, 0) = 3
+
+named_witness : (Text, Bool) -> Int
+named_witness ("", _) = 0
+named_witness ("a", True) = 1
+named_witness (_, False) = 2
+named_witness ("aa", True) = 3

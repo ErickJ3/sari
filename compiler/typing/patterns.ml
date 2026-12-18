@@ -1,12 +1,19 @@
 (* Coverage of a matrix of patterns. A row is the patterns of one case, left
    to right. Both questions, whether a row can match a value the rows above
    miss and which values no row matches, split the first column by
-   constructor and recurse on the arguments plus the remaining columns. *)
+   constructor and recurse on the arguments plus the remaining columns.
 
-type shape = Variant of string | Tuple | List | Literal of string
+   A list is empty or a head and a tail, so [a, b] is
+
+     Constructor (cons, [a; Constructor (cons, [b; Constructor (nil, [])])])
+
+   both with shape [List]: arity 0 for empty, 2 for a head and a tail. *)
+
+type literal = Int of int64 | Text of string
+type shape = Variant of string | Tuple | List | Literal of literal
 
 (* [siblings] lists every constructor of the type, or is [None] when there are
-   infinitely many: literals and list lengths. *)
+   infinitely many: literals. *)
 type constructor = {
   shape : shape;
   arity : int;
@@ -15,8 +22,17 @@ type constructor = {
 
 type t = Any | Constructor of constructor * t list
 
+let literal value =
+  Constructor ({ shape = Literal value; arity = 0; siblings = None }, [])
+
 let same left right = left.shape = right.shape && left.arity = right.arity
 let wildcards count = List.init count (fun _ -> Any)
+let list_siblings = Some [ (List, 0); (List, 2) ]
+let nil = Constructor ({ shape = List; arity = 0; siblings = list_siblings }, [])
+
+let cons head tail =
+  Constructor
+    ({ shape = List; arity = 2; siblings = list_siblings }, [ head; tail ])
 
 let specialize constructor rows =
   List.filter_map
@@ -82,20 +98,6 @@ let rec split count list =
         (first :: taken, left)
     | [] -> ([], [])
 
-(* The list patterns of a column match some lengths; the shortest length
-   they miss makes a clearer example than [_]. *)
-let shortest_list_missing heads =
-  match heads with
-  | { shape = List; _ } :: _ ->
-      let rec from length =
-        if List.exists (fun head -> head.arity = length) heads then
-          from (length + 1)
-        else length
-      in
-      let arity = from 0 in
-      Some { shape = List; arity; siblings = None }
-  | _ -> None
-
 (* Rows of patterns that no row of [rows] matches, [width] patterns each. *)
 let rec missing rows width =
   if width = 0 then if rows = [] then [ [] ] else []
@@ -103,16 +105,17 @@ let rec missing rows width =
     let heads = heads rows in
     match complete heads with
     | Some all ->
-        List.concat_map
-          (fun constructor ->
-            List.map
-              (fun row ->
-                let arguments, rest = split constructor.arity row in
-                Constructor (constructor, arguments) :: rest)
-              (missing
-                 (specialize constructor rows)
-                 (constructor.arity + width - 1)))
-          all
+        let missing_with constructor =
+          List.map
+            (fun row ->
+              let arguments, rest = split constructor.arity row in
+              Constructor (constructor, arguments) :: rest)
+            (missing
+               (specialize constructor rows)
+               (constructor.arity + width - 1))
+        in
+        if (List.hd all).shape = List then shortest_missing missing_with all
+        else List.concat_map missing_with all
     | None -> (
         match missing (default rows) (width - 1) with
         | [] -> []
@@ -127,15 +130,31 @@ let rec missing rows width =
                         :: row)
                       rows)
                   absent
-            | _ -> (
-                match shortest_list_missing heads with
-                | Some constructor ->
-                    List.map
-                      (fun row ->
-                        Constructor (constructor, wildcards constructor.arity)
-                        :: row)
-                      rows
-                | None -> List.map (fun row -> Any :: row) rows)))
+            | _ -> List.map (fun row -> unused heads :: row) rows))
+
+(* A value no head matches, so the example is one no case matches. *)
+and unused heads =
+  let used literal =
+    List.exists (fun head -> head.shape = Literal literal) heads
+  in
+  let rec first candidate n =
+    if used (candidate n) then first candidate (n + 1) else candidate n
+  in
+  match heads with
+  | { shape = Literal (Int _); _ } :: _ ->
+      literal (first (fun n -> Int (Int64.of_int n)) 0)
+  | { shape = Literal (Text _); _ } :: _ ->
+      literal (first (fun n -> Text (String.make n 'a')) 0)
+  | _ -> Any
+
+(* Empty comes before a head and a tail, so the first list that misses
+   anything is the shortest. *)
+and shortest_missing missing_with = function
+  | [] -> []
+  | constructor :: rest -> (
+      match missing_with constructor with
+      | [] -> shortest_missing missing_with rest
+      | rows -> rows)
 
 let rec show ?(nested = false) = function
   | Any -> "_"
@@ -147,9 +166,15 @@ let rec show ?(nested = false) = function
       if nested then "(" ^ text ^ ")" else text
   | Constructor ({ shape = Tuple; _ }, arguments) ->
       "(" ^ String.concat ", " (List.map show arguments) ^ ")"
-  | Constructor ({ shape = List; _ }, arguments) ->
-      "[" ^ String.concat ", " (List.map show arguments) ^ "]"
-  | Constructor ({ shape = Literal literal; _ }, _) -> literal
+  | Constructor ({ shape = List; _ }, _) as list ->
+      "[" ^ String.concat ", " (List.map show (elements list)) ^ "]"
+  | Constructor ({ shape = Literal (Int value); _ }, _) -> Int64.to_string value
+  | Constructor ({ shape = Literal (Text text); _ }, _) -> Ast.quote text
+
+(* A missing tail of [_] stands for every tail, the empty one included. *)
+and elements = function
+  | Constructor ({ shape = List; _ }, [ head; tail ]) -> head :: elements tail
+  | _ -> []
 
 let show_row = function
   | [ pattern ] -> show pattern
