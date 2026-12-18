@@ -427,6 +427,25 @@ let timer () =
     ( "elapsed",
       function1 (fun _ -> duration (Int (Int64.of_int (monotonic_millis ()))))
     );
+    ( "sleep",
+      function1 (fun span ->
+          Unix.sleepf (Int64.to_float (int (field span "millis")) /. 1000.);
+          Unit) );
+  ]
+
+(* A name with = or a zero byte would match the wrong entry of environ, or
+   be cut short, in runtime/handlers.c. *)
+let valid_variable name =
+  name <> "" && not (String.contains name '=' || String.contains name '\000')
+
+let env () =
+  [
+    ( "get",
+      function1 (fun name ->
+          let name = text name in
+          match if valid_variable name then Sys.getenv_opt name else None with
+          | Some value when String.is_valid_utf_8 value -> !just (Text value)
+          | _ -> !nothing) );
   ]
 
 (* One GET through runtime/http.c, the client native programs use. *)
@@ -456,6 +475,7 @@ let handlers =
     ("Console.Console", console);
     ("Clock.Clock", clock);
     ("Timer.Timer", timer);
+    ("Env.Env", env);
     ("Net.Net", net);
     ("Files.Files", files);
     ("Dirs.Dirs", dirs);

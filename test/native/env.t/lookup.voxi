@@ -1,0 +1,9 @@
+show : Maybe Text -> Text
+show (Just value) = "Just \"{value}\""
+show Nothing = "Nothing"
+
+look : Env, Console => Text -> ()
+look name = Console.print "{name}: {show (Env.get name)}"
+
+main : Env, Console => List Text -> ()
+main names = List.each look names

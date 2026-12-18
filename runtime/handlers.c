@@ -52,6 +52,33 @@ static V vx_timer_elapsed(V unit) {
   return vx_unary(VX_TAG_DURATION, vx_mkint(millis));
 }
 
+/* nanosleep leaves the time still to wait in [rest] when a signal cuts it
+   short, so the loop sleeps out the rest. */
+static V vx_timer_sleep(V span) {
+  int64_t millis = vx_int(VX_F(span, 0));
+  if (millis <= 0) return VX_UNIT;
+  struct timespec rest = {(time_t)(millis / 1000),
+                          (long)(millis % 1000) * 1000000};
+  while (nanosleep(&rest, &rest) == -1 && errno == EINTR) {
+  }
+  return VX_UNIT;
+}
+
+/* A name with = would match the value of another entry of environ: "A=B"
+   finds "B=x" in the entry "A=B=x". */
+static V vx_env_get(V name) {
+  vx_text *t = vx_txt(name);
+  size_t len = (size_t)t->len;
+  if (len == 0 || memchr(t->bytes, '=', len) || memchr(t->bytes, 0, len))
+    return VX_ENUM(VX_TAG_NOTHING);
+  const char *value = getenv(t->bytes);
+  if (!value) return VX_ENUM(VX_TAG_NOTHING);
+  size_t value_len = strlen(value);
+  if (!vx_valid_utf8((const unsigned char *)value, value_len))
+    return VX_ENUM(VX_TAG_NOTHING);
+  return vx_unary(VX_TAG_JUST, vx_text_of(value, value_len));
+}
+
 static V vx_files_problem(int error) {
   switch (error) {
   case ENOENT:
