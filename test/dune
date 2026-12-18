@@ -18,3 +18,7 @@
     ASAN_OPTIONS
     detect_leaks=0
     (system "VOXI=\"$PWD/%{bin:voxi}\" sh conformance/run.sh sh native.sh")))))
+
+(cram
+ (applies_to help)
+ (deps %{bin:voxi}))
