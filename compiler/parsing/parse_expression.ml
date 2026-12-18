@@ -119,7 +119,9 @@ and interpolation state source offset =
         "an interpolated expression cannot contain text";
       None
   | None -> (
-      let { Lexer.tokens; errors; _ } = Lexer.tokenize source in
+      let { Lexer.tokens; errors; _ } =
+        Lexer.tokenize ~path:state.path source
+      in
       let shift (span : Span.t) =
         { Span.start = span.start + offset; stop = span.stop + offset }
       in
@@ -130,13 +132,12 @@ and interpolation state source offset =
         errors;
       let inner =
         {
+          state with
           tokens =
             Array.of_list
               (List.map (fun (token, span) -> (token, shift span)) tokens);
           position = 0;
           last_stop = offset;
-          errors = state.errors;
-          wildcards = state.wildcards;
           end_of_input = "'}'";
         }
       in
@@ -226,6 +227,9 @@ and body state =
         report state last.span "a block must end with an expression"
     | _ -> ());
     finish state start (Block statements))
+  else if peek state = Newline || peek state = Dedent then
+    fail_shallow_block state
+      "expected an expression on this line, or an indented block"
   else expression state
 
 and statement state =

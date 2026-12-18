@@ -31,6 +31,20 @@ under it.
     |            ^^^^^^^
   [1]
 
+A broken block shows the misplaced line, then the line where its block starts.
+
+  $ printf 'f x =\n  when x is\n    0 -> 1\n   _ -> 2\n' > case.voxi
+  $ voxi --rich-errors parse case.voxi > /dev/null
+  case.voxi:4:4: expected this line at column 5, like the rest of its block, or at column 3 to close the block
+    |
+  4 |    _ -> 2
+    |    ^
+  case.voxi:3:5: note: the block starts here
+    |
+  3 |     0 -> 1
+    |     ^
+  [1]
+
 A span across lines is underlined to the end of its first line. The gutter
 widens with the line number.
 

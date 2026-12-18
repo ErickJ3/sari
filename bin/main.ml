@@ -29,7 +29,7 @@ let report_files files =
 let report path source errors = report_files [ (path, source, errors) ]
 
 let lex path source =
-  let { Lexer.tokens; errors; _ } = Lexer.tokenize source in
+  let { Lexer.tokens; errors; _ } = Lexer.tokenize ~path source in
   List.iter
     (fun (token, { Span.start; _ }) ->
       let line, column = Span.line_and_column source start in
@@ -38,7 +38,7 @@ let lex path source =
   report path source errors
 
 let parse path source =
-  let file, errors = Parser.parse source in
+  let file, errors = Parser.parse ~path source in
   print_string (Ast.show file);
   flush stdout;
   report path source errors
@@ -211,7 +211,7 @@ let build_arguments arguments =
     None arguments
 
 let format ~check path source =
-  match Formatter.format source with
+  match Formatter.format ~path source with
   | Error errors -> report path source errors
   | Ok formatted when not check ->
       print_string formatted;

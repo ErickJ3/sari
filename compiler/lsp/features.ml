@@ -513,7 +513,7 @@ let formatting state params =
   | None -> Json.Null
   | Some document -> (
       let { text; _ } = document.source in
-      match Formatter.format text with
+      match Formatter.format ~path:document.path text with
       | Ok formatted when formatted <> text ->
           List
             [

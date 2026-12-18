@@ -457,14 +457,14 @@ let use_items state imports =
     groups
 
 let comments source =
-  let { Lexer.comments; _ } = Lexer.tokenize source in
+  let { Lexer.comments; _ } = Lexer.tokenize ~path:"" source in
   List.map
     (fun (span : Span.t) ->
       String.trim (String.sub source span.start (span.stop - span.start)))
     comments
 
 let print source (file : file) =
-  let { Lexer.tokens; comments; _ } = Lexer.tokenize source in
+  let { Lexer.tokens; comments; _ } = Lexer.tokenize ~path:"" source in
   let state =
     {
       source;
@@ -486,12 +486,12 @@ let print source (file : file) =
 (* The output must parse to the same tree and keep every comment with its
    item. A failure
    here is a formatter bug, so the file is refused instead of changed. *)
-let format source =
-  match Parser.parse source with
+let format ~path source =
+  match Parser.parse ~path source with
   | _, (_ :: _ as errors) -> Error errors
   | file, [] ->
       let output = print source file in
-      let reparsed, errors = Parser.parse output in
+      let reparsed, errors = Parser.parse ~path output in
       if
         errors = []
         && Ast.show reparsed = Ast.show file
