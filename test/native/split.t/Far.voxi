@@ -1,0 +1,31 @@
+type Tree
+  = Leaf Int
+  | Node Tree Tree
+
+offset : Int -> Int -> Int
+offset k = \x -> x + k
+
+table : List Int
+table = List.map (\i -> i * i) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+even : Int -> Bool
+even 0 = True
+even n = odd (n - 1)
+
+odd : Int -> Bool
+odd 0 = False
+odd n = even (n - 1)
+
+weight : Tree -> Int
+weight (Leaf n) = n
+weight (Node a b) = both a b
+
+both : Tree -> Tree -> Int
+both a b = weight a + 2 * weight b
+
+mirror : Tree -> Tree
+mirror (Node a b) = Node (mirror b) (mirror a)
+mirror t = t
+
+twice : Tree -> Tree
+twice t = mirror (mirror t)

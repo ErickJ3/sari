@@ -1,6 +1,6 @@
-VX_DECL V vx_unreachable(void);
+VX_DECL V vx_unreachable(void) VX_NORETURN;
 VX_DECL void vx_keep_constant(V *slot);
-VX_DECL void vx_constant_cycle(const char *name);
+VX_DECL void vx_constant_cycle(const char *name) VX_NORETURN;
 VX_DECL int vx_valid_utf8(const unsigned char *s, size_t len);
 VX_DECL int vx_main(int argc, char **argv, V (*entry)(V));
 

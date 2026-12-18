@@ -45,9 +45,14 @@
 #ifdef VX_SINGLE_UNIT
 #define VX_DECL static
 #define VX_DEF static
+#define VX_NORETURN
 #else
 #define VX_DECL extern
 #define VX_DEF
+/* A one-unit build sees the bodies of the aborts and knows they never
+   return. A unit of a split build sees only these declarations, so they
+   say it, or the unit keeps a path after every stack check. */
+#define VX_NORETURN __attribute__((noreturn))
 #endif
 
 typedef uintptr_t V;
@@ -134,7 +139,7 @@ typedef struct {
 #define VX_FALSE VX_ENUM(VX_TAG_FALSE)
 #define VX_BOOL(c) ((c) ? VX_TRUE : VX_FALSE)
 #ifdef VX_DEBUG
-VX_DECL void vx_freed_use(const char *operation);
+VX_DECL void vx_freed_use(const char *operation) VX_NORETURN;
 static inline V vx_live_cell(V v) {
   if (((vx_header *)v)->rc < 0) vx_freed_use("field read");
   return v;
@@ -163,7 +168,8 @@ static inline int vx_is_ptr(V v) { return (v & 7) == 0; }
 /* Every generated function and recursive runtime routine checks the stack
    on entry: below [vx_stack_limit] it reports the overflow. */
 VX_DECL uintptr_t vx_stack_limit;
-VX_DECL void vx_stack_overflow(void) __attribute__((noinline, cold));
+VX_DECL void vx_stack_overflow(void)
+    __attribute__((noinline, cold)) VX_NORETURN;
 #define VX_CHECK_STACK()                                                       \
   do {                                                                         \
     if ((uintptr_t)__builtin_frame_address(0) < vx_stack_limit)               \

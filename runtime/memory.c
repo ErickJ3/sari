@@ -1,4 +1,4 @@
-VX_DECL void vx_abort(const char *message);
+VX_DECL void vx_abort(const char *message) VX_NORETURN;
 VX_DECL void vx_free(V v) __attribute__((noinline));
 
 static size_t vx_cell_size(vx_header *h) {

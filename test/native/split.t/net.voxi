@@ -1,0 +1,6 @@
+main : Net, Console => List Text -> ()
+main _ =
+  when Net.get "http://127.0.0.1:1/" is
+    Ok response -> Console.print "{response.code}"
+    Err Net.Timeout -> Console.print "Timeout"
+    Err (Net.Refused reason) -> Console.print "Refused {reason}"

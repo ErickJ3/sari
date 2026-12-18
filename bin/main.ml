@@ -260,6 +260,87 @@ let default_output path =
   | Some name -> name
   | None -> base ^ ".out"
 
+let build_one options modules ~main ~libraries ~output =
+  let c_file =
+    if options.emit_c then output ^ ".c" else Filename.temp_file "voxi" ".c"
+  in
+  Fun.protect
+    ~finally:(fun () -> if not options.emit_c then Sys.remove c_file)
+    (fun () ->
+      let c = Emit.c_program ~debug:options.debug modules ~main in
+      Out_channel.with_open_bin c_file (fun channel ->
+          Out_channel.output_string channel c);
+      Timings.measure "cc"
+        (Cc.compile ~libraries ~debug:options.debug ~c_file ~output))
+
+(* VOXI_UNITS=N, left out of --help: build the program as several C units
+   (runtime.h, owner.c and at most N units of generated code), compiled one
+   after another with the same CC and flags, then linked. With --emit-c the
+   units stay in OUT.units, next to the one-file OUT.c. Unset, the program
+   is one C file. *)
+let units () =
+  match Option.bind (Sys.getenv_opt "VOXI_UNITS") int_of_string_opt with
+  | Some n when n > 0 -> Some n
+  | _ -> None
+
+(* The files that a build with VOXI_UNITS and --emit-c writes into
+   OUT.units: runtime.h, then owner and unitN as .c and .o. *)
+let unit_file name =
+  let base = Filename.remove_extension name in
+  let numbered =
+    String.starts_with ~prefix:"unit" base
+    && Option.is_some
+         (int_of_string_opt (String.sub base 4 (String.length base - 4)))
+  in
+  name = "runtime.h"
+  || List.mem (Filename.extension name) [ ".c"; ".o" ]
+     && (base = "owner" || numbered)
+
+(* OUT.units of an earlier build, so that a smaller one leaves no stale
+   unit behind; [false] when it holds anything voxi did not write there. *)
+let clear_units directory =
+  (not (Sys.file_exists directory))
+  || Sys.is_directory directory
+     &&
+     let files = Sys.readdir directory in
+     Array.for_all unit_file files
+     &&
+     (Array.iter (fun file -> Sys.remove (Filename.concat directory file)) files;
+      true)
+
+let build_units options modules ~main ~libraries ~output ~count =
+  let files = Emit.c_units ~debug:options.debug ~count modules ~main in
+  let directory =
+    if options.emit_c then (
+      Out_channel.with_open_bin (output ^ ".c") (fun channel ->
+          Out_channel.output_string channel
+            (Emit.c_program ~debug:options.debug modules ~main));
+      let directory = output ^ ".units" in
+      if not (Sys.file_exists directory) then Sys.mkdir directory 0o755;
+      directory)
+    else Filename.temp_dir "voxi" ".units"
+  in
+  Fun.protect
+    ~finally:(fun () ->
+      if not options.emit_c then (
+        Array.iter
+          (fun file -> Sys.remove (Filename.concat directory file))
+          (Sys.readdir directory);
+        Sys.rmdir directory))
+    (fun () ->
+      List.iter
+        (fun (name, text) ->
+          Out_channel.with_open_bin (Filename.concat directory name)
+            (fun channel -> Out_channel.output_string channel text))
+        files;
+      Cc.compile_units ~libraries ~debug:options.debug ~directory
+        ~units:
+          (List.filter_map
+             (fun (name, _) ->
+               if Filename.check_suffix name ".c" then Some name else None)
+             files)
+        ~output ())
+
 let build_modules options path modules =
   match Emit.main_of modules with
   | None ->
@@ -281,24 +362,20 @@ let build_modules options path modules =
         | Some reason ->
             Printf.eprintf "voxi: cannot write %s: %s\n" output reason;
             1
+        | None
+          when options.emit_c
+               && Option.is_some (units ())
+               && not (clear_units (output ^ ".units")) ->
+            Printf.eprintf "voxi: %s.units holds files voxi did not write\n"
+              output;
+            1
         | None -> (
-            let c_file =
-              if options.emit_c then output ^ ".c"
-              else Filename.temp_file "voxi" ".c"
-            in
+            let libraries = if Emit.uses_net main then Emit.net_flags else [] in
             let result =
-              Fun.protect
-                ~finally:(fun () ->
-                  if not options.emit_c then Sys.remove c_file)
-                (fun () ->
-                  let c = Emit.c_program ~debug:options.debug modules ~main in
-                  Out_channel.with_open_bin c_file (fun channel ->
-                      Out_channel.output_string channel c);
-                  let libraries =
-                    if Emit.uses_net main then Emit.net_flags else []
-                  in
-                  Timings.measure "cc"
-                    (Cc.compile ~libraries ~debug:options.debug ~c_file ~output))
+              match units () with
+              | None -> build_one options modules ~main ~libraries ~output
+              | Some count ->
+                  build_units options modules ~main ~libraries ~output ~count
             in
             match result with
             | Ok () -> 0

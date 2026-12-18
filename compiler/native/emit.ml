@@ -213,20 +213,21 @@ let rec locals acc = function
 let kinds (f : fn) =
   List.map (fun p -> (p, List.assoc_opt p f.unboxed)) f.params
 
-let signature (f : fn) =
+(* [linkage] is "static " for a function only its own C unit calls. *)
+let signature ~linkage (f : fn) =
   let result = c_type f.returns in
   match (f.form, f.params) with
-  | Direct, [] -> Printf.sprintf "static %s %s(void)" result f.name
+  | Direct, [] -> Printf.sprintf "%s%s %s(void)" linkage result f.name
   | Direct, _ ->
-      Printf.sprintf "static %s %s(%s)" result f.name
+      Printf.sprintf "%s%s %s(%s)" linkage result f.name
         (String.concat ", "
            (List.map (fun (p, kind) -> c_type kind ^ " " ^ var p) (kinds f)))
   | Code, self :: _ ->
-      Printf.sprintf "static V %s(V %s, V *args)" f.name (var self)
+      Printf.sprintf "%sV %s(V %s, V *args)" linkage f.name (var self)
   | Code, [] -> invalid_arg "Emit.signature: a closure without self"
 
-let fn ~settled ~lent ~returns out (f : fn) =
-  Printf.bprintf out "%s {\n" (signature f);
+let fn ~settled ~lent ~returns ~linkage out (f : fn) =
+  Printf.bprintf out "%s {\n" (signature ~linkage f);
   (match (f.form, f.params) with
   | Code, _ :: params ->
       List.iteri
@@ -372,42 +373,68 @@ let configuration out ~debug ~net (lowered : Lower.output) fns =
        (fun name macro -> Printf.sprintf "VX_JOIN(%s, %s)" name macro)
        "vx_config" configured)
 
-let source ~debug ~net (lowered : Lower.output) fns =
-  let out = Buffer.create 65536 in
-  let settled = Ir.settled fns in
-  let returns = Ir.returns fns in
+type program = {
+  settled : string -> bool;
+  returns : string -> scalar option;
+  lent : (string, bool list) Hashtbl.t;
+  constants : (string * string) list;
+}
+
+let program (lowered : Lower.output) fns =
   let lent = Hashtbl.create 256 in
   List.iter
     (fun (f : fn) ->
       if f.borrowed <> [] then Hashtbl.replace lent f.name (Ir.borrows f))
     fns;
-  configuration out ~debug ~net lowered fns;
-  Buffer.add_string out "#define VX_SINGLE_UNIT 1\n";
-  Buffer.add_string out Runtime_source.header;
-  Buffer.add_string out Runtime_source.owner;
-  if net then (
-    Buffer.add_string out Runtime_source.net;
-    Buffer.add_char out '\n');
+  {
+    settled = Ir.settled fns;
+    returns = Ir.returns fns;
+    lent;
+    constants = lowered.constants;
+  }
+
+let definition { settled; lent; returns; _ } ~linkage out (f : fn) =
+  fn ~settled ~lent ~returns
+    ~linkage:(linkage (Partition.Function f.name))
+    out f;
+  if f.form = Direct then code_wrapper out f
+
+(* The C of [fns] and [statics] after the runtime: declarations, statics,
+   constants, then definitions. [linkage] gives each symbol its linkage. *)
+let body program ~linkage out fns statics =
   List.iter
     (fun (f : fn) ->
-      Printf.bprintf out "%s;\n" (signature f);
+      Printf.bprintf out "%s;\n"
+        (signature ~linkage:(linkage (Partition.Function f.name)) f);
       if f.form = Direct then
         Printf.bprintf out
           "static V %s_code(V self, V *a);\n\
-           static vx_closure %s_clo = {VX_STATIC(VX_CLOSURE), %s_code, %d};\n"
-          f.name f.name f.name (List.length f.params))
+           %svx_closure %s_clo = {VX_STATIC(VX_CLOSURE), %s_code, %d};\n"
+          f.name
+          (linkage (Closure_of f.name))
+          f.name f.name (List.length f.params))
     fns;
+  let defined = Hashtbl.create 256 in
+  List.iter (fun (f : fn) -> Hashtbl.replace defined f.name ()) fns;
+  let constants =
+    List.filter (fun (c, _) -> Hashtbl.mem defined c) program.constants
+  in
   List.iter
-    (fun (c, _) -> Printf.bprintf out "static V caf_%s(void);\n" c)
-    lowered.constants;
-  Buffer.add_string out lowered.statics;
+    (fun (c, _) ->
+      Printf.bprintf out "%sV caf_%s(void);\n" (linkage (Getter c)) c)
+    constants;
+  List.iter
+    (fun (s : static) ->
+      Printf.bprintf out "%s%s%s %s = %s;\n" s.code (linkage (Object s.name))
+        s.c_type s.name s.value)
+    statics;
   (* state: 0 not computed, 1 being computed, 2 computed. *)
   List.iter
     (fun (c, name) ->
       Printf.bprintf out
         "static V %s_value;\n\
          static int %s_state;\n\
-         static V caf_%s(void) {\n\
+         %sV caf_%s(void) {\n\
         \  if (%s_state == 1) vx_constant_cycle(%s);\n\
         \  if (%s_state == 0) {\n\
         \    %s_state = 1;\n\
@@ -418,20 +445,87 @@ let source ~debug ~net (lowered : Lower.output) fns =
         \  vx_dup(%s_value);\n\
         \  return %s_value;\n\
          }\n"
-        c c c c
+        c c (linkage (Getter c)) c c
         (Lower_state.c_string name)
         c c c
-        (run ~settled c (c ^ "()"))
+        (run ~settled:program.settled c (c ^ "()"))
         c c c c)
-    lowered.constants;
-  List.iter
-    (fun (f : fn) ->
-      fn ~settled ~lent ~returns out f;
-      if f.form = Direct then code_wrapper out f)
-    fns;
-  Buffer.add_string out
-    "int main(int argc, char **argv) { return vx_main(argc, argv, vx_program); }\n";
+    constants;
+  List.iter (definition program ~linkage out) fns;
+  if Hashtbl.mem defined "vx_program" then
+    Buffer.add_string out
+      "int main(int argc, char **argv) { return vx_main(argc, argv, \
+       vx_program); }\n"
+
+let source ~debug ~net (lowered : Lower.output) fns =
+  let out = Buffer.create 65536 in
+  configuration out ~debug ~net lowered fns;
+  Buffer.add_string out "#define VX_SINGLE_UNIT 1\n";
+  Buffer.add_string out Runtime_source.header;
+  Buffer.add_string out Runtime_source.owner;
+  if net then (
+    Buffer.add_string out Runtime_source.net;
+    Buffer.add_char out '\n');
+  body (program lowered fns)
+    ~linkage:(fun _ -> "static ")
+    out fns lowered.statics;
   Buffer.contents out
+
+(* The program as C units that compile apart and link together: the
+   shared runtime.h (the configuration, then the runtime's declarations),
+   owner.c (the runtime's state, for exactly one unit) and up to [count]
+   units of generated code, each declaring only what it names from the
+   others. A symbol that no other unit names stays static. *)
+let units ~debug ~net ~count (lowered : Lower.output) fns =
+  let header = Buffer.create 65536 in
+  configuration header ~debug ~net lowered fns;
+  Buffer.add_string header Runtime_source.header;
+  let owner = Buffer.create 65536 in
+  Buffer.add_string owner "#include \"runtime.h\"\n";
+  Buffer.add_string owner Runtime_source.owner;
+  if net then Buffer.add_string owner Runtime_source.net;
+  let program = program lowered fns in
+  let size f =
+    let out = Buffer.create 1024 in
+    definition program ~linkage:(fun _ -> "static ") out f;
+    Buffer.length out
+  in
+  let parts =
+    Partition.split ~units:count ~size
+      ~constants:(List.map fst lowered.constants)
+      lowered.statics fns
+  in
+  let exported = Hashtbl.create 256 in
+  List.iter
+    (fun (part : Partition.part) ->
+      List.iter (fun s -> Hashtbl.replace exported s ()) part.imports)
+    parts;
+  let linkage s = if Hashtbl.mem exported s then "" else "static " in
+  let fn_named = Hashtbl.create 256 and static_named = Hashtbl.create 64 in
+  List.iter (fun (f : fn) -> Hashtbl.replace fn_named f.name f) fns;
+  List.iter
+    (fun (s : static) -> Hashtbl.replace static_named s.name s)
+    lowered.statics;
+  let import out = function
+    | Partition.Function g ->
+        Printf.bprintf out "%s;\n"
+          (signature ~linkage:"" (Hashtbl.find fn_named g))
+    | Closure_of g -> Printf.bprintf out "extern vx_closure %s_clo;\n" g
+    | Getter c -> Printf.bprintf out "V caf_%s(void);\n" c
+    | Object s ->
+        let s = Hashtbl.find static_named s in
+        Printf.bprintf out "extern %s %s;\n" s.c_type s.name
+  in
+  ("runtime.h", Buffer.contents header)
+  :: ("owner.c", Buffer.contents owner)
+  :: List.mapi
+       (fun i (part : Partition.part) ->
+         let out = Buffer.create 65536 in
+         Buffer.add_string out "#include \"runtime.h\"\n";
+         List.iter (import out) part.imports;
+         body program ~linkage out part.fns part.statics;
+         (Printf.sprintf "unit%d.c" (i + 1), Buffer.contents out))
+       parts
 
 let main_of (modules : Typed.module_ list) =
   let root = List.hd modules in
@@ -451,14 +545,20 @@ let counted (lowered : Lower.output) =
   in
   Perceus.program ~fresh (Borrow.infer lowered.fns)
 
+let lowered modules ~main =
+  Timings.measure "lowering" (fun () ->
+      let lowered = Lower.program modules ~main in
+      (lowered, counted lowered))
+
 let c_program ~debug modules ~main =
-  let lowered, fns =
-    Timings.measure "lowering" (fun () ->
-        let lowered = Lower.program modules ~main in
-        (lowered, counted lowered))
-  in
+  let lowered, fns = lowered modules ~main in
   Timings.measure "emission" (fun () ->
       source ~debug ~net:(uses_net main) lowered fns)
+
+let c_units ~debug ~count modules ~main =
+  let lowered, fns = lowered modules ~main in
+  Timings.measure "emission" (fun () ->
+      units ~debug ~net:(uses_net main) ~count lowered fns)
 
 let own (lowered : Lower.output) fns =
   List.filteri

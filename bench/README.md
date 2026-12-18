@@ -95,3 +95,17 @@ The options are:
 `VOXI` names the compiler and `LSP_FRAME` the session driver. They default to `_build/default/bin/main.exe` and `_build/default/test/lsp/lsp_frame.exe`.
 
 `compile.t` runs `voxi check`, `voxi fmt --check` and `voxi run` on both generated inputs. It also checks the timing phases, build results and comparison with older files.
+
+## Split builds
+
+`VOXI_UNITS=N`, which `voxi --help` leaves out, makes `voxi build` write the program as several C units, compile them one after another with the same `CC` and flags, and link the objects. The units are `runtime.h`, which every other unit includes, `owner.c`, which holds the runtime's state, and at most `N` units of generated code. A unit keeps whole recursive groups and each closure with its code. It also keeps a loop with the short functions it calls, and a function with its only caller, as long as the group stays within a unit's share of the emitted C, or 32 KiB when the share is smaller. The units fill in program order, each up to an equal share of the emitted C. With `--emit-c`, `voxi build` also keeps the units in `OUT.units`, next to the one-file `OUT.c`.
+
+With `VOXI_TIMINGS=1`, each compile and the link print a `timing cc` line. Their sum is the sequential build; the slowest unit, plus the link, is what parallel compilers would take:
+
+```sh
+voxi=$PWD/_build/default/bin/main.exe
+sh bench/compile/generate.sh /tmp/gen 50 200
+cd /tmp/gen/package && VOXI_UNITS=4 VOXI_TIMINGS=1 "$voxi" build main.voxi -o demo
+```
+
+`bench/run.sh` passes `VOXI_UNITS` on to every build, so `VOXI_UNITS=4 sh bench/run.sh --no-interp --results DIR` measures the run time of split programs.

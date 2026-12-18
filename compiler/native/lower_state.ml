@@ -27,7 +27,7 @@ type program = {
   records : (string, int * string list) Hashtbl.t;
   tags : (string, int) Hashtbl.t;
   shapes : (string, shape) Hashtbl.t;
-  statics : Buffer.t;
+  mutable statics : static list;
   static_names : (string, string) Hashtbl.t;
   (* The class and type of each static dictionary, by its atom. *)
   instances : (string, string * string) Hashtbl.t;
@@ -157,8 +157,6 @@ let identifier text =
 let new_name p prefix hint =
   Printf.sprintf "%s%d_%s" prefix (fresh p) (identifier hint)
 
-let closure_of c = "(V)&" ^ c ^ "_clo"
-
 (* A C string literal; octal escapes keep every byte as it is. *)
 let c_string s =
   let buffer = Buffer.create (String.length s + 2) in
@@ -173,6 +171,9 @@ let c_string s =
   Buffer.add_char buffer '"';
   Buffer.contents buffer
 
+let address name = "(V)&" ^ name
+let closure_of c = address (c ^ "_clo")
+
 let static p key make =
   match Hashtbl.find_opt p.static_names key with
   | Some atom -> atom
@@ -181,7 +182,10 @@ let static p key make =
       Hashtbl.add p.static_names key atom;
       atom
 
-let define p format = Printf.ksprintf (Buffer.add_string p.statics) format
+let define p ?(code = "") ?(names = []) c_type name value =
+  p.statics <- { name; c_type; value; code; names } :: p.statics;
+  address name
+
 let int64_literal n = Printf.sprintf "(int64_t)%LuULL" n
 
 let int_atom p n =
@@ -195,10 +199,8 @@ let int_atom p n =
       static p
         ("int:" ^ Int64.to_string n)
         (fun () ->
-          let name = new_name p "int" "" in
-          define p "static vx_boxed_int %s = {VX_STATIC(VX_BOXED_INT), %s};\n"
-            name literal;
-          "(V)&" ^ name)
+          define p "vx_boxed_int" (new_name p "int" "")
+            (Printf.sprintf "{VX_STATIC(VX_BOXED_INT), %s}" literal))
   in
   Hashtbl.replace p.literals atom literal;
   Static atom
@@ -208,36 +210,35 @@ let float_atom p x =
     (static p
        ("float:" ^ Printf.sprintf "%h" x)
        (fun () ->
-         let name = new_name p "float" "" in
          let literal =
            if Float.is_nan x then "NAN"
            else if x = Float.infinity then "INFINITY"
            else if x = Float.neg_infinity then "-INFINITY"
            else Printf.sprintf "%h" x
          in
-         define p "static vx_float %s = {VX_STATIC(VX_FLOAT), %s};\n" name
-           literal;
-         Hashtbl.replace p.literals ("(V)&" ^ name) literal;
-         "(V)&" ^ name))
+         let atom =
+           define p "vx_float" (new_name p "float" "")
+             (Printf.sprintf "{VX_STATIC(VX_FLOAT), %s}" literal)
+         in
+         Hashtbl.replace p.literals atom literal;
+         atom))
 
 let text_atom p s =
   Static
     (static p ("text:" ^ s) (fun () ->
-         let name = new_name p "text" "" in
-         define p "static vx_text %s = {VX_STATIC(VX_TEXT), %d, %s};\n" name
-           (String.length s) (c_string s);
-         "(V)&" ^ name))
+         define p "vx_text" (new_name p "text" "")
+           (Printf.sprintf "{VX_STATIC(VX_TEXT), %d, %s}" (String.length s)
+              (c_string s))))
 
 let static_closure p key arity code =
   static p key (fun () ->
       let name = new_name p "closure" key in
       define p
-        "static V %s_code(V self, V *a) {\n\
-        \  (void)self;\n\
-         %s}\n\
-         static vx_closure %s = {VX_STATIC(VX_CLOSURE), %s_code, %d};\n"
-        name code name name arity;
-      "(V)&" ^ name)
+        ~code:
+          (Printf.sprintf
+             "static V %s_code(V self, V *a) {\n  (void)self;\n%s}\n" name code)
+        "vx_closure" name
+        (Printf.sprintf "{VX_STATIC(VX_CLOSURE), %s_code, %d}" name arity))
 
 let arguments count = List.init count (Printf.sprintf "a[%d]")
 
@@ -270,13 +271,12 @@ let field_closure p index =
 
 let static_object p key fields =
   static p key (fun () ->
-      let name = new_name p "object" key in
-      define p
-        "static struct { vx_header h; V f[%d]; } %s = {VX_STATIC(VX_CON), {%s}};\n"
-        (max 1 (List.length fields))
-        name
-        (String.concat ", " (if fields = [] then [ "0" ] else fields));
-      "(V)&" ^ name)
+      define p ~names:fields
+        (Printf.sprintf "struct { vx_header h; V f[%d]; }"
+           (max 1 (List.length fields)))
+        (new_name p "object" key)
+        (Printf.sprintf "{VX_STATIC(VX_CON), {%s}}"
+           (String.concat ", " (if fields = [] then [ "0" ] else fields))))
 
 let short name =
   match String.rindex_opt name '.' with

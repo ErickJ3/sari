@@ -8,4 +8,13 @@ val compile :
   unit ->
   (unit, failure) result
 
+val compile_units :
+  ?libraries:string list ->
+  debug:bool ->
+  directory:string ->
+  units:string list ->
+  output:string ->
+  unit ->
+  (unit, failure) result
+
 val unwritable : string -> string option

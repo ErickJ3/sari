@@ -2,7 +2,7 @@ val missing : Typed.module_ list -> string list
 
 type output = {
   fns : Ir.fn list;
-  statics : string;
+  statics : Ir.static list;
   constants : (string * string) list;
   widest : int;
   tags : (string, int) Hashtbl.t;
