@@ -7,6 +7,8 @@ set -eu
 
 usage() {
   echo "usage: sh bench/compile/run.sh [--results DIR] [--modules N] [--lines N]" >&2
+  echo "Builds report C compiler jobs (1), cc seconds including linking, peak RSS" >&2
+  echo "in KiB when available, executable bytes (exe_bytes) and cksum of stdout." >&2
   exit 2
 }
 
@@ -43,28 +45,42 @@ other_leaf=Lib/M$((modules - 1)).voxi
 
 if /usr/bin/time -l true >/dev/null 2>&1; then
   time_flag=-l
-else
+elif /usr/bin/time -v true >/dev/null 2>&1; then
   time_flag=-v
+else
+  time_flag=
 fi
 
-# Runs a voxi command in the package with VOXI_TIMINGS set and prints one row:
-# CASE, voxi's total seconds, the peak resident set size in KiB of voxi and
-# the C compiler it ran, voxi's peak heap in MiB, the seconds of each phase,
-# the programs loaded and the bytes of C emitted.
+timed_voxi() {
+  set -- "$VOXI" "$@"
+  if [ -n "$time_flag" ]; then set -- /usr/bin/time "$time_flag" "$@"; fi
+  LC_ALL=C VOXI_TIMINGS=1 "$@"
+}
+
 measure() {
   name=$1
   shift
-  (cd "$package" && VOXI_TIMINGS=1 /usr/bin/time $time_flag "$VOXI" "$@") \
+  (cd "$package" && timed_voxi "$@") \
     >"$work/out" 2>"$work/err" || {
     cat "$work/err" >&2
     fail "$name: voxi $* failed"
   }
   c_bytes=-
-  if [ -f "$work/emitted.c" ]; then
+  jobs=-
+  exe_bytes=-
+  checksum=-
+  if [ "$1" = build ]; then
+    jobs=1
     c_bytes=$(wc -c <"$work/emitted.c" | tr -d ' ')
-    rm -f "$work/emitted.c"
+    exe_bytes=$(wc -c <"$work/emitted" | tr -d ' ')
+    "$work/emitted" >"$work/stdout" || fail "$name: executable failed"
+    checksum=$(cksum <"$work/stdout")
+    checksum=${checksum%% *}
+    rm "$work/emitted.c" "$work/emitted"
   fi
-  awk -v name="$name" -v c_bytes="$c_bytes" '
+  awk -v name="$name" -v c_bytes="$c_bytes" -v jobs="$jobs" \
+      -v exe_bytes="$exe_bytes" -v checksum="$checksum" '
+    BEGIN { kib = "-" }
     /maximum resident set size/ { kib = int($1 / 1024) }
     /Maximum resident set size/ { kib = $NF }
     $1 == "timing" && $2 == "total" { total = $3 }
@@ -75,9 +91,9 @@ measure() {
     }
     function get(p) { return p in phase ? phase[p] : "-" }
     END {
-      printf "%-13s %8s %8s %6s %8s %8s %8s %8s %8s %6s %9s\n", name, total,
+      printf "%-13s %8s %8s %6s %8s %8s %8s %8s %8s %6s %9s %4s %9s %10s\n", name, total,
         kib, heap, get("loading"), get("typing"), get("lowering"),
-        get("emission"), get("cc"), loads, c_bytes
+        get("emission"), get("cc"), loads, c_bytes, jobs, exe_bytes, checksum
     }' "$work/err"
 }
 
@@ -183,12 +199,13 @@ echo "package of $modules modules" >&2
   echo "package  $modules modules of $lines lines, $(cat "$package"/*.voxi "$package"/Lib/*.voxi | wc -l | tr -d ' ') lines in all"
   echo
   echo "Seconds are the total that VOXI_TIMINGS reports, the best of 3 runs except"
-  echo "check-cold. Memory is the peak resident set size in KiB of voxi and the C"
-  echo "compiler, and heap the peak heap of voxi in MiB. Each phase is in seconds;"
-  echo "loads counts the programs loaded, and c_bytes the size of the emitted C."
+  echo "check-cold. kib is peak RSS from /usr/bin/time when available. heap is"
+  echo "voxi's peak heap in MiB. Phase times are in seconds. cc includes linking."
+  echo "loads counts programs loaded and jobs counts C compiler jobs. c_bytes and"
+  echo "exe_bytes measure emitted C and executable size. checksum is cksum of stdout."
   echo
-  printf '%-13s %8s %8s %6s %8s %8s %8s %8s %8s %6s %9s\n' case seconds kib heap \
-    loading typing lowering emission cc loads c_bytes
+  printf '%-13s %8s %8s %6s %8s %8s %8s %8s %8s %6s %9s %4s %9s %10s\n' \
+    case seconds kib heap loading typing lowering emission cc loads c_bytes jobs exe_bytes checksum
   cases
   echo
   echo "LSP refreshes, the best of 3 sessions: documents rechecked of those open."
@@ -220,7 +237,7 @@ echo
 awk '
   FNR == 1 { file++; section = "" }
   $1 == "case" || $1 == "event" { section = $1; next }
-  section == "case" && NF == 11 {
+  section == "case" && (NF == 11 || NF == 14) {
     if (file == 1) { seconds[$1] = $2; kib[$1] = $3; c[$1] = $11; next }
     if (!($1 in seconds)) next
     printf "%-13s %8s %8s %8s\n", $1, ratio(seconds[$1], $2), ratio(kib[$1], $3),
@@ -232,6 +249,6 @@ awk '
     if (!lsp_header++) printf "\n%-13s %8s %10s\n", "event", "time", "rechecked"
     printf "%-13s %8s %10s\n", $1, ratio(lsp[$1], $4), rechecked[$1] " -> " $2
   }
-  function ratio(old, new) { return old > 0 ? sprintf("%.2f", new / old) : "-" }
+  function ratio(old, new) { return old > 0 && new != "-" ? sprintf("%.2f", new / old) : "-" }
   BEGIN { printf "%-13s %8s %8s %8s\n", "case", "time", "memory", "c size" }
 ' "$previous" "$file"
