@@ -294,6 +294,42 @@ a: once
 a: b: twice
 ```
 
+## Let a function check one URL
+
+The link checker in [examples/links.voxi](examples/links.voxi) uses `Net` and `Timer` to check any URL. Suppose several functions only need to check the same site. Give them a `Probe` with one operation, `inspect`. The caller chooses the URL when it builds the handler.
+
+Copy `examples/links.voxi` to `Links.voxi` in a fresh directory. Save this as `probe.voxi` beside it and run `voxi run probe.voxi`.
+
+```voxi probe.voxi
+use Links
+
+capability Probe
+  inspect : () -> Links.Status
+
+target : Net, Timer => Text -> Probe
+target url =
+  Probe where
+    inspect () = (Links.check url).status
+
+healthy : Probe => () -> Bool
+healthy () =
+  when Probe.inspect () is
+    Links.Alive _ _ -> True
+    Links.Dead _ -> False
+
+main : Console => List Text -> ()
+main _ =
+  with Net.offline, Timer.fixed 0
+  with target "https://example.org"
+  Console.print (if healthy () then "up" else "down")
+```
+
+```text
+down
+```
+
+`target` captures the URL and the two handlers in scope. Here `Net.offline` makes the check fail without sending a request. `healthy` can call `Probe.inspect ()`, but it cannot choose another URL or call `Net.get` or `Timer.sleep` directly.
+
 ## Capture bindings in a function
 
 A lambda or a local equation can use any name in scope where it is written. It keeps the value that name had there, wherever it is called later. `scaler` returns a lambda that keeps `factor`, and `add_rate` keeps the `rate` of `main`:
