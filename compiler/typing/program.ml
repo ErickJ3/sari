@@ -164,6 +164,7 @@ let check_module g (env : Resolve.env) : Typed.module_ =
               (Typed.Test
                  {
                    description = description.value;
+                   span = description.span;
                    body =
                      checked g env [] (fun st -> check st no_scope body T.bool);
                  })

@@ -65,20 +65,22 @@ let program path source =
 let check path source =
   match program path source with Ok _ -> 0 | Error status -> status
 
-(* Each source is checked as its own program, so a module several of them load
-   comes back once per program. Its errors are the same each time except for
-   an import cycle, which each program reports at the import that closes it
-   from its own root: a cycle is kept from the first source, in path order,
-   that finds it. The package's own modules come in path order, then the
-   modules of other packages as they were first loaded. *)
+(* The status and the checked program of each source. Each source is checked
+   as its own program, so a module several of them load comes back once per
+   program. Its errors are the same each time except for an import cycle,
+   which each program reports at the import that closes it from its own root:
+   a cycle is kept from the first source, in path order, that finds it. The
+   package's own modules come in path order, then the modules of other
+   packages as they were first loaded. *)
 let check_package root =
   match Package.packages root with
   | Error message ->
       prerr_endline ("voxi: " ^ message);
-      1
+      (1, [])
   | Ok packages ->
       let entry = Filename.concat root "main.voxi" in
       let files = Hashtbl.create 16 and loaded = ref [] and status = ref 0 in
+      let programs = ref [] in
       let cycles = Hashtbl.create 4 in
       let fresh path (diagnostic : Diagnostic.t) =
         match Loader.cycle diagnostic.message with
@@ -114,27 +116,30 @@ let check_package root =
               prerr_endline ("voxi: " ^ message);
               status := 1
           | source ->
-              List.iter keep
-                (Program.program ~packages ~root ~entry:(path = entry) path
-                   source)
-                  .files)
+              let result =
+                Program.program ~packages ~root ~entry:(path = entry) path
+                  source
+              in
+              List.iter keep result.files;
+              programs := (path, source, result.modules) :: !programs)
         sources;
       let others =
         List.filter (fun path -> not (List.mem path sources)) (List.rev !loaded)
       in
       let order = List.filter (Hashtbl.mem files) sources @ others in
-      max !status (report_files (List.map (Hashtbl.find files) order))
+      ( max !status (report_files (List.map (Hashtbl.find files) order)),
+        List.rev !programs )
 
 let check_directory directory =
   match Package.enclosing directory with
   | None ->
       prerr_endline ("voxi: " ^ directory ^ " is not inside a package");
-      1
+      (1, [])
   | Some root -> (
       try check_package root
       with Sys_error message ->
         prerr_endline ("voxi: " ^ message);
-        1)
+        (1, []))
 
 (* The package that encloses the current directory, or the current directory,
    whose missing manifest is then the error. *)
@@ -186,20 +191,73 @@ let run_program arguments path source =
   | exception Eval.Constant_cycle name ->
       aborted ("constant " ^ name ^ " depends on itself")
 
-let test path source =
-  let results =
-    List.map
-      (fun (name, body) ->
-        let passed =
-          try body () with Stack_overflow | Eval.Constant_cycle _ -> false
-        in
-        print_endline ((if passed then "ok " else "FAIL ") ^ name);
-        passed)
-      (Eval.tests (checked path source))
+type test_options = { filter : string option; list : bool }
+
+let test_arguments arguments =
+  let rec go options path = function
+    | "--filter" :: text :: rest ->
+        go { options with filter = Some text } path rest
+    | "--list" :: rest -> go { options with list = true } path rest
+    | target :: rest
+      when path = None && not (String.starts_with ~prefix:"-" target) ->
+        go options (Some target) rest
+    | [] -> Option.map (fun path -> (options, path)) path
+    | _ -> None
   in
-  let failed = List.length (List.filter not results) in
-  Printf.printf "%d passed, %d failed\n" (List.length results - failed) failed;
-  if failed = 0 then 0 else 1
+  go { filter = None; list = false } None arguments
+
+let contains ~part text =
+  let length = String.length part in
+  List.exists
+    (fun start -> String.sub text start length = part)
+    (List.init (max 0 (String.length text - length + 1)) Fun.id)
+
+(* [programs] holds the path, source and checked modules of each file whose
+   own tests run, in order. *)
+let test options programs =
+  let selected =
+    List.concat_map
+      (fun (path, source, modules) ->
+        List.filter_map
+          (fun (name, (span : Span.t), run) ->
+            let line = fst (Span.line_and_column source span.start) in
+            match options.filter with
+            | Some part when not (contains ~part name) -> None
+            | _ -> Some (Printf.sprintf "%s:%d %s" path line name, name, run))
+          (Eval.tests modules))
+      programs
+  in
+  match (selected, options) with
+  | [], { filter = Some part; _ } ->
+      prerr_endline ("voxi: no test name contains \"" ^ part ^ "\"");
+      1
+  | _, { list = true; _ } ->
+      List.iter (fun (place, _, _) -> print_endline place) selected;
+      0
+  | _ ->
+      let failed =
+        List.fold_left
+          (fun failed (place, name, run) ->
+            match
+              try run ()
+              with Stack_overflow | Eval.Constant_cycle _ -> Eval.Failed
+            with
+            | Eval.Passed ->
+                print_endline ("ok " ^ name);
+                failed
+            | Failed ->
+                print_endline ("FAIL " ^ place);
+                failed + 1
+            | Unequal (left, right) ->
+                Printf.printf "FAIL %s\n  left:  %s\n  right: %s\n" place left
+                  right;
+                failed + 1)
+          0 selected
+      in
+      Printf.printf "%d passed, %d failed\n"
+        (List.length selected - failed)
+        failed;
+      if failed = 0 then 0 else 1
 
 type build_options = {
   emit_c : bool;
@@ -369,7 +427,8 @@ let help =
   check FILE                   type-check FILE and every module it uses
   check DIR                    type-check every source of the package of DIR
   run FILE [ARGS...]           run the main of FILE on the interpreter
-  test FILE                    run the tests of FILE
+  test [FLAGS] FILE            run the tests of FILE
+  test [FLAGS] DIR             run the tests of the package of DIR
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
   fmt FILE                     print FILE in the canonical layout
   fmt --check FILE|DIR         list FILE or the package sources not formatted
@@ -387,6 +446,8 @@ Errors show their source line and an underline when standard error is a
 terminal, one line each otherwise; --rich-errors or --short-errors before the
 command forces either form.
 
+Test flags: --filter TEXT runs only the tests whose name contains TEXT, and
+--list prints the selected tests as FILE:LINE NAME without running them.
 Build flags: --debug checks memory at run time, --emit-c keeps the C file,
 --emit-ir and --emit-rc print the intermediate code and stop.
 The C compiler is $CC, or cc when CC is not set.
@@ -418,7 +479,7 @@ let () =
   | [ "lex"; path ] -> run lex path
   | [ "parse"; path ] -> run parse path
   | [ "check"; path ] when Sys.file_exists path && Sys.is_directory path ->
-      exit (check_directory path)
+      exit (fst (check_directory path))
   | [ "check"; path ] -> run check path
   | [ "fetch" ] -> exit (package_command (Package.fetch (current_package ())))
   | [ "fetch"; "--locked" ] ->
@@ -434,7 +495,18 @@ let () =
   | [ "fmt"; "--check"; path ] -> exit (format_in_place Check path)
   | [ "fmt"; "--write"; path ] -> exit (format_in_place Write path)
   | [ "fmt"; path ] -> run format path
-  | [ "test"; path ] -> run test path
+  | "test" :: arguments when Option.is_some (test_arguments arguments) ->
+      let options, path = Option.get (test_arguments arguments) in
+      if Sys.file_exists path && Sys.is_directory path then
+        exit
+          (match check_directory path with
+          | 0, programs -> test options programs
+          | status, _ -> status)
+      else
+        run
+          (fun path source ->
+            test options [ (path, source, checked path source) ])
+          path
   | "run" :: path :: arguments -> run (run_program arguments) path
   | "build" :: arguments when Option.is_some (build_arguments arguments) ->
       let options, path = Option.get (build_arguments arguments) in
@@ -448,9 +520,10 @@ let () =
       exit (Server.serve stdin stdout)
   | _ ->
       prerr_endline
-        "usage: voxi (lex | parse | check | fmt | test) FILE | voxi check DIR \
-         | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] \
-         | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o \
-         OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi \
-         init NAME | voxi lsp";
+        "usage: voxi (lex | parse | check | fmt) FILE | voxi check DIR | voxi \
+         test [--filter TEXT] [--list] (FILE | DIR) | voxi fmt (--check | \
+         --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build \
+         [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi \
+         fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | \
+         voxi lsp";
       exit 2

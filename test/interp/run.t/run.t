@@ -44,7 +44,9 @@ A run that exhausts the stack is aborted with exit 2, after what it printed.
 
   $ voxi test hello.voxi
   ok passes
-  FAIL fails
+  FAIL hello.voxi:7 fails
+    left:  2
+    right: 3
   1 passed, 1 failed
   [1]
 
@@ -61,7 +63,7 @@ A test that exhausts the stack fails, and the others still run.
 
   $ voxi test deep.voxi
   ok before
-  FAIL overflows
+  FAIL deep.voxi:6 overflows
   ok after
   2 passed, 1 failed
   [1]

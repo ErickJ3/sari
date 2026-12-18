@@ -114,7 +114,7 @@ type declaration =
     }
   | Type of { name : id; constructors : constructor list }
   | Capability of { name : id; operations : string list }
-  | Test of { description : string; body : expression }
+  | Test of { description : string; span : Span.t; body : expression }
 
 (* [names] has the type of each name that is not an expression: a variable
    of a pattern, the name of an equation, a field of an update, and a
