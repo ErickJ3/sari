@@ -54,6 +54,29 @@ the real Net handler links libcurl.
 
   $ voxi build --debug get.voxi && ./get "$@" | diff interpreted - && echo same
   same
+
+`examples/links.voxi` prints one tab-separated line per URL: the code and
+the time a response took, or DEAD and the reason. Any response is alive, a
+404 included, and the command exits 0; a timeout or an untrusted
+certificate is dead, and it exits 1. The times and ports vary, so
+they are shown as N and PORT.
+
+  $ voxi build ../../examples/links.voxi
+  $ for links in "voxi run ../../examples/links.voxi" ./links; do
+  >   $links $base/ok $base/missing > alive; echo "exit $?"
+  >   $links $base/slow https://127.0.0.1:$https/ok > dead; echo "exit $?"
+  >   cat alive dead | sed -E "s/[0-9]+ ms$/N ms/; s/:($http|$https)\//:PORT\//"
+  > done > both; sed -n 1,8p both
+  exit 0
+  exit 1
+  http://127.0.0.1:PORT/ok	200	N ms
+  http://127.0.0.1:PORT/missing	404	N ms
+  2 alive, 0 dead
+  http://127.0.0.1:PORT/slow	DEAD	timeout
+  https://127.0.0.1:PORT/ok	DEAD	certificate not trusted
+  0 alive, 2 dead
+  $ sed -n 1,8p both > interpreted; sed -n 9,16p both | diff interpreted - && echo same
+  same
   $ kill $server; wait $server 2>/dev/null
   [143]
 

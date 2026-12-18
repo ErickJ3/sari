@@ -104,8 +104,9 @@ is dead.
   $ for example in ../../../examples/*.voxi; do grep -q '^main ' $example && voxi build $example; done; ls links
   links
   $ ./links http://127.0.0.1:1/
-  http://127.0.0.1:1/  DEAD  connection refused
+  http://127.0.0.1:1/	DEAD	connection refused
   0 alive, 1 dead
+  [1]
 
 `config.voxi` reads a host and port from a file, and reports a malformed
 port or line.
