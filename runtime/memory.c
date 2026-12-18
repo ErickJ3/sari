@@ -1,7 +1,6 @@
 static size_t vx_cell_size(vx_header *h) {
-  switch (h->kind) {
-  case VX_CON:
-    return sizeof(vx_obj) + h->count * sizeof(V);
+  if (vx_is_con(h)) return sizeof(vx_obj) + h->count * sizeof(V);
+  switch (h->tag) {
   case VX_CLOSURE:
     return sizeof(vx_closure) + h->count * sizeof(V);
   case VX_BOXED_INT:
@@ -65,10 +64,10 @@ static void vx_poison(vx_header *h) {
 static void *vx_pool[VX_POOL_WORDS + 1];
 #endif
 
-static void *vx_malloc(size_t size, int kind) {
+static void *vx_malloc(size_t size, int tag) {
 #ifdef VX_POOL_WORDS
   size_t words = size / sizeof(V);
-  if (kind != VX_TEXT && words <= VX_POOL_WORDS && vx_pool[words]) {
+  if (tag != VX_TEXT && words <= VX_POOL_WORDS && vx_pool[words]) {
     void *p = vx_pool[words];
     memcpy(&vx_pool[words], p, sizeof(void *));
     return p;
@@ -84,7 +83,7 @@ static void vx_release(void *p) {
   VX_IN_DEBUG(vx_live--; vx_poison(p); return);
 #ifdef VX_POOL_WORDS
   vx_header *h = p;
-  if (h->kind != VX_TEXT) {
+  if (h->tag != VX_TEXT) {
     size_t words = vx_cell_size(h) / sizeof(V);
     if (words <= VX_POOL_WORDS) {
       *(void **)p = vx_pool[words];
@@ -96,12 +95,11 @@ static void vx_release(void *p) {
   free(p);
 }
 
-static void *vx_alloc(size_t size, int kind, int count, int tag) {
-  vx_header *h = vx_malloc(size, kind);
+static void *vx_alloc(size_t size, int tag, int count) {
+  vx_header *h = vx_malloc(size, tag);
   h->rc = 1;
-  h->kind = (uint8_t)kind;
-  h->count = (uint32_t)count;
-  h->tag = (uint32_t)tag;
+  h->tag = (uint16_t)tag;
+  h->count = (uint16_t)count;
   return h;
 }
 
@@ -135,9 +133,9 @@ __attribute__((noinline)) static void vx_free(V v) {
   while (vx_dead_len > base) {
     V o = vx_dead[--vx_dead_len];
     vx_header *h = (vx_header *)o;
-    if (h->kind == VX_CON)
+    if (vx_is_con(h))
       for (int i = 0; i < h->count; i++) vx_drop_child(VX_F(o, i));
-    else if (h->kind == VX_CLOSURE)
+    else if (h->tag == VX_CLOSURE)
       for (int i = 0; i < h->count; i++) vx_drop_child(VX_FREE(o, i));
     vx_release(h);
   }
@@ -203,11 +201,10 @@ static V vx_con(V token, int tag, int count) {
     VX_IN_DEBUG(vx_reused++);
     h = (vx_header *)token;
     h->rc = 1;
-    h->kind = VX_CON;
-    h->count = (uint32_t)count;
-    h->tag = (uint32_t)tag;
+    h->tag = (uint16_t)tag;
+    h->count = (uint16_t)count;
   } else
-    h = vx_alloc(sizeof(vx_obj) + count * sizeof(V), VX_CON, count, tag);
+    h = vx_alloc(sizeof(vx_obj) + count * sizeof(V), tag, count);
   return (V)h;
 }
 
@@ -219,7 +216,7 @@ static V vx_just(V v) {
 
 static V vx_closure_new(vx_code code, int arity, int count) {
   vx_closure *c =
-      vx_alloc(sizeof(vx_closure) + count * sizeof(V), VX_CLOSURE, count, 0);
+      vx_alloc(sizeof(vx_closure) + count * sizeof(V), VX_CLOSURE, count);
   c->code = code;
   c->arity = arity;
   return (V)c;

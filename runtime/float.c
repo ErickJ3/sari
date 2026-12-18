@@ -1,5 +1,5 @@
 static V vx_mkfloat(double d) {
-  vx_float *f = vx_alloc(sizeof(vx_float), VX_FLOAT, 0, 0);
+  vx_float *f = vx_alloc(sizeof(vx_float), VX_FLOAT, 0);
   f->d = d;
   return (V)f;
 }

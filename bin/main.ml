@@ -111,8 +111,7 @@ let default_output path =
   | Some name -> name
   | None -> base ^ ".out"
 
-let build options path source =
-  let modules = checked path source in
+let build_modules options path modules =
   match Emit.main_of modules with
   | None ->
       prerr_endline (path ^ ": no main to build");
@@ -143,9 +142,9 @@ let build options path source =
                 ~finally:(fun () ->
                   if not options.emit_c then Sys.remove c_file)
                 (fun () ->
+                  let c = Emit.c_program ~debug:options.debug modules ~main in
                   Out_channel.with_open_bin c_file (fun channel ->
-                      Out_channel.output_string channel
-                        (Emit.c_program ~debug:options.debug modules ~main));
+                      Out_channel.output_string channel c);
                   Cc.compile ~c_file ~output)
             in
             match result with
@@ -158,6 +157,15 @@ let build options path source =
                   "voxi: internal error: the C compiler failed on the \
                    generated code";
                 2))
+
+let build options path source =
+  let modules = checked path source in
+  match build_modules options path modules with
+  | status -> status
+  | exception Lower.Too_large message ->
+      Printf.eprintf "voxi: the native backend cannot build %s: %s\n" path
+        message;
+      1
 
 let build_arguments arguments =
   let rec go options path = function

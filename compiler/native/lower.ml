@@ -51,6 +51,36 @@ let missing (modules : Typed.module_ list) =
       | _ -> [])
     declarations
 
+exception Too_large of string
+
+(* The cell header keeps the tag and the field count in 16 bits each, and
+   the tags from 0xFFFC up mark the cells that are not constructors. *)
+let tag_limit = 0xFFFC
+let field_limit = 0xFFFF
+let too_large fmt = Printf.ksprintf (fun s -> raise (Too_large s)) fmt
+
+let check_cells (f : fn) =
+  let check count =
+    if count > field_limit then
+      too_large "%s builds a cell of %d values; a cell holds at most %d" f.name
+        count field_limit
+  in
+  let rec go = function
+    | Let (_, rhs, e) ->
+        (match rhs with
+        | Alloc { args = values; _ } | Closure { captures = values; _ } ->
+            check (List.length values)
+        | _ -> ());
+        go e
+    | Dup (_, e) | Drop (_, e) | Drop_taken (_, _, e) | Free_token (_, e) ->
+        go e
+    | If (_, a, b) | Join (_, a, b) ->
+        go a;
+        go b
+    | Jump _ | Return _ | Tail _ | Loop _ | Unreachable -> ()
+  in
+  go f.body
+
 (* [constants] pairs the C name of each constant with its Voxi name;
    [widest] is the most fields a constructor takes; the first [own] of
    [fns] come from the root module. *)
@@ -103,6 +133,15 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
           in
           List.iter
             (fun (c : Typed.constructor) ->
+              if c.arity > 0 && c.tag >= tag_limit then
+                too_large
+                  "type %s has %d constructors; one with fields must be among \
+                   the first %d"
+                  name (List.length constructors) tag_limit;
+              if c.arity > field_limit then
+                too_large
+                  "constructor %s has %d fields; a cell holds at most %d"
+                  c.constructor c.arity field_limit;
               if Hashtbl.mem p.shapes c.constructor then
                 invalid_arg ("Lower.program: two types declare " ^ c.constructor);
               Hashtbl.replace p.tags c.constructor c.tag;
@@ -207,6 +246,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
       body;
     }
     :: p.fns;
+  List.iter check_cells p.fns;
   let fns =
     Unbox.program
       ~fresh:(fun () -> fresh p)

@@ -2,7 +2,7 @@
    undefined behaviour. */
 
 static V vx_box_int(int64_t n) {
-  vx_boxed_int *b = vx_alloc(sizeof(vx_boxed_int), VX_BOXED_INT, 0, 0);
+  vx_boxed_int *b = vx_alloc(sizeof(vx_boxed_int), VX_BOXED_INT, 0);
   b->i = n;
   return (V)b;
 }

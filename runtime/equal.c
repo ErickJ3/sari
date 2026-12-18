@@ -4,16 +4,18 @@ static int vx_eq(V a, V b) {
   for (;;) {
     if (!vx_is_ptr(a) || !vx_is_ptr(b)) return a == b;
     vx_header *x = (vx_header *)a, *y = (vx_header *)b;
-    if (x->kind != y->kind) return 0;
-    switch (x->kind) {
+    if (x->tag != y->tag) return 0;
+    switch (x->tag) {
     case VX_BOXED_INT:
       return vx_int(a) == vx_int(b);
     case VX_FLOAT:
       return vx_double(a) == vx_double(b);
     case VX_TEXT:
       return vx_text_order(a, b) == 0;
-    case VX_CON: {
-      if (x->tag != y->tag || x->count != y->count) return 0;
+    case VX_CLOSURE:
+      return 0;
+    default: {
+      if (x->count != y->count) return 0;
       int n = x->count;
       if (n == 0) return 1;
       for (int i = 0; i < n - 1; i++)
@@ -22,8 +24,6 @@ static int vx_eq(V a, V b) {
       b = VX_F(b, n - 1);
       break;
     }
-    default:
-      return 0;
     }
   }
 }
