@@ -1,0 +1,11 @@
+status : Process => Text -> Text
+status program =
+  when Process.run (Process.command program []) is
+    Ok _ -> "started"
+    Err problem -> Process.describe problem
+
+main : Process, Console => List Text -> ()
+main _ =
+  ["/bin/echo"]
+    |> List.map status
+    |> List.each Console.print

@@ -48,24 +48,14 @@ let deferring_signals f =
    -ffp-contract=off is part of the semantics of Float. A debug build takes
    -O1: a third faster to compile than -O2 with the same stack frames,
    where -O0 frames are up to four times larger and overflow sooner. *)
-let spawn ~debug arguments =
+let spawn (plan : Build_plan.t) arguments =
   let cc =
     match Sys.getenv_opt "CC" with
     | Some cc when String.trim cc <> "" -> cc
     | _ -> "cc"
   in
   let command =
-    [
-      "/bin/sh";
-      "-c";
-      cc ^ " \"$@\"";
-      "sh";
-      (if debug then "-O1" else "-O2");
-      "-std=c11";
-      "-ffp-contract=off";
-      "-w";
-    ]
-    @ arguments
+    [ "/bin/sh"; "-c"; cc ^ " \"$@\""; "sh" ] @ plan.flags @ arguments
   in
   check_signal ();
   (* Its own session, so that stopping it reaches what it started too: a
@@ -108,16 +98,16 @@ let stop pids =
     pids;
   List.iter (fun pid -> ignore (reap pid)) pids
 
-let cc ~debug arguments =
-  Result.bind (spawn ~debug arguments) (fun (pid, cc) ->
+let cc plan arguments =
+  Result.bind (spawn plan arguments) (fun (pid, cc) ->
       match wait_for pid with
       | status -> outcome cc status
       | exception error ->
           stop [ pid ];
           raise error)
 
-let compile ?(libraries = []) ~debug ~c_file ~output () =
-  cc ~debug ([ "-o"; output; c_file; "-lm"; "-pthread" ] @ libraries)
+let compile (plan : Build_plan.t) ~c_file ~output () =
+  cc plan ([ "-o"; output; c_file ] @ plan.libraries)
 
 (* Runs [start] on each of [units] with at most [jobs] compilers running at
    once. After the first failure it starts no more and waits for those
@@ -160,20 +150,19 @@ let in_parallel ~jobs ~start units =
 
 (* Compiles each C unit of [directory] to an object, [jobs] at a time, then
    links the objects. *)
-let compile_units ?(libraries = []) ~debug ~jobs ~directory ~units ~output () =
+let compile_units (plan : Build_plan.t) ~jobs ~directory ~units ~output () =
   let object_of unit =
     Filename.concat directory (Filename.remove_extension unit ^ ".o")
   in
   let start unit =
-    spawn ~debug
-      [ "-c"; "-o"; object_of unit; Filename.concat directory unit; "-pthread" ]
+    spawn plan
+      ([ "-c"; "-o"; object_of unit; Filename.concat directory unit ]
+      @ plan.unit_flags)
   in
   Result.bind (in_parallel ~jobs ~start units) (fun () ->
       let started = Unix.gettimeofday () in
       let linked =
-        cc ~debug
-          ([ "-o"; output ] @ List.map object_of units @ [ "-lm"; "-pthread" ]
-         @ libraries)
+        cc plan ([ "-o"; output ] @ List.map object_of units @ plan.libraries)
       in
       Timings.print_each "cc" (Unix.gettimeofday () -. started) "link";
       linked)

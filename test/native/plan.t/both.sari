@@ -1,0 +1,11 @@
+main : Process, Net, Fetch, Console => List Text -> ()
+main _ =
+  when Process.run (Process.command "/bin/echo" []) is
+    Ok _ ->
+      when Net.get "ftp://unused" is
+        Err _ ->
+          when Fetch.get_all 1 Nothing [] is
+            Ok [] -> Console.print "both"
+            _ -> Console.print "unexpected batch"
+        _ -> Console.print "unexpected response"
+    Err problem -> Console.print (Process.describe problem)

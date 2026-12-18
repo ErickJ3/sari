@@ -261,18 +261,17 @@ let default_output path =
   | Some name -> name
   | None -> base ^ ".out"
 
-let build_one options modules ~main ~libraries ~output =
+let build_one options modules plan ~output =
   let c_file =
     if options.emit_c then output ^ ".c" else Filename.temp_file "sari" ".c"
   in
   Fun.protect
     ~finally:(fun () -> if not options.emit_c then Sys.remove c_file)
     (fun () ->
-      let c = Emit.c_program ~debug:options.debug modules ~main in
+      let c = Emit.c_program plan modules in
       Out_channel.with_open_bin c_file (fun channel ->
           Out_channel.output_string channel c);
-      Timings.measure "cc"
-        (Cc.compile ~libraries ~debug:options.debug ~c_file ~output))
+      Timings.measure "cc" (Cc.compile plan ~c_file ~output))
 
 (* The files that a build with --jobs above 1 and --emit-c writes into
    OUT.units: runtime.h, then owner and unitN as .c and .o. *)
@@ -302,15 +301,12 @@ let clear_units directory =
 (* --jobs N builds the program as runtime.h, owner.c and at most N units of
    generated code, compiled N at a time, then linked. With --emit-c the
    units stay in OUT.units, next to the one-file OUT.c. *)
-let build_units options modules ~main ~libraries ~output =
-  let files =
-    Emit.c_units ~debug:options.debug ~count:options.jobs modules ~main
-  in
+let build_units options modules plan ~output =
+  let files = Emit.c_units plan ~count:options.jobs modules in
   let directory =
     if options.emit_c then (
       Out_channel.with_open_bin (output ^ ".c") (fun channel ->
-          Out_channel.output_string channel
-            (Emit.c_program ~debug:options.debug modules ~main));
+          Out_channel.output_string channel (Emit.c_program plan modules));
       let directory = output ^ ".units" in
       if not (Sys.file_exists directory) then Sys.mkdir directory 0o755;
       directory)
@@ -330,8 +326,7 @@ let build_units options modules ~main ~libraries ~output =
             (fun channel -> Out_channel.output_string channel text))
         files;
       Timings.measure "cc"
-        (Cc.compile_units ~libraries ~debug:options.debug ~jobs:options.jobs
-           ~directory
+        (Cc.compile_units plan ~jobs:options.jobs ~directory
            ~units:
              (List.filter_map
                 (fun (name, _) ->
@@ -367,11 +362,10 @@ let build_modules options path modules =
               output;
             1
         | None -> (
-            let libraries = if Emit.uses_net main then Emit.net_flags else [] in
+            let plan = Build_plan.create ~debug:options.debug ~main in
             let result =
-              if options.jobs = 1 then
-                build_one options modules ~main ~libraries ~output
-              else build_units options modules ~main ~libraries ~output
+              if options.jobs = 1 then build_one options modules plan ~output
+              else build_units options modules plan ~output
             in
             match result with
             | Ok () -> 0

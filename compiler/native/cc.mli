@@ -7,16 +7,14 @@ type failure = No_compiler of string | Compiler_failed
 val deferring_signals : (unit -> 'a) -> 'a
 
 val compile :
-  ?libraries:string list ->
-  debug:bool ->
+  Build_plan.t ->
   c_file:string ->
   output:string ->
   unit ->
   (unit, failure) result
 
 val compile_units :
-  ?libraries:string list ->
-  debug:bool ->
+  Build_plan.t ->
   jobs:int ->
   directory:string ->
   units:string list ->

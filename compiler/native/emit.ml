@@ -341,20 +341,8 @@ let standard_tags =
     ("STDERR_FAILED", "Stderr.Failed");
   ]
 
-let uses_net (_, implicits) =
-  List.exists (fun c -> List.mem c implicits) [ "Net.Net"; "Fetch.Fetch" ]
-
-let net_flags = [ "-lcurl" ]
-
-let configuration out ~debug ~net (lowered : Lower.output) fns =
-  if net then
-    Printf.bprintf out "/* Uses libcurl for Net: link with %s. */\n"
-      (String.concat " " net_flags);
-  Buffer.add_string out
-    "#define _DEFAULT_SOURCE 1\n#define _DARWIN_C_SOURCE 1\n";
-  Buffer.add_string out "#define _POSIX_C_SOURCE 200809L\n";
-  if net then Buffer.add_string out "#define SR_NET 1\n";
-  if debug then Buffer.add_string out "#define SR_DEBUG 1\n";
+let configuration out (plan : Build_plan.t) (lowered : Lower.output) fns =
+  Buffer.add_string out plan.preamble;
   let most =
     List.fold_left
       (fun acc (f : fn) ->
@@ -375,7 +363,7 @@ let configuration out ~debug ~net (lowered : Lower.output) fns =
   Printf.bprintf out "#define SR_CONFIG %s\n"
     (List.fold_left
        (fun name macro -> Printf.sprintf "SR_JOIN(%s, %s)" name macro)
-       "sr_config" configured)
+       plan.config configured)
 
 type program = {
   settled : string -> bool;
@@ -461,15 +449,13 @@ let body program ~linkage out fns statics =
       "int main(int argc, char **argv) { return sr_main(argc, argv, \
        sr_program); }\n"
 
-let source ~debug ~net (lowered : Lower.output) fns =
+let source plan (lowered : Lower.output) fns =
   let out = Buffer.create 65536 in
-  configuration out ~debug ~net lowered fns;
+  configuration out plan lowered fns;
   Buffer.add_string out "#define SR_SINGLE_UNIT 1\n";
-  Buffer.add_string out Runtime_source.header;
-  Buffer.add_string out Runtime_source.owner;
-  if net then (
-    Buffer.add_string out Runtime_source.net;
-    Buffer.add_char out '\n');
+  List.iter (Buffer.add_string out) plan.header;
+  List.iter (Buffer.add_string out) plan.owner;
+  Buffer.add_string out plan.separator;
   body (program lowered fns)
     ~linkage:(fun _ -> "static ")
     out fns lowered.statics;
@@ -480,14 +466,13 @@ let source ~debug ~net (lowered : Lower.output) fns =
    owner.c (the runtime's state, for exactly one unit) and up to [count]
    units of generated code, each declaring only what it names from the
    others. A symbol that no other unit names stays static. *)
-let units ~debug ~net ~count (lowered : Lower.output) fns =
+let units plan ~count (lowered : Lower.output) fns =
   let header = Buffer.create 65536 in
-  configuration header ~debug ~net lowered fns;
-  Buffer.add_string header Runtime_source.header;
+  configuration header plan lowered fns;
+  List.iter (Buffer.add_string header) plan.header;
   let owner = Buffer.create 65536 in
   Buffer.add_string owner "#include \"runtime.h\"\n";
-  Buffer.add_string owner Runtime_source.owner;
-  if net then Buffer.add_string owner Runtime_source.net;
+  List.iter (Buffer.add_string owner) plan.owner;
   let program = program lowered fns in
   let size f =
     let out = Buffer.create 1024 in
@@ -554,15 +539,13 @@ let lowered modules ~main =
       let lowered = Lower.program modules ~main in
       (lowered, counted lowered))
 
-let c_program ~debug modules ~main =
-  let lowered, fns = lowered modules ~main in
-  Timings.measure "emission" (fun () ->
-      source ~debug ~net:(uses_net main) lowered fns)
+let c_program (plan : Build_plan.t) modules =
+  let lowered, fns = lowered modules ~main:plan.main in
+  Timings.measure "emission" (fun () -> source plan lowered fns)
 
-let c_units ~debug ~count modules ~main =
-  let lowered, fns = lowered modules ~main in
-  Timings.measure "emission" (fun () ->
-      units ~debug ~net:(uses_net main) ~count lowered fns)
+let c_units (plan : Build_plan.t) ~count modules =
+  let lowered, fns = lowered modules ~main:plan.main in
+  Timings.measure "emission" (fun () -> units plan ~count lowered fns)
 
 let own (lowered : Lower.output) fns =
   List.filteri
