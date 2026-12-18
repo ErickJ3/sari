@@ -1,0 +1,50 @@
+real, refused before connecting:
+  Refused unsupported scheme
+  Refused unsupported scheme
+  Refused unsupported scheme
+  Refused unsupported scheme
+  Refused unsupported scheme
+  Refused unsupported scheme
+  Refused malformed URL
+  Refused malformed URL
+  Refused connection refused
+  Refused connection refused
+real, deadline 0:
+  Timeout
+  Timeout
+real, empty:
+real, limit 0:
+  the limit must be at least 1, not 0
+in order:
+  asked a
+  asked gone
+  asked slow
+  asked é€😀
+  asked 
+  asked b
+  200 body of a
+  404 not here
+  Timeout
+  200 body of é€😀
+  Refused empty
+  200 body of b
+limit 1:
+  asked a
+  asked b
+  200 body of a
+  200 body of b
+large limit:
+  asked a
+  200 body of a
+empty:
+limit 0:
+  the limit must be at least 1, not 0
+negative limit:
+  the limit must be at least 1, not -5
+smallest limit:
+  the limit must be at least 1, not -9223372036854775808
+deadline 0:
+  Timeout
+  Timeout
+negative deadline:
+  Timeout

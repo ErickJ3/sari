@@ -1,0 +1,24 @@
+shown : Result Net.Response Net.Problem -> Text
+shown result =
+  when result is
+    Ok response -> "{response.code} {response.body}"
+    Err problem -> Net.describe problem
+
+-- batch LIMIT DEADLINE URL...: a DEADLINE of - is none.
+main : Fetch, Console => List Text -> Int
+main arguments =
+  when arguments is
+    [limit, deadline | urls] ->
+      millis = Text.Parse.int deadline |> Maybe.map Clock.Duration
+      requests = List.map Fetch.Request urls
+      when Text.Parse.int limit is
+        Just most ->
+          when Fetch.get_all most millis requests is
+            Ok results ->
+              results |> List.each (shown >> Console.print)
+              0
+            Err problem ->
+              Console.print (Fetch.describe problem)
+              1
+        Nothing -> 2
+    _ -> 2

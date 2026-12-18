@@ -8,9 +8,11 @@
    that both backends print the same text whatever libcurl says. */
 
 #include <curl/curl.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 #define VX_HTTP_TIMEOUT_MS 10000L
 #define VX_HTTP_MAX_BODY ((size_t)8 << 20)
@@ -91,7 +93,8 @@ static int vx_http_scheme(const char *url) {
          strncasecmp(url, "https://", 8) == 0;
 }
 
-static void vx_http_get(const char *url, size_t length, vx_http_result *out) {
+static void vx_http_get(const char *url, size_t length, long timeout,
+                        vx_http_result *out) {
   memset(out, 0, sizeof *out);
   out->outcome = VX_HTTP_REFUSED;
   if (memchr(url, 0, length) != NULL) {
@@ -111,7 +114,7 @@ static void vx_http_get(const char *url, size_t length, vx_http_result *out) {
   curl_easy_setopt(curl, CURLOPT_URL, url);
   curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
   curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
-  curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, vx_http_timeout());
+  curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, timeout);
   curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE,
                    (curl_off_t)VX_HTTP_MAX_BODY);
   /* The native program runs main on its own thread, where a SIGALRM from
@@ -138,4 +141,43 @@ static void vx_http_get(const char *url, size_t length, vx_http_result *out) {
       out->reason = vx_http_reason(code);
   }
   curl_easy_cleanup(curl);
+}
+
+typedef struct {
+  const char *url;
+  size_t length;
+} vx_http_request;
+
+static int64_t vx_http_now(void) {
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* Gets every request, at most [limit] at a time, into [out], in the order of
+   [requests]. A negative [deadline] means none; once [deadline]
+   milliseconds have passed, a transfer still running is cancelled and one
+   not started never starts, and each gives VX_HTTP_TIMEOUT.
+
+   shortcut: one transfer at a time, which keeps within any limit; overlap
+   them with the curl multi interface when batches of slow hosts matter. */
+static void vx_http_get_all(const vx_http_request *requests, size_t count,
+                            int64_t limit, int64_t deadline,
+                            vx_http_result *out) {
+  (void)limit;
+  long bound = vx_http_timeout();
+  int64_t start = vx_http_now();
+  for (size_t i = 0; i < count; i++) {
+    long timeout = bound;
+    if (deadline >= 0) {
+      int64_t left = deadline - (vx_http_now() - start);
+      if (left <= 0) {
+        memset(&out[i], 0, sizeof out[i]);
+        out[i].outcome = VX_HTTP_TIMEOUT;
+        continue;
+      }
+      if (left < timeout) timeout = (long)left;
+    }
+    vx_http_get(requests[i].url, requests[i].length, timeout, &out[i]);
+  }
 }

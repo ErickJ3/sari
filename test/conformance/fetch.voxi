@@ -1,0 +1,70 @@
+shown : Result Net.Response Net.Problem -> Text
+shown result =
+  when result is
+    Ok response -> "{response.code} {response.body}"
+    Err Net.Timeout -> "Timeout"
+    Err (Net.Refused reason) -> "Refused {reason}"
+
+batch : Fetch, Console => Text -> Int -> Maybe Clock.Duration -> List Text -> ()
+batch title limit deadline urls =
+  Console.print "{title}:"
+  when Fetch.get_all limit deadline (List.map Fetch.Request urls) is
+    Ok results -> results |> List.each (\r -> Console.print "  {shown r}")
+    Err problem -> Console.print "  {Fetch.describe problem}"
+
+nul : Text
+nul =
+  when Text.from_scalar 0 is
+    Just text -> text
+    Nothing -> ""
+
+never : Text
+never = "http://127.0.0.1:1/"
+
+local : List Text
+local =
+  [
+    "",
+    "example.org",
+    "ftp://127.0.0.1/",
+    "é://x",
+    "€://x",
+    "😀://x",
+    "http://",
+    "http://127.0.0.1:1/{nul}",
+    never,
+    "https://127.0.0.1:1/é€😀"
+  ]
+
+answer : Console => Fetch.Request -> Result Net.Response Net.Problem
+answer request =
+  Console.print "  asked {request.url}"
+  when request.url is
+    "slow" -> Err Net.Timeout
+    "gone" -> Ok (Net.Response 404 "not here")
+    "" -> Err (Net.Refused "empty")
+    url -> Ok (Net.Response 200 "body of {url}")
+
+later : Maybe Clock.Duration
+later = Just (Clock.Duration 60000)
+
+checks : Fetch, Console => () -> ()
+checks () =
+  batch "in order" 2 Nothing ["a", "gone", "slow", "é€😀", "", "b"]
+  batch "limit 1" 1 later ["a", "b"]
+  batch "large limit" 9223372036854775807 Nothing ["a"]
+  batch "empty" 3 Nothing []
+  batch "limit 0" 0 Nothing ["a"]
+  batch "negative limit" (0 - 5) later ["a"]
+  batch "smallest limit" (0 - 9223372036854775807 - 1) Nothing []
+  batch "deadline 0" 2 (Just (Clock.Duration 0)) ["a", "b"]
+  batch "negative deadline" 2 (Just (Clock.Duration (0 - 1))) ["a"]
+
+main : Fetch, Console => List Text -> ()
+main _ =
+  batch "real, refused before connecting" 2 later local
+  batch "real, deadline 0" 1 (Just (Clock.Duration 0)) [never, "ftp://x"]
+  batch "real, empty" 1 (Just (Clock.Duration 0)) []
+  batch "real, limit 0" 0 Nothing [never]
+  with Fetch.scripted answer
+  checks ()

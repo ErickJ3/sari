@@ -4,4 +4,4 @@ standard error and exit status for every program. It runs apart from
 conformance.t so that dune runs both at once.
 
   $ sh conformance/run.sh sh native.sh --release
-  67 passed, 0 failed
+  68 passed, 0 failed
