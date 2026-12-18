@@ -1,5 +1,5 @@
 type result = {
-  files : (string * string * (Span.t * string) list) list;
+  files : (string * string * Diagnostic.t list) list;
   modules : Typed.module_ list;
   envs : Resolve.env list;
 }

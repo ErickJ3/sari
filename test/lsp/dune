@@ -1,6 +1,12 @@
 (executable
  (name lsp_frame)
+ (modules lsp_frame)
  (libraries unix))
+
+(test
+ (name diagnostic_test)
+ (modules diagnostic_test)
+ (libraries parsing lsp))
 
 (cram
  (deps %{bin:voxi} lsp_frame.exe))

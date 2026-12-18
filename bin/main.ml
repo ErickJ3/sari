@@ -1,6 +1,6 @@
 let report path source errors =
   List.iter
-    (fun ({ Span.start; _ }, message) ->
+    (fun { Diagnostic.span = { start; _ }; message; _ } ->
       let line, column = Span.line_and_column source start in
       Printf.eprintf "%s:%d:%d: %s\n" path line column message)
     errors;

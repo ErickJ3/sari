@@ -1,1 +1,1 @@
-val parse : string -> Ast.file * (Span.t * string) list
+val parse : string -> Ast.file * Diagnostic.t list

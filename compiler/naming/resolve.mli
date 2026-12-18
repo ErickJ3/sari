@@ -31,4 +31,4 @@ val program :
   string ->
   env list
 
-val errors : env list -> (string * string * (Span.t * string) list) list
+val errors : env list -> (string * string * Diagnostic.t list) list

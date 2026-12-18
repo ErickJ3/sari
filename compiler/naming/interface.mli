@@ -15,7 +15,7 @@ type module_ = {
   source : string;
   file : Ast.file;
   std : bool;
-  errors : (Span.t * string) list ref;
+  errors : Diagnostic.t list ref;
   local_uses : (Span.t * Span.t) list ref;
   interface : interface;
   mutable imports : (Ast.import * module_ option) list;

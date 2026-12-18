@@ -4,7 +4,7 @@ let expect_no_errors name ?std path source =
   (Program.program ?std path source).files
   |> List.iter (fun (file, source, errors) ->
       List.iter
-        (fun ({ Span.start; _ }, message) ->
+        (fun { Diagnostic.span = { start; _ }; message; _ } ->
           let line, column = Span.line_and_column source start in
           incr failures;
           Printf.eprintf "FAIL %s: %s:%d:%d: %s\n" name file line column message)
