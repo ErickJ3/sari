@@ -70,6 +70,64 @@ let () =
      EOF"
     [];
 
+  let invalid_utf8 =
+    [
+      ("an overlong form", "\xC0\xAF");
+      ("an overlong three-byte form", "\xE0\x80\xAF");
+      ("a surrogate", "\xED\xA0\x80");
+      ("a code point above U+10FFFF", "\xF4\x90\x80\x80");
+      ("a byte that never starts UTF-8", "\xFF");
+      ("a lone continuation byte", "\x80");
+      ("a truncated sequence", "\xE2\x82");
+      ("a truncated four-byte sequence", "\xF0\x9F\x98");
+      ("adjacent malformed sequences", "\xFF\xC0\xAF\x80");
+    ]
+  in
+  List.iter
+    (fun (kind, bytes) ->
+      List.iter
+        (fun (place, before, after, expected_tokens) ->
+          let source = before ^ bytes ^ after in
+          let offset = String.length before in
+          let { Lexer.tokens; errors; _ } = Lexer.tokenize source in
+          let actual_tokens =
+            String.concat " "
+              (List.map (fun (token, _) -> Token.show token) tokens)
+          in
+          let expected_errors =
+            [
+              ( { Span.start = offset; stop = offset + String.length bytes },
+                "invalid UTF-8" );
+            ]
+          in
+          if actual_tokens <> expected_tokens || errors <> expected_errors then (
+            incr failures;
+            Printf.eprintf "FAIL %s in %s\n  tokens: %s\n  errors: %s\n" kind
+              place actual_tokens
+              (String.concat "; "
+                 (List.map
+                    (fun ({ Span.start; stop }, message) ->
+                      Printf.sprintf "%d-%d %s" start stop message)
+                    errors))))
+        [
+          ("a text literal", "a = \"x", "y\"\n", "a = \"x" ^ bytes ^ "y\" EOF");
+          ("a comment", "a = 1 -- x", "y\nb = 2\n", "a = 1 NEWLINE b = 2 EOF");
+          ("between tokens", "a = b ", " c\n", "a = b c EOF");
+        ])
+    invalid_utf8;
+
+  check "unterminated text with invalid UTF-8 reports both" "a = \"\xFF\n"
+    "a = EOF"
+    [ "unterminated text"; "invalid UTF-8" ];
+
+  check "2-, 3- and 4-byte characters lex in literals and comments"
+    "-- caf\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x98\x80\n\
+     a = \"\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80\" -- \xF0\x9F\x98\x80\n"
+    "a = \"\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80\" EOF" [];
+
+  check "a valid non-ASCII character between tokens is unexpected"
+    "a = \xE2\x82\xAC b\n" "a = b EOF" [ "unexpected character" ];
+
   let { Lexer.tokens; _ } = Lexer.tokenize "try as" in
   if List.map fst tokens <> Token.[ Keyword "try"; Keyword "as"; Eof ] then (
     incr failures;

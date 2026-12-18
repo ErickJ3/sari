@@ -151,3 +151,20 @@ module.
   > EOF
   $ voxi parse primitive.voxi
   (file (type Int) (type (List a)))
+
+Source files must be UTF-8. Malformed bytes in a text literal, a comment or
+between tokens are reported where they start, and lexing goes on.
+
+  $ printf 'a = "caf\xc3\xa9 \xe2\x82\xac \xf0\x9f\x98\x80" -- \xf0\x9f\x98\x80\nb = "\xc0\xaf"\nc = 1 -- \xed\xa0\x80\nd = \xff 2\n' > bytes.voxi
+  $ voxi lex bytes.voxi > /dev/null
+  bytes.voxi:2:6: invalid UTF-8
+  bytes.voxi:3:10: invalid UTF-8
+  bytes.voxi:4:5: invalid UTF-8
+  [1]
+
+An invalid byte inside an interpolation is reported once.
+
+  $ printf 'a = "{\xff 1}"\n' > interpolated.voxi
+  $ voxi parse interpolated.voxi > /dev/null
+  interpolated.voxi:1:7: invalid UTF-8
+  [1]
