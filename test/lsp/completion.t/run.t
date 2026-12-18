@@ -72,28 +72,34 @@ appears after its alias `J.` in the package App.
   {"jsonrpc":"2.0","id":99,"result":null}
 
 The placeholder is a name the buffer does not contain, so a parameter named
-`voxi_completion` is still offered. With `use Lib as Text`, `Text.` lists the
-exports of Lib, and also Parse: the alias takes the name Text alone, so
-`Text.Parse` still names the standard module, as `voxi check` resolves it.
-A local type Text hides the standard modules under Text, so Local.voxi gets
-nothing after `Text.`, where the checker reports `the local Text has no ...`.
+`voxi_completion` is still offered. With `use Lib as L`, `L.` lists the
+exports of Lib and `Text.Parse.` lists the standard parsers. A local type
+Text hides the standard modules under Text. The rejected alias in
+`use Lib as Text` adds nothing to the standard completions after `Text.`.
+Both `Text.length` and `Text.f` resolve, leaving just the alias diagnostic.
 
+  $ printf 'f : Int -> Int\nf n = n + 1\n' > Lib.voxi
   $ session <<'JSON'
   > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
-  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/main.voxi","languageId":"voxi","version":1,"text":"use Lib as Text\n\ncount : Int -> Int\ncount voxi_completion = \n"}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/main.voxi","languageId":"voxi","version":1,"text":"use Lib as L\n\ncount : Int -> Int\ncount voxi_completion = \n"}}}
   > {"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://ROOT/main.voxi"},"position":{"line":3,"character":23}}}
-  > {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file://ROOT/main.voxi","version":2},"contentChanges":[{"text":"use Lib as Text\n\nfirst : Text -> Text\nfirst name = Text.\n"}]}}
-  > {"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://ROOT/main.voxi"},"position":{"line":3,"character":18}}}
-  > {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file://ROOT/main.voxi","version":2},"contentChanges":[{"text":"use Lib as Text\n\nfirst : Text -> Maybe Int\nfirst name = Text.Parse.\n"}]}}
+  > {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file://ROOT/main.voxi","version":2},"contentChanges":[{"text":"use Lib as L\n\nfirst : Text -> Text\nfirst name = L.\n"}]}}
+  > {"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://ROOT/main.voxi"},"position":{"line":3,"character":15}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file://ROOT/main.voxi","version":3},"contentChanges":[{"text":"use Lib as L\n\nfirst : Text -> Maybe Int\nfirst name = Text.Parse.\n"}]}}
   > {"jsonrpc":"2.0","id":4,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://ROOT/main.voxi"},"position":{"line":3,"character":24}}}
   > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/Local.voxi","languageId":"voxi","version":1,"text":"type Text\n  = Plain Int\n\nfirst : Int -> Maybe Int\nfirst n = Text.\n"}}}
   > {"jsonrpc":"2.0","id":5,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://ROOT/Local.voxi"},"position":{"line":4,"character":15}}}
+  > {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file://ROOT/main.voxi","version":4},"contentChanges":[{"text":"use Lib as Text\n\nn : Int\nn = Text.length \"\"\n\nm : Int\nm = Text.f 6\n"}]}}
+  > {"jsonrpc":"2.0","id":6,"method":"textDocument/completion","params":{"textDocument":{"uri":"file://ROOT/main.voxi"},"position":{"line":3,"character":9}}}
   > {"jsonrpc":"2.0","id":99,"method":"shutdown","params":null}
   > {"jsonrpc":"2.0","method":"exit","params":null}
   > JSON
   {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"completionProvider":{"triggerCharacters":["."]},"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
   {"jsonrpc":"2.0","id":2,"result":[{"label":"voxi_completion","kind":6,"detail":"voxi_completion : Int"},{"label":"count","kind":3,"detail":"count : Int -> Int"}]}
-  {"jsonrpc":"2.0","id":3,"result":[{"label":"Parse","kind":9},{"label":"greet","kind":3,"detail":"greet : Text -> Text"}]}
+  {"jsonrpc":"2.0","id":3,"result":[{"label":"f","kind":3,"detail":"f : Int -> Int"}]}
   {"jsonrpc":"2.0","id":4,"result":[{"label":"float","kind":3,"detail":"float : Text -> Maybe Float"},{"label":"int","kind":3,"detail":"int : Text -> Maybe Int"}]}
   {"jsonrpc":"2.0","id":5,"result":[]}
+  {"jsonrpc":"2.0","id":6,"result":[{"label":"Parse","kind":9},{"label":"byte_at","kind":3,"detail":"byte_at : Int -> Text -> Maybe Int"},{"label":"byte_length","kind":3,"detail":"byte_length : Text -> Int"},{"label":"byte_slice","kind":3,"detail":"byte_slice : Int -> Int -> Text -> Maybe Text"},{"label":"fold","kind":3,"detail":"fold : (a -> Int -> a) -> a -> Text -> a"},{"label":"from_scalar","kind":3,"detail":"from_scalar : Int -> Maybe Text"},{"label":"join","kind":3,"detail":"join : Text -> List Text -> Text"},{"label":"length","kind":3,"detail":"length : Text -> Int"},{"label":"lines","kind":3,"detail":"lines : Text -> List Text"},{"label":"slice","kind":3,"detail":"slice : Int -> Int -> Text -> Maybe Text"},{"label":"split_once","kind":3,"detail":"split_once : Text -> Text -> Maybe (Text, Text)"},{"label":"trim","kind":3,"detail":"trim : Text -> Text"}]}
   {"jsonrpc":"2.0","id":99,"result":null}
+  $ sed "s|$PWD|ROOT|g" output | grep "Text is a standard module"
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/main.voxi","diagnostics":[{"range":{"start":{"line":0,"character":11},"end":{"line":0,"character":15}},"severity":1,"source":"voxi","message":"Text is a standard module"}]}}

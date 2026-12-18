@@ -2,6 +2,19 @@ open Ast
 
 let is_upper name = Lexer.is_upper name.[0]
 
+let reserved_alias std_names { module_name; alias } =
+  match alias with
+  | None -> None
+  | Some alias when module_name.value = [ alias.value ] -> None
+  | Some alias -> (
+      let prefix = alias.value ^ "." in
+      let matches name =
+        name = alias.value || String.starts_with ~prefix name
+      in
+      match List.sort String.compare (List.filter matches std_names) with
+      | [] -> None
+      | name :: _ -> Some name)
+
 let rec qualifiers_of (expression : expression) =
   match expression.value with
   | Constructor name -> Some [ name ]
@@ -26,11 +39,12 @@ let type_level_names (file : file) =
    first component the file declares itself reaches a standard module. *)
 let named ~is_std ~prelude_types (file : file) =
   let explicit =
-    List.map
+    List.filter_map
       (fun { module_name; alias } ->
+        let name = dotted module_name.value in
         match alias with
-        | Some alias -> alias.value
-        | None -> dotted module_name.value)
+        | Some alias when alias.value <> name -> None
+        | _ -> Some name)
       file.imports
   in
   let local = type_level_names file in

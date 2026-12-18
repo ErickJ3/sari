@@ -15,6 +15,7 @@ type binding = { name : string; span : Span.t; mutable used : bool }
 type env = {
   module_ : module_;
   imports : import_entry list;
+  recovery : import_entry list;
   prelude : interface option;
   all_fields : (string, bool) Hashtbl.t;
   std_names : string list;
@@ -28,8 +29,13 @@ type position = In_type | In_context | Instance_head | Handler_head
 
 let report ?related env span message = error ?related env.module_ span message
 
-let import_named env name =
-  List.find_opt (fun entry -> entry.import_name = name) env.imports
+let import_named imports name =
+  List.find_opt (fun entry -> entry.import_name = name) imports
+
+let with_recovery env lookup =
+  match lookup env.imports with
+  | Missing when env.recovery <> [] -> lookup env.recovery
+  | result -> result
 
 let in_import (entry : import_entry) find =
   let found =
@@ -54,7 +60,7 @@ let either pun declared =
   | Missing, other | other, Missing -> other
   | found, _ -> found
 
-let lookup_type env names =
+let lookup_type_in env names imports =
   let type_in name interface = Hashtbl.find_opt interface.types name in
   let pun entry = in_import entry (type_in entry.module_last) in
   match names with
@@ -64,7 +70,7 @@ let lookup_type env names =
           (match type_in name env.module_.interface with
           | Some found -> Found found
           | None -> Missing);
-          (match import_named env name with
+          (match import_named imports name with
           | Some entry -> pun entry
           | None -> Missing);
           (match Option.bind env.prelude (type_in name) with
@@ -73,12 +79,14 @@ let lookup_type env names =
         ]
   | _ ->
       either
-        (match import_named env (dotted names) with
+        (match import_named imports (dotted names) with
         | Some entry -> pun entry
         | None -> Missing)
-        (match import_named env (dotted (init names)) with
+        (match import_named imports (dotted (init names)) with
         | Some entry -> in_import entry (type_in (last names))
         | None -> Missing)
+
+let lookup_type env names = with_recovery env (lookup_type_in env names)
 
 type member =
   | Member of string
@@ -102,7 +110,7 @@ let owner_of env table name =
 let local_or_prelude env table name = owner_of env table name <> None
 let is_upper = Std_names.is_upper
 
-let lookup_member env qualifiers member =
+let lookup_member_in env qualifiers member imports =
   let in_module entry =
     in_import entry (fun interface ->
         let member_of table =
@@ -119,7 +127,7 @@ let lookup_member env qualifiers member =
     match prefix with
     | [] -> None
     | _ -> (
-        match import_named env (dotted prefix) with
+        match import_named imports (dotted prefix) with
         | Some entry -> Some (entry, List.length prefix)
         | None -> longest (init prefix))
   in
@@ -143,6 +151,9 @@ let lookup_member env qualifiers member =
               | Some found -> Found found
               | None -> Missing))
       | _ -> Missing)
+
+let lookup_member env qualifiers member =
+  with_recovery env (lookup_member_in env qualifiers member)
 
 (* The local declaration that keeps a qualified name from reaching the standard
    module of the same name, when no [use] of the module writes that name. *)
@@ -447,53 +458,58 @@ let declaration env (declaration : declaration) =
   | Equation method_ -> equation env [] method_
   | Test { body; _ } -> expression env [] body
 
+let import_entry ~used ({ module_name; alias }, target) =
+  let import_name, span =
+    match alias with
+    | Some alias -> (alias.value, alias.span)
+    | None -> (dotted module_name.value, module_name.span)
+  in
+  {
+    import_name;
+    module_last = last module_name.value;
+    target = Option.map (fun target -> target.interface) target;
+    span;
+    used;
+  }
+
 let resolve ~prelude ~all_fields ~std_names module_ =
+  let add (entries, recovery) ((import, _) as loaded) =
+    let entry = import_entry ~used:false loaded in
+    let name = entry.import_name in
+    let first =
+      match List.find_opt (fun entry -> entry.import_name = name) entries with
+      | Some entry -> Some entry.span
+      | None ->
+          Option.map
+            (fun (level : type_level) -> level.span)
+            (Hashtbl.find_opt module_.interface.types name)
+    in
+    match (Std_names.reserved_alias std_names import, first) with
+    | Some reserved, _ ->
+        error module_ entry.span
+          (if reserved = name then name ^ " is a standard module"
+           else name ^ " is reserved by the standard module " ^ reserved);
+        (entries, entry :: recovery)
+    | None, Some first ->
+        duplicate module_ entry.span name ~first;
+        (entries, recovery)
+    | None, None -> (entry :: entries, recovery)
+  in
+  let explicit, recovery = List.fold_left add ([], []) module_.imports in
   let imports =
-    List.fold_left
-      (fun entries ({ module_name; alias }, target) ->
-        let import_name, span =
-          match alias with
-          | Some alias -> (alias.value, alias.span)
-          | None -> (dotted module_name.value, module_name.span)
-        in
-        let first =
-          match
-            List.find_opt (fun entry -> entry.import_name = import_name) entries
-          with
-          | Some entry -> Some entry.span
-          | None ->
-              Option.map
-                (fun (level : type_level) -> level.span)
-                (Hashtbl.find_opt module_.interface.types import_name)
-        in
-        match first with
-        | Some first ->
-            duplicate module_ span import_name ~first;
-            entries
-        | None ->
-            {
-              import_name;
-              module_last = last module_name.value;
-              target = Option.map (fun target -> target.interface) target;
-              span;
-              used = false;
-            }
-            :: entries)
-      [] module_.imports
-    @ List.map
-        (fun ({ module_name; _ }, target) ->
-          {
-            import_name = dotted module_name.value;
-            module_last = last module_name.value;
-            target = Option.map (fun target -> target.interface) target;
-            span = module_name.span;
-            used = true;
-          })
-        module_.std_imports
+    explicit @ List.map (import_entry ~used:true) module_.std_imports
   in
   let prelude = if module_ == prelude then None else Some prelude.interface in
   let env =
-    { module_; imports; prelude; all_fields; std_names; unchecked_names = [] }
+    {
+      module_;
+      imports;
+      recovery;
+      prelude;
+      all_fields;
+      std_names;
+      unchecked_names = [];
+    }
   in
   List.iter (declaration env) module_.file.declarations;
   List.iter

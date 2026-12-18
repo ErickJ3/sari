@@ -31,3 +31,16 @@ let () =
     [ "main"; "Prelude" ];
   expect "use Net\n\nanswer : Net => Int\nanswer = 1\n"
     [ "main"; "Prelude"; "Net" ]
+
+let () =
+  let std =
+    [ ("Prelude", "type Int"); ("A.Z", ""); ("A.B", ""); ("Lib", "type T") ]
+  in
+  let envs =
+    Resolve.program ~std [ ("main.voxi", "use Lib as A\n\nn : Int\nn = 1\n") ]
+  in
+  assert (List.length envs = 3);
+  match Resolve.errors envs with
+  | (_, _, [ error ]) :: _ ->
+      assert (error.message = "A is reserved by the standard module A.B")
+  | _ -> failwith "expected one reserved alias error"

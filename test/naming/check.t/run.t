@@ -161,6 +161,60 @@ An alias reaches the standard module next to the local declaration.
 
   $ voxi check shadow/alias.voxi
 
+A standard module name cannot serve as an alias for another module, even
+one of its own submodules. The error points to the alias alone, whether
+the program uses it or leaves it unused.
+
+  $ voxi check alias/Mix.voxi
+  alias/Mix.voxi:1:12: Text is a standard module
+  [1]
+  $ printf 'use Text.Parse as Text\n\nn : Int\nn = 1\n' > alias/sub.voxi
+  $ voxi check alias/sub.voxi
+  alias/sub.voxi:1:19: Text is a standard module
+  [1]
+  $ voxi run alias/ok.voxi
+  True
+
+A rejected alias leaves standard names visible. A name missing from the
+standard module can still resolve through the alias during recovery.
+
+  $ printf 'use Lib as Text\n\nn : Int\nn = Text.length ""\n' > alias/standard.voxi
+  $ voxi check alias/standard.voxi
+  alias/standard.voxi:1:12: Text is a standard module
+  [1]
+  $ printf 'use Lib as Text\n\nn : Int\nn = Text.f 6\n' > alias/fallback.voxi
+  $ voxi check alias/fallback.voxi
+  alias/fallback.voxi:1:12: Text is a standard module
+  [1]
+
+Even when both modules define `length`, `Text.length` takes a text and
+bare `Text` still names the Prelude type.
+
+  $ printf 'type Other\n  = Kit\n\nlength : Int -> Int\nlength x = x\n' > alias/Other.voxi
+  $ printf 'use Other as Text\n\ns : Text\ns = ""\n\nn : Int\nn = Text.length s\n' > alias/both.voxi
+  $ voxi check alias/both.voxi
+  alias/both.voxi:1:14: Text is a standard module
+  [1]
+
+A rejected alias does not count as a duplicate of a local declaration or
+another import, in either order. An identity alias counts as a normal import.
+
+  $ printf 'use Lib as Clock\n\ncapability Clock\n  now : () -> Int\n' > alias/local.voxi
+  $ voxi check alias/local.voxi
+  alias/local.voxi:1:12: Clock is a standard module
+  [1]
+  $ printf 'use Lib as Text, Text, Lib as Text\n\nn : Int\nn = Text.length ""\n' > alias/conflict.voxi
+  $ voxi check alias/conflict.voxi
+  alias/conflict.voxi:1:12: Text is a standard module
+  alias/conflict.voxi:1:31: Text is a standard module
+  [1]
+  $ printf 'use Text as Text, Text\n\nn : Int\nn = 1\n' > alias/identity.voxi
+  $ voxi check alias/identity.voxi
+  alias/identity.voxi:1:13: unused import Text
+  alias/identity.voxi:1:19: duplicate declaration of Text
+  alias/identity.voxi:1:13: note: first declared here
+  [1]
+
 A `use` without an alias that takes the name of a local declaration is a
 duplicate, and its module stays out of reach.
 
