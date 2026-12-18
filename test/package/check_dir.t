@@ -101,3 +101,42 @@ voxi check FILE walks from FILE, so it closes the same cycle at A.
   $ voxi check ring/B.voxi
   ring/A.voxi:1:5: import cycle: B -> A -> B
   [1]
+
+The sources are checked together, but each still finds the cycles of its own
+walk. From A, the walk closes A -> B -> C -> A at C. The walk from B closes
+the same cycle, already reported, and then a second one, C -> A -> C, at the
+use of C in A, which the walk from A never takes.
+
+  $ mkdir loops && printf 'package Loops\n' > loops/voxi.pkg
+  $ printf 'use B\nuse C\n\na : Int\na = B.b + C.c\n' > loops/A.voxi
+  $ printf 'use C\n\nb : Int\nb = C.c\n' > loops/B.voxi
+  $ printf 'use A\n\nc : Int\nc = A.a\n' > loops/C.voxi
+  $ voxi check loops
+  loops/A.voxi:2:5: import cycle: C -> A -> C
+  loops/C.voxi:1:5: import cycle: A -> B -> C -> A
+  [1]
+
+A field is known to a module by the sources that load it, as if each were
+checked alone: B declares width, but A does not load B, so A does not know
+the field.
+
+  $ mkdir fields && printf 'package Fields\n' > fields/voxi.pkg
+  $ printf 'get : a -> Int\nget r = r.width\n' > fields/A.voxi
+  $ printf 'type Box =\n  width : Int\n\nw : Box -> Int\nw b = b.width\n' > fields/B.voxi
+  $ voxi check fields
+  fields/A.voxi:2:11: unknown field width
+  [1]
+
+Within a module, errors come in the order of their positions. At the same
+position, those of reading names come before those of types. S uses width:
+A's program declares it, so S is told the type variable a has none, and C's
+program does not, so S is also told width is unknown.
+
+  $ mkdir order && printf 'package Order\n' > order/voxi.pkg
+  $ printf 'get : a -> Int\nget r = r.width\n' > order/S.voxi
+  $ printf 'use S\n\ntype Box =\n  width : Int\n\nw : Box -> Int\nw b = S.get b\n' > order/A.voxi
+  $ printf 'use S\n\nz : Int -> Int\nz n = S.get n\n' > order/C.voxi
+  $ voxi check order
+  order/S.voxi:2:11: unknown field width
+  order/S.voxi:2:11: a has no field width
+  [1]

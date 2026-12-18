@@ -536,16 +536,17 @@ let verdict p (body : Typed.expression) =
             Unequal (printed p type_ left, printed p type_ right)
         | _ -> assert false)
 
-(* Each program is loaded when its first test runs, so the tests of several
+(* The program is loaded when its first test runs, so the tests of several
    programs can be listed before any of them runs. *)
 let tests (modules : Typed.module_ list) =
   let p = lazy (load modules) in
-  List.filter_map
-    (function
-      | Typed.Test { description; span; body } ->
-          Some (description, span, fun () -> verdict (Lazy.force p) body ())
-      | _ -> None)
-    (List.hd modules).declarations
+  fun (module_ : Typed.module_) ->
+    List.filter_map
+      (function
+        | Typed.Test { description; span; body } ->
+            Some (description, span, fun () -> verdict (Lazy.force p) body ())
+        | _ -> None)
+      module_.declarations
 
 (* What the standard library leaves to the implementation and this
    interpreter does not provide: bodiless signatures, primitive methods,

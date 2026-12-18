@@ -4,7 +4,10 @@ type env = {
   module_ : Interface.module_;
   imports : import_entry list;
   prelude : Interface.interface option;
-  all_fields : (string, unit) Hashtbl.t;
+  all_fields : (string, bool) Hashtbl.t;
+      (** The field names declared in the program of each root that loads this
+          module, as if that root were checked alone, mapped to whether every
+          such program declares the name. *)
   std_names : string list;
 }
 
@@ -29,8 +32,7 @@ val program :
   ?packages:(string -> (string * string) list) ->
   ?buffer:(string -> string option) ->
   ?root:string ->
-  string ->
-  string ->
+  (string * string) list ->
   env list
 
 val errors : env list -> (string * string * Diagnostic.t list) list

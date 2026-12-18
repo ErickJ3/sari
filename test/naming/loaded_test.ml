@@ -1,5 +1,5 @@
 let loaded source =
-  Resolve.program "main.voxi" source
+  Resolve.program [ ("main.voxi", source) ]
   |> List.map (fun (env : Resolve.env) -> env.module_.name)
   |> List.sort compare
 
