@@ -1,0 +1,47 @@
+; The wrappers of a fixture provider: the interpreter's, linked into a test
+; that calls them, and the native ones, which native.t compiles with the
+; runtime.
+
+(rule
+ (target fixture.ml)
+ (deps Shapes.sari bindings)
+ (action
+  (with-stdout-to
+   %{target}
+   (run %{exe:../../../std/embed.exe} --providers %{deps}))))
+
+(executable
+ (name generate)
+ (modules generate fixture)
+ (libraries foreign native))
+
+(rule
+ (with-stdout-to
+  stubs.c
+  (run %{exe:generate.exe} stubs)))
+
+(rule
+ (with-stdout-to
+  shapes_table.ml
+  (run %{exe:generate.exe} table)))
+
+(test
+ (name shapes_test)
+ (modules shapes_test shapes_table)
+ (foreign_stubs
+  (language c)
+  (names stubs)
+  (extra_deps shapes.c))
+ (libraries interp))
+
+(rule
+ (with-stdout-to
+  wrappers.c
+  (run %{exe:generate.exe} native)))
+
+(cram
+ (deps
+  wrappers.c
+  shapes.c
+  native.c
+  %{project_root}/test/native/owned.t/count.h))

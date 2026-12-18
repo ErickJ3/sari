@@ -36,21 +36,6 @@ SR_DEF V sr_stderr_write(V text) {
   return sr_stream_result(error, SR_TAG_STDERR_CLOSED, SR_TAG_STDERR_FAILED);
 }
 
-/* A name with = would match the value of another entry of environ: "A=B"
-   finds "B=x" in the entry "A=B=x". */
-SR_DEF V sr_env_get(V name) {
-  sr_text *t = sr_txt(name);
-  size_t len = (size_t)t->len;
-  if (len == 0 || memchr(t->bytes, '=', len) || memchr(t->bytes, 0, len))
-    return SR_ENUM(SR_TAG_NOTHING);
-  const char *value = getenv(t->bytes);
-  if (!value) return SR_ENUM(SR_TAG_NOTHING);
-  size_t value_len = strlen(value);
-  if (!sr_valid_utf8((const unsigned char *)value, value_len))
-    return SR_ENUM(SR_TAG_NOTHING);
-  return sr_unary(SR_TAG_JUST, sr_text_of(value, value_len));
-}
-
 static V sr_files_problem(int error) {
   switch (error) {
   case ENOENT:

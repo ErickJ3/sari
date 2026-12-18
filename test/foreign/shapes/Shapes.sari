@@ -1,0 +1,5 @@
+foreign capability ShapesIO
+  join : Text -> Bytes -> Bytes = "sr_host_join"
+  find : Bytes -> Maybe Text = "sr_host_find"
+
+foreign trusted_pure zeros : Text -> Bytes -> Int = "sr_host_zeros"

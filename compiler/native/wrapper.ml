@@ -43,7 +43,14 @@ let helper binding =
            | Int | Float -> [ Printf.sprintf "a%d" i ]
            | Bool -> [ Printf.sprintf "(a%d == SR_TRUE)" i ]
            | Unit -> []
-           | Text | Bytes | Maybe _ -> [ Foreign.c_argument shape ])
+           | Text | Bytes ->
+               [
+                 Printf.sprintf
+                   "(%s){(const void *)sr_txt(a%d)->bytes, \
+                    (size_t)sr_txt(a%d)->len}"
+                   (Foreign.c_argument shape) i i;
+               ]
+           | Maybe _ -> [ Foreign.c_argument shape ])
          binding.arguments)
   in
   let call =
@@ -58,8 +65,11 @@ let helper binding =
     | Bool -> "SR_BOOL(" ^ call ^ ")"
     | Unit -> "(" ^ call ^ ", SR_UNIT)"
     | Text -> "sr_foreign_text(" ^ call ^ ")"
+    | Bytes -> "sr_foreign_bytes(" ^ call ^ ")"
     | Maybe Int -> "sr_foreign_maybe_int(" ^ call ^ ")"
-    | (Bytes | Maybe _) as shape -> Foreign.c_type shape)
+    | Maybe Text -> "sr_foreign_maybe_text(" ^ call ^ ")"
+    | Maybe Bytes -> "sr_foreign_maybe_bytes(" ^ call ^ ")"
+    | Maybe _ as shape -> Foreign.c_type shape)
 
 let wrapper binding =
   let arguments =
@@ -79,10 +89,11 @@ let wrapper binding =
     | Some scalar -> Printf.sprintf "%s(%s)" (Unbox.boxer scalar) call
     | None -> call)
 
-(* A defect in an adapter's result aborts the run. *)
+(* A defect in an adapter's result aborts the run. Each conversion serves
+   the results listed with it. *)
 let conversions =
   [
-    ( Text,
+    ( [ Text; Maybe Text ],
       {|static V sr_foreign_text(sr_owned_text out) {
   if (out.len && !out.data) sr_abort("sari: out of memory\n");
   if (!sr_valid_utf8((const unsigned char *)out.data, out.len)) {
@@ -95,7 +106,7 @@ let conversions =
 }
 |}
     );
-    ( Maybe Int,
+    ( [ Maybe Int ],
       {|static V sr_foreign_maybe_int(sr_maybe_int out) {
   if (out.tag == SR_FOREIGN_NOTHING) return SR_ENUM(SR_TAG_NOTHING);
   if (out.tag != SR_FOREIGN_JUST)
@@ -104,15 +115,38 @@ let conversions =
 }
 |}
     );
+    ( [ Maybe Text ],
+      {|static V sr_foreign_maybe_text(sr_owned_text out) {
+  if (!out.data && !out.len) return SR_ENUM(SR_TAG_NOTHING);
+  return sr_just(sr_foreign_text(out));
+}
+|}
+    );
+    ( [ Bytes; Maybe Bytes ],
+      {|static V sr_foreign_bytes(sr_owned_bytes out) {
+  if (out.len && !out.data) sr_abort("sari: out of memory\n");
+  V bytes = sr_text_of(out.len ? (const char *)out.data : "", out.len);
+  ((sr_header *)bytes)->tag = SR_BYTES;
+  free(out.data);
+  return bytes;
+}
+|}
+    );
+    ( [ Maybe Bytes ],
+      {|static V sr_foreign_maybe_bytes(sr_owned_bytes out) {
+  if (!out.data && !out.len) return SR_ENUM(SR_TAG_NOTHING);
+  return sr_just(sr_foreign_bytes(out));
+}
+|}
+    );
   ]
 
 let definitions bindings =
   let bindings = Foreign.distinct bindings in
-  let used (result, _) =
-    List.exists (fun binding -> binding.result = result) bindings
-  in
   String.concat ""
-    ((Foreign.prototypes bindings :: List.map snd (List.filter used conversions))
+    (Foreign.prototypes bindings
+     :: Foreign.used_conversions conversions
+          (List.map (fun binding -> binding.result) bindings)
     @ List.map
         (fun binding ->
           (if direct binding then "" else helper binding) ^ wrapper binding)

@@ -108,24 +108,37 @@ let c_type = function
   | Float -> "double"
   | Bool -> "_Bool"
   | Unit -> "void"
-  | Text -> "sr_owned_text"
+  | Text | Maybe Text -> "sr_owned_text"
+  | Bytes | Maybe Bytes -> "sr_owned_bytes"
   | Maybe Int -> "sr_maybe_int"
-  | (Bytes | Maybe _) as shape ->
+  | Maybe _ as shape ->
       failwith (show_shape shape ^ " cannot cross the C boundary yet")
 
 let c_argument = function
-  | (Text | Maybe _) as shape ->
+  | Text -> "sr_in_text"
+  | Bytes -> "sr_in_bytes"
+  | Maybe _ as shape ->
       failwith (show_shape shape ^ " cannot be a foreign argument yet")
   | shape -> c_type shape
 
-(* The C types of results that are not scalars, shared by the host
-   adapters and both backends' wrappers. An owned text is the receiver's,
-   which frees it with free(); an adapter that cannot allocate returns NULL
-   data with a nonzero length. *)
+(* The C types of what is not a scalar, shared by the host adapters and
+   both backends' wrappers.
+
+   An argument text or bytes is a view that the adapter may read during the
+   call only. It has no terminating zero byte, and the adapter keeps no
+   pointer into it.
+
+   A result buffer is the receiver's, which frees it with free(). NULL data
+   with a zero length is the empty text or bytes, or Nothing for a Maybe;
+   with a nonzero length, the adapter could not allocate. A Just has data,
+   even when empty. *)
 let abi =
   {|#include <stddef.h>
 #include <stdint.h>
+typedef struct { const char *data; size_t len; } sr_in_text;
+typedef struct { const unsigned char *data; size_t len; } sr_in_bytes;
 typedef struct { char *data; size_t len; } sr_owned_text;
+typedef struct { unsigned char *data; size_t len; } sr_owned_bytes;
 enum { SR_FOREIGN_NOTHING = 0, SR_FOREIGN_JUST = 1 };
 typedef struct { uint8_t tag; int64_t value; } sr_maybe_int;
 |}
@@ -176,42 +189,115 @@ let native_adapters adapters ~raw =
 
 let stub_name binding = "sari_foreign_" ^ binding.symbol
 
-(* An OCaml allocation failure ends the run, so the text needs no cleanup
-   on that path. *)
+(* An OCaml allocation failure ends the run, so the buffer needs no cleanup
+   on that path. Text and bytes are both OCaml strings. Each conversion
+   serves the results listed with it. *)
 let interp_conversions =
-  {|static value sari_foreign_text(sr_owned_text out) {
-  if (out.len && !out.data) caml_raise_out_of_memory();
-  value text = caml_alloc_initialized_string(out.len, out.len ? out.data : "");
-  free(out.data);
-  return text;
+  [
+    ( [ Text; Bytes; Maybe Text; Maybe Bytes ],
+      {|static value sari_foreign_string(void *data, size_t len) {
+  if (len && !data) caml_raise_out_of_memory();
+  value string = caml_alloc_initialized_string(len, len ? data : "");
+  free(data);
+  return string;
 }
-
-static value sari_foreign_maybe_int(sr_maybe_int out) {
+|}
+    );
+    ( [ Maybe Text; Maybe Bytes ],
+      {|static value sari_foreign_maybe_string(void *data, size_t len) {
+  if (!data && !len) return Val_none;
+  return caml_alloc_some(sari_foreign_string(data, len));
+}
+|}
+    );
+    ( [ Text ],
+      {|static value sari_foreign_text(sr_owned_text out) {
+  return sari_foreign_string(out.data, out.len);
+}
+|}
+    );
+    ( [ Bytes ],
+      {|static value sari_foreign_bytes(sr_owned_bytes out) {
+  return sari_foreign_string(out.data, out.len);
+}
+|}
+    );
+    ( [ Maybe Text ],
+      {|static value sari_foreign_maybe_text(sr_owned_text out) {
+  return sari_foreign_maybe_string(out.data, out.len);
+}
+|}
+    );
+    ( [ Maybe Bytes ],
+      {|static value sari_foreign_maybe_bytes(sr_owned_bytes out) {
+  return sari_foreign_maybe_string(out.data, out.len);
+}
+|}
+    );
+    ( [ Maybe Int ],
+      {|static value sari_foreign_maybe_int(sr_maybe_int out) {
   if (out.tag == SR_FOREIGN_NOTHING) return Val_none;
   if (out.tag != SR_FOREIGN_JUST)
     caml_failwith("a foreign function returned an invalid Maybe tag");
   return caml_alloc_some(caml_copy_int64(out.value));
 }
 |}
+    );
+  ]
+
+(* The conversions that some binding's result needs, in their order. *)
+let used_conversions conversions results =
+  List.filter_map
+    (fun (served, code) ->
+      if List.exists (fun result -> List.mem result served) results then
+        Some code
+      else None)
+    conversions
 
 (* An OCaml stub reads its arguments before it allocates its result, so it
-   holds no value across an allocation and needs no roots. *)
+   holds no value across an allocation and needs no roots.
+
+   A text or bytes argument is an OCaml string, which the GC may move or
+   free whenever the runtime lock is released, and OCaml cannot pin it. A
+   pure binding keeps the lock and allocates nothing during the call, so it
+   borrows the string itself. An operation releases the lock, so it borrows
+   a copy of the strings in one malloc block, freed when the call returns. *)
 let interp_stubs bindings =
   let stub binding =
     let parameters =
       List.mapi (fun i _ -> Printf.sprintf "value a%d" i) binding.arguments
     in
-    let arguments =
-      List.concat
-        (List.mapi
-           (fun i shape ->
-             match shape with
-             | Int -> [ Printf.sprintf "Int64_val(a%d)" i ]
-             | Float -> [ Printf.sprintf "Double_val(a%d)" i ]
-             | Bool -> [ Printf.sprintf "Bool_val(a%d)" i ]
-             | Unit -> []
-             | Text | Bytes | Maybe _ -> [ c_argument shape ])
-           binding.arguments)
+    let indexed = List.mapi (fun i shape -> (i, shape)) binding.arguments in
+    let strings =
+      List.filter_map
+        (fun (i, shape) ->
+          if shape = Text || shape = Bytes then Some i else None)
+        indexed
+    in
+    let length i = Printf.sprintf "n%d" i in
+    let arguments string =
+      List.concat_map
+        (fun (i, shape) ->
+          match shape with
+          | Int -> [ Printf.sprintf "Int64_val(a%d)" i ]
+          | Float -> [ Printf.sprintf "Double_val(a%d)" i ]
+          | Bool -> [ Printf.sprintf "Bool_val(a%d)" i ]
+          | Unit -> []
+          | Text | Bytes ->
+              [
+                Printf.sprintf "(%s){(const void *)(%s), %s}" (c_argument shape)
+                  (string i) (length i);
+              ]
+          | Maybe _ -> [ c_argument shape ])
+        indexed
+    in
+    let lengths =
+      String.concat ""
+        (List.map
+           (fun i ->
+             Printf.sprintf "size_t %s = caml_string_length(a%d);\n  "
+               (length i) i)
+           strings)
     in
     let return_ call =
       match binding.result with
@@ -220,36 +306,63 @@ let interp_stubs bindings =
       | Bool -> "return Val_bool(" ^ call ^ ")"
       | Unit -> call ^ ";\n  return Val_unit"
       | Text -> "return sari_foreign_text(" ^ call ^ ")"
+      | Bytes -> "return sari_foreign_bytes(" ^ call ^ ")"
+      | Maybe Text -> "return sari_foreign_maybe_text(" ^ call ^ ")"
+      | Maybe Bytes -> "return sari_foreign_maybe_bytes(" ^ call ^ ")"
       | Maybe Int -> "return sari_foreign_maybe_int(" ^ call ^ ")"
-      | (Bytes | Maybe _) as shape -> c_type shape
+      | Maybe _ as shape -> c_type shape
     in
     let body =
       match binding.trust with
       | Trusted_pure ->
-          return_
-            (Printf.sprintf "%s(%s)" binding.symbol
-               (String.concat ", " arguments))
+          lengths
+          ^ return_
+              (Printf.sprintf "%s(%s)" binding.symbol
+                 (String.concat ", "
+                    (arguments (Printf.sprintf "String_val(a%d)"))))
       | Operation _ ->
           (* An operation may block, as a sleep does, so it runs outside
              the OCaml runtime lock, on arguments already read into C. *)
+          let offset i =
+            let before = List.filter (fun j -> j < i) strings in
+            String.concat " + " ("copy" :: List.map length before)
+          in
+          let copy =
+            if strings = [] then ""
+            else
+              Printf.sprintf
+                "char *copy = malloc(%s + 1);\n\
+                \  if (!copy) caml_raise_out_of_memory();\n\
+                \  %s"
+                (String.concat " + " (List.map length strings))
+                (String.concat ""
+                   (List.map
+                      (fun i ->
+                        Printf.sprintf "memcpy(%s, String_val(a%d), %s);\n  "
+                          (offset i) i (length i))
+                      strings))
+          in
+          let free = if strings = [] then "" else "free(copy);\n  " in
           let shapes = List.filter (( <> ) Unit) binding.arguments in
           let locals = List.mapi (fun i _ -> Printf.sprintf "x%d" i) shapes in
           let call =
             Printf.sprintf "%s(%s)" binding.symbol (String.concat ", " locals)
           in
           String.concat ""
-            (List.map2
-               (fun (shape, local) argument ->
-                 Printf.sprintf "%s %s = %s;\n  " (c_argument shape) local
-                   argument)
-               (List.combine shapes locals)
-               arguments
+            (lengths :: copy
+             :: List.map2
+                  (fun (shape, local) argument ->
+                    Printf.sprintf "%s %s = %s;\n  " (c_argument shape) local
+                      argument)
+                  (List.combine shapes locals)
+                  (arguments offset)
             @ [
                 "caml_enter_blocking_section();\n  ";
                 (if binding.result = Unit then call ^ ";\n  "
                  else
                    Printf.sprintf "%s r = %s;\n  " (c_type binding.result) call);
                 "caml_leave_blocking_section();\n  ";
+                free;
                 (if binding.result = Unit then "return Val_unit"
                  else return_ "r");
               ])
@@ -270,10 +383,14 @@ let interp_stubs bindings =
        "#include <caml/fail.h>\n";
        "#include <caml/mlvalues.h>\n";
        "#include <caml/signals.h>\n";
+       "#include <stdlib.h>\n";
+       "#include <string.h>\n";
        abi;
      ]
     @ List.map (Printf.sprintf "#include \"%s\"\n") adapters
-    @ [ prototypes bindings; interp_conversions ]
+    @ prototypes bindings
+      :: used_conversions interp_conversions
+           (List.map (fun binding -> binding.result) bindings)
     @ List.map stub bindings)
 
 let ocaml_type = function
@@ -281,9 +398,10 @@ let ocaml_type = function
   | Float -> "float"
   | Bool -> "bool"
   | Unit -> "unit"
-  | Text -> "string"
+  | Text | Bytes -> "string"
   | Maybe Int -> "int64 option"
-  | (Bytes | Maybe _) as shape -> c_type shape
+  | Maybe (Text | Bytes) -> "string option"
+  | Maybe _ as shape -> c_type shape
 
 (* The interpreter's function of each binding, by its Sari name. *)
 let interp_table bindings =
@@ -312,7 +430,9 @@ let interp_table bindings =
           | Float -> Printf.sprintf "(Primitives.float a%d)" i
           | Bool -> Printf.sprintf "(truth a%d)" i
           | Unit -> "()"
-          | Text | Bytes | Maybe _ -> c_argument shape)
+          | Text -> Printf.sprintf "(Primitives.text a%d)" i
+          | Bytes -> Printf.sprintf "(Primitives.bytes a%d)" i
+          | Maybe _ -> c_argument shape)
         binding.arguments
     in
     let call =
@@ -334,8 +454,13 @@ let interp_table bindings =
       | Bool -> "bool (" ^ call ^ ")"
       | Unit -> call ^ "; Unit"
       | Text -> Printf.sprintf "checked_text %S (%s)" binding.symbol call
+      | Bytes -> "Bytes (" ^ call ^ ")"
       | Maybe Int -> "Primitives.maybe (fun n -> Int n) (" ^ call ^ ")"
-      | (Bytes | Maybe _) as shape -> c_type shape)
+      | Maybe Text ->
+          Printf.sprintf "Primitives.maybe (checked_text %S) (%s)"
+            binding.symbol call
+      | Maybe Bytes -> "Primitives.maybe (fun s -> Bytes s) (" ^ call ^ ")"
+      | Maybe _ as shape -> c_type shape)
   in
   String.concat ""
     ("open Value\n\n"

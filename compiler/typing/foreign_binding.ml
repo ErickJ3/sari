@@ -48,6 +48,10 @@ let check env trust (signature : signature) (symbol : name) type_ =
     | Con "()" -> Unit
     | App (Con "Prelude.Maybe", Con "Prelude.Int") when position = "result" ->
         Maybe Int
+    | App (Con "Prelude.Maybe", Con "Prelude.Text") when position = "result" ->
+        Maybe Text
+    | App (Con "Prelude.Maybe", Con "Bytes.Bytes") when position = "result" ->
+        Maybe Bytes
     | other ->
         let reason =
           match other with
