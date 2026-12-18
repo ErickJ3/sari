@@ -33,7 +33,8 @@ Then run `zed: rebuild dev extension`, or reinstall it.
 ## Language server
 
 The extension starts `voxi lsp` from the `PATH` Zed sees in the project. It
-gives diagnostics, hover, go to definition and formatting (`editor: format`).
+gives diagnostics, hover, go to definition, completion and formatting
+(`editor: format`).
 
 Put `voxi` on `PATH` in one of two ways, from the repository root:
 

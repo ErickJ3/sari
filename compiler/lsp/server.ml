@@ -18,6 +18,8 @@ let capabilities =
             ("hoverProvider", Bool true);
             ("definitionProvider", Bool true);
             ("referencesProvider", Bool true);
+            ( "completionProvider",
+              Object [ ("triggerCharacters", List [ String "." ]) ] );
             ("documentFormattingProvider", Bool true);
           ] );
       ("serverInfo", Object [ ("name", String "voxi") ]);
@@ -37,6 +39,7 @@ let request state method_ params =
   | "textDocument/definition" -> Navigation.definition state params
   | "textDocument/references" -> Navigation.references state params
   | "textDocument/formatting" -> formatting state params
+  | "textDocument/completion" -> Completion.completion state params
   | _ -> raise Method_not_found
 
 let open_document state params =

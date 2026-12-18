@@ -198,6 +198,12 @@ $ voxi test --list --filter greeting .
 main.voxi:7 greeting names the package
 ```
 
+## Complete in an editor
+
+`voxi lsp` completes what the text before the caret asks for, one group at a time. After `.` on a module name, an alias such as `Parse` from `use Text.Parse as Parse`, or a standard module reached without a `use` such as `Text`, it lists what the module exports and its submodules. After `.` on any other expression whose type is a known record, such as `report.`, it lists the record's fields. Anywhere else it lists the bindings in scope at the caret, innermost first, then the top-level names of the file; a binding hidden by an inner one of the same name is not listed. Each item shows its signature. Other modules are read from the editor's unsaved buffers when they are open, so a function just added to one is offered before it is saved.
+
+A line being typed rarely parses: `Text.` ends with a dot that needs a name. When no word touches the caret, the server checks a copy of the buffer with a placeholder name at the caret, so `Text.` reads as a complete expression. An error elsewhere in the file does not stop completion, since the parser starts again at the next declaration, but a declaration broken before the caret, such as an unclosed parenthesis, can hide the bindings that follow it.
+
 ## The Json package
 
 `packages/json` is a package written in Voxi that parses JSON. A program takes it with `require Json path "DIR"` in its manifest, where `DIR` leads to `packages/json`. `Json.voxi` holds the value type, `Json/Parse.voxi` the parser, and `Tests.voxi`, which only the package can use, its tests. Its `README.md` describes the values and the errors:
