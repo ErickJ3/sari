@@ -12,5 +12,5 @@ languages = ["Voxi"]
 
 [grammars.voxi]
 repository = "https://github.com/ErickJ3/voxi"
-rev = "9b9d8581592fa3b4ac30d13c4e50374435ee45f4"
+rev = "7425564fdc838aa4994f43e876664b45f66b20e0"
 path = "editors/tree-sitter-voxi"
