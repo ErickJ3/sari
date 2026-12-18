@@ -1,0 +1,2 @@
+printf '8080' > port.txt
+printf '80a' > bad.txt

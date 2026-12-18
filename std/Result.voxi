@@ -1,0 +1,7 @@
+map : (a -> b) -> Result a e -> Result b e
+map f (Ok x) = Ok (f x)
+map _ (Err problem) = Err problem
+
+map_error : (d -> e) -> Result a d -> Result a e
+map_error _ (Ok x) = Ok x
+map_error f (Err problem) = Err (f problem)
