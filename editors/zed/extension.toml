@@ -12,5 +12,5 @@ languages = ["Sari"]
 
 [grammars.sari]
 repository = "https://github.com/ErickJ3/voxi"
-rev = "7425564fdc838aa4994f43e876664b45f66b20e0"
+rev = "7ec95f562359312da7c9924c2fdca4e8220db2d4"
 path = "editors/tree-sitter-sari"
