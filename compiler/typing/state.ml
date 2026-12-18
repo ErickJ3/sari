@@ -17,14 +17,14 @@ type pending_class = {
   evidence : Typed.evidence ref;
 }
 
-(* [capabilities] are the types of the handlers in scope: [Con] of a
-   capability for a context entry, or the type of a [with] expression, which
-   may not be known yet. [returns] points to the declared type of [return]
+type source = Incoming of requirement | With_handler of T.t
+
+(* [returns] points to the declared type of [return]
    when a signature gives it. [owner] is the signature of the top-level
    function being checked. *)
 type scope = {
   locals : (string * T.t) list;
-  capabilities : T.t list;
+  capabilities : source list;
   return : T.t option;
   returns : Diagnostic.related list;
   owner : signature option;
@@ -39,12 +39,14 @@ type pending_try = {
   returns : Diagnostic.related list;
 }
 
+type demand = Operation of string | Forward of requirement
+
 type pending_capability = {
-  capability : string;
-  sources : T.t list;
+  demand : demand;
+  sources : source list;
   need_span : Span.t;
   what : string;
-  context_note : Diagnostic.related list;
+  signature : signature option;
 }
 
 (* [context] holds the class constraints of the declaration being checked,
@@ -91,30 +93,10 @@ let constrain st class_ subject class_span =
   st.classes <- { class_; subject; class_span; evidence } :: st.classes;
   evidence
 
-(* [None] while a handler of unknown type may still turn out to supply it. A
-   [with] expression that is not a handler has its own error, so it counts as
-   supplying everything. *)
-let supplied st capability sources =
-  let supplies source =
-    match T.repr source with
-    | T.Con id when Hashtbl.mem st.g.capabilities id -> Some (id = capability)
-    | T.Var _ -> None
-    | _ -> Some true
-  in
-  let answers = List.map supplies sources in
-  if List.mem (Some true) answers then Some true
-  else if List.mem None answers then None
-  else Some false
-
-let report_need st need =
-  report st.env need.need_span ~related:need.context_note
-    (sprintf "%s needs capability %s, which is not in scope" need.what
-       (T.short need.capability))
-
 (* Points to the context of the function's signature, where the capability
    would go, or to the whole signature when it has no context. *)
-let context_note st scope capability =
-  match scope.owner with
+let context_note st signature capability =
+  match signature with
   | None -> []
   | Some signature ->
       let { subject; context; _ } = signature.value in
@@ -134,20 +116,42 @@ let context_note st scope capability =
         };
       ]
 
-let require st scope capability span what =
-  let need =
+let require st scope demand span what =
+  st.needs <-
     {
-      capability;
+      demand;
       sources = scope.capabilities;
       need_span = span;
       what;
-      context_note = context_note st scope capability;
+      signature = scope.owner;
     }
+    :: st.needs
+
+let resolve_need st need =
+  let capability =
+    match need.demand with
+    | Operation id -> id
+    | Forward callee -> callee.capability
   in
-  match supplied st capability scope.capabilities with
-  | Some true -> ()
-  | Some false -> report_need st need
-  | None -> st.needs <- need :: st.needs
+  let rec supply = function
+    | [] ->
+        report st.env need.need_span
+          ~related:(context_note st need.signature capability)
+          (sprintf "%s needs capability %s, which is not in scope" need.what
+             (T.short capability))
+    | With_handler type_ :: rest -> (
+        match T.repr type_ with
+        | T.Con id when Hashtbl.mem st.g.capabilities id && id <> capability ->
+            supply rest
+        | _ -> ())
+    | Incoming entry :: rest -> (
+        if entry.capability <> capability then supply rest
+        else
+          match need.demand with
+          | Operation _ -> entry.needed <- true
+          | Forward callee -> callee.callers <- entry :: callee.callers)
+  in
+  supply need.sources
 
 let instantiate scheme =
   let mapping = List.map (fun name -> (name, T.fresh ())) scheme.variables in
@@ -160,9 +164,9 @@ let global st scope id span what =
       let evidence =
         List.map
           (function
-            | Capability capability ->
-                require st scope capability span what;
-                ref (Typed.Implicit capability)
+            | Capability entry ->
+                require st scope (Forward entry) span what;
+                ref (Typed.Implicit entry.capability)
             | Class (class_, variable) ->
                 constrain st class_ (List.assoc variable mapping) span)
           scheme.context
@@ -203,7 +207,8 @@ let operation_value st scope capability name span =
       (List.assoc_opt name)
   with
   | Some scheme ->
-      require st scope capability span (T.short capability ^ "." ^ name);
+      require st scope (Operation capability) span
+        (T.short capability ^ "." ^ name);
       node
         (Typed.Operation { capability; name })
         (fst (instantiate scheme))

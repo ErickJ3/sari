@@ -22,7 +22,7 @@ line sample =
   parsed = Maybe.with_default 0 (Text.Parse.int sample.text)
   "{Text.byte_length sample.text} {sample.took.millis} {parsed}"
 
-main : Net, Console => List Text -> ()
+main : Console => List Text -> ()
 main _ =
   ["", "a", "é", "€", "😀", "-12", "x7"]
     |> List.map measure

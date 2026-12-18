@@ -120,6 +120,38 @@ twice is a duplicate.
   capabilities.voxi:57:5: note: first declared here
   [1]
 
+Calls and function values pass on a requirement. Handler equations, local
+functions and lambdas capture it. One branch or equation suffices, even in
+a recursive group. Class constraints may go unused.
+
+  $ voxi check required.voxi
+
+A local handler can hide an incoming one even when its type becomes known
+later. The recursive pair needs Console but only passes Net back and forth.
+Net and Net.Net resolve to the same capability. Broken declarations get
+only their original errors.
+
+  $ voxi check unused.voxi
+  unused.voxi:1:5: unknown module Missing
+  unused.voxi:3:10: unused capability Net in the context of format
+  unused.voxi:3:15: unused capability Process in the context of format
+  unused.voxi:6:11: unused capability Net in the context of offline
+  unused.voxi:14:10: unused capability Net in the context of masked
+  unused.voxi:19:12: unused capability Net in the context of deferred
+  unused.voxi:26:9: unused capability Net in the context of value
+  unused.voxi:29:12: unused capability Net in the context of describe
+  unused.voxi:32:8: unused capability Net in the context of loop
+  unused.voxi:36:8: unused capability Net in the context of left
+  unused.voxi:39:9: unused capability Net in the context of right
+  unused.voxi:43:14: duplicate capability Net in the context of check
+  unused.voxi:46:14: duplicate capability Net in the context of twice
+  unused.voxi:49:8: unused capability Net in the context of main
+  unused.voxi:53:11: unknown name missing
+  unused.voxi:57:8: with needs a handler, found Int
+  unused.voxi:63:15: expected (), found Int
+  <std>/Console.voxi:4:19: note: print declares this result type
+  [1]
+
 Classes are resolved by type: instances, defaults, constraints in the
 context, structural `Eq`, and the shape of instance heads.
 

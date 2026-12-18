@@ -582,7 +582,9 @@ and block ?related st scope statements expected span =
               {
                 scope with
                 capabilities =
-                  List.map (fun (h : Typed.expression) -> h.type_) handlers
+                  List.map
+                    (fun (h : Typed.expression) -> With_handler h.type_)
+                    handlers
                   @ scope.capabilities;
               }
               (Typed.With handlers)

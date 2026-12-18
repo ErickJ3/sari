@@ -25,7 +25,7 @@ parsed text = Maybe.with_default 0 (Text.Parse.int text)
 status : Report -> Int
 status report = report.status + report.waited.millis
 
-main : Console, Net, Timer => List Text -> ()
+main : Console => List Text -> ()
 main args =
   with Net.offline, Timer.fixed 5
   Console.print (show (status (waited ())))

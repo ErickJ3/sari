@@ -1,0 +1,44 @@
+fetch : Net => Text -> Result Net.Response Net.Problem
+fetch url = Net.get url
+
+again : Net => Text -> Result Net.Response Net.Problem
+again url = fetch url
+
+reader : Net => () -> Text -> Result Net.Response Net.Problem
+reader () = again
+
+forward : Net => Net
+forward =
+  Net where
+    get url = Net.get url
+
+wrapped : Net => Text -> Result Net.Response Net.Problem
+wrapped url =
+  with forward
+  fetch url
+
+maybe_print : Console => Bool -> ()
+maybe_print loud = if loud then Console.print "hello" else ()
+
+later : Console => () -> Text -> ()
+later () = \text -> Console.print text
+
+local : Console => () -> ()
+local () =
+  run h =
+    with h
+    Console.print "hello"
+  run Net.offline
+
+first : Console => Int -> ()
+first n = second n
+
+second : Console => Int -> ()
+second 0 = Console.print "done"
+second n = first (n - 1)
+
+keep : Show a => a -> a
+keep x = x
+
+main : Console => List Text -> ()
+main _ = first 1

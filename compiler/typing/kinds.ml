@@ -158,6 +158,7 @@ let convert g env variables type_ = check_kind g env variables Star None type_
 
 let context g env kinds (signature : signature) type_ =
   let variables = rigids [] type_ in
+  let seen = ref [] in
   List.filter_map
     (fun (constraint_ : type_) ->
       let head, arguments =
@@ -169,12 +170,26 @@ let context g env kinds (signature : signature) type_ =
       | Type_name names -> (
           match Resolve.lookup_type env names with
           | Found { kind = Capability_kind; id; _ } ->
-              if arguments = [] then Some (Capability id)
-              else (
+              if arguments <> [] then (
                 report env constraint_.span
                   (sprintf "capability %s takes no type arguments"
                      (dotted names));
                 None)
+              else if List.mem id !seen then (
+                report env head.span
+                  (sprintf "duplicate capability %s in the context of %s"
+                     (T.short id) signature.value.subject.value);
+                None)
+              else (
+                seen := id :: !seen;
+                Some
+                  (Capability
+                     {
+                       capability = id;
+                       span = head.span;
+                       needed = false;
+                       callers = [];
+                     }))
           | Found { kind = Class_kind; id; _ } -> (
               match arguments with
               | [ { value = Type_variable variable; span } ] ->
