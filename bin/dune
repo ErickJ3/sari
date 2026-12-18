@@ -10,5 +10,7 @@
   format
   package
   lsp
+  report
+  unix
   std
   runtime))

@@ -1,0 +1,6 @@
+(test
+ (name report_test)
+ (libraries parsing report))
+
+(cram
+ (deps %{bin:voxi}))

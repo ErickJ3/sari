@@ -1,10 +1,32 @@
-let report path source errors =
-  List.iter
-    (fun { Diagnostic.span = { start; _ }; message; _ } ->
-      let line, column = Span.line_and_column source start in
-      Printf.eprintf "%s:%d:%d: %s\n" path line column message)
-    errors;
-  if errors = [] then 0 else 1
+let rich_errors = ref false
+
+(* Each file is indexed once, when an error or a note first points into it. *)
+let report_files files =
+  let render = if !rich_errors then Report.rich else Report.short in
+  let indexed = Hashtbl.create 8 in
+  let sources path =
+    match Hashtbl.find_opt indexed path with
+    | Some source -> Some source
+    | None ->
+        List.find_map
+          (fun (file, text, _) ->
+            if file = path then (
+              let source = Report.index text in
+              Hashtbl.add indexed path source;
+              Some source)
+            else None)
+          files
+  in
+  List.fold_left
+    (fun status (path, _, errors) ->
+      List.iter
+        (fun diagnostic ->
+          prerr_string (Report.diagnostic ~render ~sources ~path diagnostic))
+        errors;
+      if errors = [] then status else 1)
+    0 files
+
+let report path source errors = report_files [ (path, source, errors) ]
 
 let lex path source =
   let { Lexer.tokens; errors; _ } = Lexer.tokenize source in
@@ -21,11 +43,7 @@ let parse path source =
   flush stdout;
   report path source errors
 
-let report_all (result : Program.result) =
-  List.fold_left
-    (fun status (path, source, errors) ->
-      max status (report path source errors))
-    0 result.files
+let report_all (result : Program.result) = report_files result.files
 
 (* The checked program, or the status to exit with after its errors. *)
 let program path source =
@@ -217,6 +235,10 @@ let help =
   lsp                          serve the language server on stdin and stdout
   --help, -h                   print this help
 
+Errors show their source line and an underline when standard error is a
+terminal, one line each otherwise; --rich-errors or --short-errors before the
+command forces either form.
+
 Build flags: --debug checks memory at run time, --emit-c keeps the C file,
 --emit-ir and --emit-rc print the intermediate code and stop.
 The C compiler is $CC, or cc when CC is not set.
@@ -232,7 +254,17 @@ let () =
       prerr_endline ("voxi: " ^ message);
       exit 1
   in
-  match List.tl (Array.to_list Sys.argv) with
+  let arguments =
+    match List.tl (Array.to_list Sys.argv) with
+    | "--rich-errors" :: rest ->
+        rich_errors := true;
+        rest
+    | "--short-errors" :: rest -> rest
+    | arguments ->
+        rich_errors := Unix.isatty Unix.stderr;
+        arguments
+  in
+  match arguments with
   | [ "lex"; path ] -> run lex path
   | [ "parse"; path ] -> run parse path
   | [ "check"; path ] -> run check path
