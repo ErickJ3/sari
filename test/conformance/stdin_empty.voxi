@@ -1,0 +1,7 @@
+use Console, Stdin
+
+main : Stdin, Console => List Text -> ()
+main _ =
+  when Stdin.line () is
+    Ok Nothing -> Console.print "empty"
+    _ -> Console.print "not empty"

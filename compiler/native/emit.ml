@@ -295,6 +295,7 @@ let standard_tags =
     ("MISSING", "Files.Missing");
     ("DENIED", "Files.Denied");
     ("FAILED", "Files.Failed");
+    ("STDIN_FAILED", "Stdin.Failed");
   ]
 
 let source ~debug (lowered : Lower.output) fns =

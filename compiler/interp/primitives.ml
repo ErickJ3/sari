@@ -61,9 +61,9 @@ let parse_int text =
     Int64.of_string_opt text
   else None
 
-(* Relies on every text being valid UTF-8, as the lexer, the arguments of main
-   and Files.read guarantee: runtime/text.c decodes without validating, and on
-   malformed bytes the two would disagree. *)
+(* Relies on every text being valid UTF-8, as the lexer, the arguments of
+   main, Files.read and Stdin.line guarantee: runtime/text.c decodes without
+   validating, and on malformed bytes the two would disagree. *)
 let scalars text =
   let rec next index total f =
     if index >= String.length text then total

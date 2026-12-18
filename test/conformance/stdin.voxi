@@ -1,0 +1,21 @@
+use Console, Stdin, Text
+
+shown : Result (Maybe Text) Stdin.Problem -> Text
+shown result =
+  when result is
+    Ok (Just line) -> "Just [{line}] {show (Text.byte_length line)} {show (Text.length line)}"
+    Ok Nothing -> "Nothing"
+    Err problem -> "Err {Stdin.describe problem}"
+
+echo : Stdin, Console => Int -> Int
+echo count =
+  result = Stdin.line ()
+  Console.print (shown result)
+  when result is
+    Ok Nothing -> count
+    _ -> echo (count + 1)
+
+main : Stdin, Console => List Text -> ()
+main _ =
+  Console.print "{show (echo 0)} lines"
+  Console.print (shown (Stdin.line ()))
