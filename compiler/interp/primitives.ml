@@ -61,6 +61,33 @@ let parse_int text =
     Int64.of_string_opt text
   else None
 
+(* The JSON number grammar of RFC 8259, checked before float_of_string,
+   which would also take '_', spaces, '+', inf, nan and hex. *)
+let parse_float text =
+  let length = String.length text in
+  let is_digit i = i < length && text.[i] >= '0' && text.[i] <= '9' in
+  let rec digits i = if is_digit i then digits (i + 1) else i in
+  let skip c i = if i < length && text.[i] = c then i + 1 else i in
+  let some_digits i = if is_digit i then Some (digits i) else None in
+  let integer i =
+    if i < length && text.[i] = '0' then Some (i + 1) else some_digits i
+  in
+  let fraction i =
+    if i < length && text.[i] = '.' then some_digits (i + 1) else Some i
+  in
+  let exponent i =
+    if i < length && (text.[i] = 'e' || text.[i] = 'E') then
+      let i = i + 1 in
+      some_digits
+        (if i < length && (text.[i] = '+' || text.[i] = '-') then i + 1 else i)
+    else Some i
+  in
+  match Option.bind (Option.bind (integer (skip '-' 0)) fraction) exponent with
+  | Some i when i = length ->
+      let x = float_of_string text in
+      if Float.is_finite x then Some x else None
+  | _ -> None
+
 (* Relies on every text being valid UTF-8, as the lexer, the arguments of
    main, Files.read and Stdin.line guarantee: runtime/text.c decodes without
    validating, and on malformed bytes the two would disagree. *)
@@ -98,6 +125,20 @@ let slice start stop text =
     else walk (Int64.succ count) (next (index + 1)) first
   in
   if start < 0L || stop < start then None else walk 0L 0 0
+
+let byte_slice start stop text =
+  let length = Int64.of_int (String.length text) in
+  let on_boundary offset =
+    offset = length || Char.code text.[Int64.to_int offset] land 0xC0 <> 0x80
+  in
+  if
+    start >= 0L && stop >= start && stop <= length && on_boundary start
+    && on_boundary stop
+  then
+    Some
+      (String.sub text (Int64.to_int start)
+         (Int64.to_int (Int64.sub stop start)))
+  else None
 
 let lines text =
   let len = String.length text in
@@ -177,6 +218,12 @@ let primitives =
           match parse_int (text s) with
           | Some n -> !just (Int n)
           | None -> !nothing) );
+    ( "Text.Parse.float",
+      function1 (fun s ->
+          match parse_float (text s) with
+          | Some x -> !just (Float x)
+          | None -> !nothing) );
+    ("Float.from_int", function1 (fun n -> Float (Int64.to_float (int n))));
     ( "Text.byte_length",
       function1 (fun s -> Int (Int64.of_int (String.length (text s)))) );
     ( "Text.byte_at",
@@ -211,6 +258,16 @@ let primitives =
           | [ start; stop; s ] ->
               Done
                 (match slice (int start) (int stop) (text s) with
+                | Some s -> !just (Text s)
+                | None -> !nothing)
+          | _ -> assert false ) );
+    ( "Text.byte_slice",
+      Function
+        ( 3,
+          function
+          | [ start; stop; s ] ->
+              Done
+                (match byte_slice (int start) (int stop) (text s) with
                 | Some s -> !just (Text s)
                 | None -> !nothing)
           | _ -> assert false ) );

@@ -1,1 +1,3 @@
 int : Text -> Maybe Int
+
+float : Text -> Maybe Float
