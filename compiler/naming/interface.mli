@@ -15,12 +15,14 @@ type interface = {
   fields : (string, unit) Hashtbl.t;
 }
 
+type origin = User | Standard | Private
+
 type module_ = {
   name : string;
   path : string;
   source : string;
   file : Ast.file;
-  std : bool;
+  origin : origin;
   errors : Diagnostic.t list ref;
   local_uses : (Span.t * Span.t) list ref;
   interface : interface;

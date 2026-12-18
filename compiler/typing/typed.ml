@@ -122,5 +122,6 @@ type declaration =
 type module_ = {
   name : string;
   declarations : declaration list;
+  foreign : Foreign_binding.t list;
   names : (Span.t * string * Types.t) list;
 }

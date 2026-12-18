@@ -37,4 +37,5 @@ val program :
   (string * string) list ->
   env list
 
+val providers : Loader.root list -> env list
 val errors : env list -> (string * string * Diagnostic.t list) list

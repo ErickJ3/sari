@@ -107,7 +107,7 @@ let fold_std_notes (envs : Resolve.env list) (error : Diagnostic.t) =
   let std_module (related : Diagnostic.related) =
     List.find_opt
       (fun (env : Resolve.env) ->
-        env.module_.std && env.module_.path = related.path)
+        env.module_.origin <> User && env.module_.path = related.path)
       envs
   in
   let std, related =
@@ -651,7 +651,8 @@ let definition state params =
             Option.bind (target expression) (fun (name, member) ->
                 Option.map (fun env -> (env, member)) (module_named result name))
           with
-          | Some ((env : Resolve.env), member) when not env.module_.std -> (
+          | Some ((env : Resolve.env), member) when env.module_.origin = User
+            -> (
               match declaration_of env.module_.file member with
               | Some (span, _) ->
                   location

@@ -10,7 +10,8 @@
 (rule
  (target std_modules.ml)
  (deps
-  (glob_files_rec *.sari))
+  (glob_files *.sari)
+  (glob_files_rec Text/*.sari))
  (action
   (with-stdout-to
    %{target}

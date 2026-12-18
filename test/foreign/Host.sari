@@ -1,0 +1,14 @@
+foreign trusted_pure sqrt : Float -> Float = "sqrt"
+
+foreign capability FileIO
+  read : Text -> Bytes = "sr_host_read"
+  write : Int -> Bytes -> () = "sr_host_write"
+  ready : () -> Bool = "sr_host_ready"
+
+root : Float -> Float
+root = sqrt
+
+copy : FileIO => Text -> ()
+copy path =
+  if FileIO.ready () then FileIO.write 1 (FileIO.read path)
+  else ()

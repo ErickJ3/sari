@@ -112,7 +112,7 @@ let constructor_module result (env : Resolve.env) names =
 
 (* A standard module has no file an editor can open, so it has no location. *)
 let location state (module_ : Interface.module_) span =
-  if module_.std then None
+  if module_.origin <> User then None
   else
     Some
       (Json.Object
@@ -317,7 +317,8 @@ let references state params =
             in
             let declaration =
               match declaration_of module_.file member with
-              | Some (span, _) when include_declaration && not module_.std ->
+              | Some (span, _) when include_declaration && module_.origin = User
+                ->
                   [
                     ( uri_of_path state module_.path,
                       source_of module_.source,
