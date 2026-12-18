@@ -67,4 +67,14 @@ editors/check-grammar.sh
 
 It regenerates `src/`, fails if the committed `src/` is stale, and parses every
 `.voxi` file under `examples/`, `std/` and `test/conformance/`, failing on any
-syntax error. It needs the `tree-sitter` CLI.
+syntax error. It also fails if the grammar at the `rev` in `extension.toml` is
+not the one in the repository, or if a Neovim query differs from the Zed query
+of the same name. It needs the `tree-sitter` CLI.
+
+After a grammar change lands on `main`, point `rev` at that commit.
+
+## Checking it
+
+[CHECK.md](CHECK.md) is a five-minute manual check of install, completion,
+go to definition, references and format on save on the sample package that
+`editors/check-nvim.sh` uses for Neovim.

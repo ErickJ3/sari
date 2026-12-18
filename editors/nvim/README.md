@@ -36,3 +36,15 @@ tree-sitter build -o ../nvim/parser/voxi.so
 - `voxi lsp` starts for every Voxi buffer. It gives diagnostics, hover, go to
   definition, completion and formatting, so `vim.lsp.buf.format` and LazyVim's
   format on save both work.
+
+## Checking it
+
+```sh
+opam exec -- dune build
+editors/check-nvim.sh
+```
+
+opens a copy of `examples/stock` in headless Neovim with only this plugin and
+`test/init.lua` loaded, and checks completion after `Read.`, go to definition
+into `packages/json`, references and format on save against the `voxi` in
+`_build`. It prints one line per check and skips when `nvim` is missing.
