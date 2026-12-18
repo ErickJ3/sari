@@ -1,11 +1,16 @@
+-- Why a write failed: a closed pipe, or the system's message.
 type Problem
   = Closed
   | Failed Text
 
+-- The buffered standard output, shared with Console.print.
 capability Stdout
+  -- Writes the bytes of the text, with no line feed.
   write : Text -> Result () Problem
+  -- Writes out what the buffer holds.
   flush : () -> Result () Problem
 
+-- The problem as a short text.
 describe : Problem -> Text
 describe Closed = "closed"
 describe (Failed reason) = reason

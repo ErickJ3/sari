@@ -244,7 +244,12 @@ let type_item (env : Resolve.env) name =
     List.find_map
       (fun (declaration : Ast.declaration) ->
         match head declaration with
-        | Some (Some found, _, stop) when found.value = name ->
+        | Some (Some found, head_stop) when found.value = name ->
+            let stop =
+              match declaration.value with
+              | Type _ -> declaration.span.stop
+              | _ -> head_stop
+            in
             let text = slice env declaration.span.start stop in
             Some (List.hd (String.split_on_char '\n' text))
         | _ -> None)

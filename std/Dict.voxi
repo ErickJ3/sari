@@ -1,12 +1,16 @@
+-- The color of a node of the red-black tree.
 type Color = Red | Black
 
+-- An immutable dictionary ordered by key, as a red-black tree.
 type Dict k v
   = Leaf
   | Node Color (Dict k v) k v (Dict k v)
 
+-- The dictionary with no key.
 empty : Dict k v
 empty = Leaf
 
+-- The value of the key, or Nothing when it is absent, in O(log n).
 get : Ord k => k -> Dict k v -> Maybe v
 get _ Leaf = Nothing
 get key (Node _ left k v right) =
@@ -14,9 +18,11 @@ get key (Node _ left k v right) =
   if order < 0 then get key left
   else if order > 0 then get key right else Just v
 
+-- A dictionary that also holds the key with the value, in O(log n).
 insert : Ord k => k -> v -> Dict k v -> Dict k v
 insert key value dict = blacken (insert_red key value dict)
 
+-- Inserts without blackening the root; a helper of insert.
 insert_red : Ord k => k -> v -> Dict k v -> Dict k v
 insert_red key value Leaf = Node Red Leaf key value Leaf
 insert_red key value (Node color left k v right) =
@@ -25,6 +31,7 @@ insert_red key value (Node color left k v right) =
   else if order > 0 then balance color left k v (insert_red key value right)
     else Node color left key value right
 
+-- Rebuilds a node so no red node has a red child; a helper of insert.
 balance : Color -> Dict k v -> k -> v -> Dict k v -> Dict k v
 balance Black (Node Red (Node Red a xk xv b) yk yv c) zk zv d =
   Node Red (Node Black a xk xv b) yk yv (Node Black c zk zv d)
@@ -36,16 +43,19 @@ balance Black a xk xv (Node Red b yk yv (Node Red c zk zv d)) =
   Node Red (Node Black a xk xv b) yk yv (Node Black c zk zv d)
 balance color left k v right = Node color left k v right
 
+-- The tree with a black root; a helper of insert.
 blacken : Dict k v -> Dict k v
 blacken (Node Red left k v right) = Node Black left k v right
 blacken dict = dict
 
+-- The pairs in ascending key order.
 to_list : Dict k v -> List (k, v)
 to_list dict =
   onto done Leaf = done
   onto done (Node _ left k v right) = onto [(k, v) | onto done right] left
   onto [] dict
 
+-- The number of keys.
 size : Dict k v -> Int
 size dict =
   count total Leaf = total

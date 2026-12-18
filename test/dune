@@ -40,3 +40,9 @@
  (deps
   %{bin:voxi}
   (source_tree %{project_root}/packages/json)))
+
+(cram
+ (applies_to doc)
+ (deps
+  %{bin:voxi}
+  (source_tree %{project_root}/packages/json)))

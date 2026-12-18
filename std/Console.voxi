@@ -1,2 +1,4 @@
+-- Printing lines to the standard output.
 capability Console
+  -- Writes the text and a line feed; on a closed pipe it ends the process.
   print : Text -> ()

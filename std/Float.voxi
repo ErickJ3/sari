@@ -1,1 +1,2 @@
+-- The nearest Float to the integer, ties to even; exact up to 2^53.
 from_int : Int -> Float

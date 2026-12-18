@@ -1,27 +1,39 @@
+-- A 64-bit signed integer.
 type Int
 
+-- A 64-bit IEEE 754 double.
 type Float
 
+-- Immutable UTF-8 text.
 type Text
 
+-- An immutable singly linked list.
 type List a
 
+-- False or True; if, and, or and not take it.
 type Bool = False | True
 
+-- A value that may be absent.
 type Maybe a
   = Nothing
   | Just a
 
+-- The value of a step that worked, or the problem of one that failed.
+-- try gives the value of an Ok, or returns the Err from the function.
 type Result a e
   = Ok a
   | Err e
 
+-- Values that == compares.
 class Eq a
   equal : a -> a -> Bool
 
+-- Values that < and the other comparisons order.
 class Ord a
+  -- Negative, zero or positive as the first is below, equal to or above it.
   compare : a -> a -> Int
 
+-- Values that + - * / and % work on.
 class Num a
   add : a -> a -> a
   subtract : a -> a -> a
@@ -29,9 +41,11 @@ class Num a
   divide : a -> a -> a
   remainder : a -> a -> a
 
+-- Values that ++ joins.
 class Append a
   append : a -> a -> a
 
+-- Values that have a text form, as interpolation uses.
 class Show a
   show : a -> Text
 

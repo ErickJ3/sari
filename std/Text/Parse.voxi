@@ -1,3 +1,7 @@
+-- The integer an optional - and ASCII digits spell, or Nothing for anything
+-- else or a value outside 64 bits. int "-12" == Just -12
 int : Text -> Maybe Int
 
+-- The nearest Float to a JSON number, or Nothing for any other spelling or a
+-- value too large. float "1e-3" == Just 0.001
 float : Text -> Maybe Float

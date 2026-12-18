@@ -1,21 +1,39 @@
+-- The number of bytes of the UTF-8 encoding: byte_length "é" is 2.
 byte_length : Text -> Int
 
+-- The byte at a zero-based byte offset, from 0 to 255, or Nothing outside.
+-- byte_at 1 "é" == Just 169
 byte_at : Int -> Text -> Maybe Int
 
+-- The number of Unicode scalar values: length "a😀" is 2.
 length : Text -> Int
 
+-- A left fold over the scalar values, each given as its code.
+-- fold f z "aé" == f (f z 97) 233
 fold : (a -> Int -> a) -> a -> Text -> a
 
+-- The text of one scalar value, or Nothing for a negative code, a surrogate
+-- or a code past U+10FFFF.
 from_scalar : Int -> Maybe Text
 
+-- The scalars between two zero-based offsets, the end excluded, or Nothing
+-- when out of range. slice 1 2 "a😀b" == Just "😀"
 slice : Int -> Int -> Text -> Maybe Text
 
+-- The bytes between two zero-based offsets, the end excluded, or Nothing
+-- when out of range or inside a scalar. byte_slice 1 5 "a😀b" == Just "😀"
 byte_slice : Int -> Int -> Text -> Maybe Text
 
+-- The lines, split at LF or CRLF; a final line feed starts no empty line.
+-- lines "a\nb\n" == ["a", "b"]
 lines : Text -> List Text
 
+-- The parts before and after the first occurrence of the separator.
+-- split_once "=" "a=b=c" == Just ("a", "b=c")
 split_once : Text -> Text -> Maybe (Text, Text)
 
+-- The text without the ASCII spaces at both ends: space, tab, LF, CR and FF.
 trim : Text -> Text
 
+-- The texts with the separator between them: join ", " ["a", "b"] is "a, b".
 join : Text -> List Text -> Text

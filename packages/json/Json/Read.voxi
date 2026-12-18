@@ -1,14 +1,17 @@
 use Json
 
+-- One step of a path into a value: an object key or an array index.
 type Step
   = Key Text
   | Index Int
 
+-- Why a value did not read: what was expected and found, and where.
 type Error =
   path : List Step
   expected : Text
   found : Text
 
+-- The error as one line: expected Int at $.items[2], found String
 describe : Error -> Text
 describe error =
   "expected {error.expected} at {location error.path}, found {error.found}"
@@ -51,26 +54,31 @@ within : Step -> Result a Error -> Result a Error
 within step result =
   result |> Result.map_error (\error -> error with path = [step | error.path])
 
+-- The text of a String.
 text : Json.Value -> Result Text Error
 text (Json.String content) = Ok content
 text value = mismatch "Text" value
 
+-- The flag of a Boolean.
 bool : Json.Value -> Result Bool Error
 bool (Json.Boolean flag) = Ok flag
 bool value = mismatch "Bool" value
 
+-- The Int a Number spells, if it is an integer that fits in 64 bits.
 int : Json.Value -> Result Int Error
 int value =
   when Json.to_int value is
     Just number -> Ok number
     Nothing -> mismatch "Int" value
 
+-- The nearest Float to a Number.
 float : Json.Value -> Result Float Error
 float value =
   when Json.to_float value is
     Just number -> Ok number
     Nothing -> mismatch "Float" value
 
+-- Each element of an Array, read with the function.
 list : (Json.Value -> Result a Error) -> Json.Value -> Result (List a) Error
 list read value =
   each done at rest =
@@ -83,6 +91,7 @@ list read value =
     Json.Array items -> each [] 0 items
     _ -> mismatch "Array" value
 
+-- The element of an Array at the index, read with the function.
 index : Int -> (Json.Value -> Result a Error) -> Json.Value -> Result a Error
 index at read value =
   when value is
@@ -93,6 +102,7 @@ index at read value =
         [] -> missing (Index at)
     _ -> mismatch "Array" value
 
+-- The member of an Object under the key, or Nothing.
 member : Text -> Json.Value -> Result (Maybe Json.Value) Error
 member key value =
   when value is
@@ -102,12 +112,16 @@ member key value =
         |> Ok
     _ -> mismatch "Object" value
 
+-- The member of an Object under the key, read with the function; it must
+-- be there. field "id" Read.int value
 field : Text -> (Json.Value -> Result a Error) -> Json.Value -> Result a Error
 field key read value =
   when try member key value is
     Just item -> read item |> within (Key key)
     Nothing -> missing (Key key)
 
+-- The member under the key read with the function, or Nothing when it is
+-- absent or Null.
 optional : Text -> (Json.Value -> Result a Error) -> Json.Value -> Result (Maybe a) Error
 optional key read value =
   when try member key value is

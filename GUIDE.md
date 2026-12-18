@@ -36,6 +36,7 @@ usage: voxi COMMAND ...
   test [FLAGS] FILE            run the tests of FILE
   test [FLAGS] DIR             run the tests of the package of DIR
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
+  doc MODULE                   print the exports of MODULE with their doc comments
   fmt FILE                     print FILE in the canonical layout
   fmt --check FILE|DIR         list FILE or the package sources not formatted
   fmt --write FILE|DIR         format FILE or every package source in place
@@ -203,6 +204,22 @@ main.voxi:7 greeting names the package
 `voxi lsp` completes what the text before the caret asks for, one group at a time. After `.` on a module name, an alias such as `Parse` from `use Text.Parse as Parse`, or a standard module reached without a `use` such as `Text`, it lists what the module exports and its submodules. After `.` on any other expression whose type is a known record, such as `report.`, it lists the record's fields. Anywhere else it lists the bindings in scope at the caret, innermost first, then the top-level names of the file; a binding hidden by an inner one of the same name is not listed. Each item shows its signature. Other modules are read from the editor's unsaved buffers when they are open, so a function just added to one is offered before it is saved.
 
 A line being typed rarely parses: `Text.` ends with a dot that needs a name. When no word touches the caret, the server checks a copy of the buffer with a placeholder name at the caret, so `Text.` reads as a complete expression. An error elsewhere in the file does not stop completion, since the parser starts again at the next declaration, but a declaration broken before the caret, such as an unclosed parenthesis, can hide the bindings that follow it.
+## Look up a module
+
+`voxi doc MODULE` prints what a module exports, in the order of its file: each signature, type, capability and class with the comment lines right above it. It finds the standard modules from anywhere, and inside a package the package's own modules and those of the packages it requires, as a `use` would:
+
+```console
+$ voxi doc Text.Parse
+-- The integer an optional - and ASCII digits spell, or Nothing for anything
+-- else or a value outside 64 bits. int "-12" == Just -12
+int : Text -> Maybe Int
+
+-- The nearest Float to a JSON number, or Nothing for any other spelling or a
+-- value too large. float "1e-3" == Just 0.001
+float : Text -> Maybe Float
+```
+
+To document your own function, write comment lines right above its signature, with no blank line in between. Hover in an editor shows the same text as `voxi doc`.
 
 ## The Json package
 
