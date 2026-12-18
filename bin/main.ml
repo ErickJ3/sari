@@ -408,42 +408,123 @@ let format_in_place mode path =
   if Sys.file_exists path && Sys.is_directory path then format_package mode path
   else format_file mode path
 
+type command = {
+  name : string;
+  group : string;
+  summary : string;
+  forms : string list;
+  flags : (string * string) list;
+}
+
+let commands =
+  let command ?(flags = []) group name summary forms =
+    { name; group; summary; forms; flags }
+  in
+  let run = "Run and check" and packages = "Packages" and tools = "Tools" in
+  let package_directory =
+    ( "DIR",
+      "the package; without it, the package enclosing the current directory" )
+  in
+  [
+    command run "check" "type-check a file, or every source of a package"
+      [ "FILE|DIR" ];
+    command run "run" "run the main of a file on the interpreter"
+      [ "FILE [ARGS...]" ];
+    command run "test" "run the tests of a file or of a package"
+      [ "[--filter TEXT] [--list] FILE|DIR" ]
+      ~flags:
+        [
+          ("--filter TEXT", "run only the tests whose name contains TEXT");
+          ("--list", "print the selected tests as FILE:LINE NAME, run none");
+        ];
+    command run "build" "compile a file to an executable with the C compiler"
+      [ "[--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]" ]
+      ~flags:
+        [
+          ("--debug", "check memory at run time");
+          ("--emit-c", "keep the generated C file as OUT.c");
+          ("--emit-ir", "print the intermediate code and stop");
+          ("--emit-rc", "print the code with reference counting and stop");
+          ("-o OUT", "write the executable to OUT, by default FILE minus .voxi");
+        ];
+    command packages "init" "create a package in a new directory" [ "NAME" ];
+    command packages "fetch" "download the dependencies of a package"
+      [ "[--locked] [DIR]" ]
+      ~flags:
+        [
+          ("--locked", "download what voxi.lock pins, changing no pin");
+          package_directory;
+        ];
+    command packages "update" "fetch one dependency again and pin its new ref"
+      [ "NAME [DIR]" ] ~flags:[ package_directory ];
+    command tools "doc" "print the exports of a module with their doc comments"
+      [ "MODULE" ];
+    command tools "fmt"
+      "print a file in the canonical layout, or check or fix it"
+      [ "FILE"; "--check FILE|DIR"; "--write FILE|DIR" ]
+      ~flags:
+        [
+          ("--check", "list the files not formatted, changing none");
+          ("--write", "format the files in place");
+          ("DIR", "every source of the package of DIR");
+        ];
+    command tools "lsp" "serve the language server on stdin and stdout" [ "" ];
+    command tools "lex" "print the tokens of a file" [ "FILE" ];
+    command tools "parse" "print the syntax tree of a file" [ "FILE" ];
+  ]
+
+let widest rows =
+  List.fold_left (fun width (left, _) -> max width (String.length left)) 0 rows
+
+let columns ?(width = 0) rows =
+  let width = max width (widest rows) in
+  String.concat ""
+    (List.map
+       (fun (left, right) -> Printf.sprintf "  %-*s  %s\n" width left right)
+       rows)
+
 let help =
-  {|usage: voxi COMMAND ...
-
-  check FILE                   type-check FILE and every module it uses
-  check DIR                    type-check every source of the package of DIR
-  run FILE [ARGS...]           run the main of FILE on the interpreter
-  test [FLAGS] FILE            run the tests of FILE
-  test [FLAGS] DIR             run the tests of the package of DIR
-  build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
-  doc MODULE                   print the exports of MODULE with their doc comments
-  fmt FILE                     print FILE in the canonical layout
-  fmt --check FILE|DIR         list FILE or the package sources not formatted
-  fmt --write FILE|DIR         format FILE or every package source in place
-  fetch [DIR]                  download the dependencies of the package in DIR
-  fetch --locked [DIR]         download what voxi.lock pins, changing no pin
-  update NAME [DIR]            fetch dependency NAME again and pin its new ref
-  init NAME                    create package NAME in a new directory NAME
-  lex FILE                     print the tokens of FILE
-  parse FILE                   print the syntax tree of FILE
-  lsp                          serve the language server on stdin and stdout
-  --help, -h                   print this help
-
+  let width = widest (List.map (fun command -> (command.name, ())) commands) in
+  let group title =
+    title ^ ":\n"
+    ^ columns ~width
+        (List.filter_map
+           (fun command ->
+             if command.group = title then Some (command.name, command.summary)
+             else None)
+           commands)
+  in
+  "usage: voxi [--rich-errors | --short-errors] COMMAND [ARGS...]\n\n"
+  ^ String.concat "\n" (List.map group [ "Run and check"; "Packages"; "Tools" ])
+  ^ {|
 Errors show their source line and an underline when standard error is a
-terminal, one line each otherwise; --rich-errors or --short-errors before the
-command forces either form.
+terminal, one line each otherwise; --rich-errors and --short-errors force
+either form. The C compiler is $CC, or cc when CC is not set. With
+VOXI_TIMINGS set, every command prints the time of each compiler phase.
 
-Test flags: --filter TEXT runs only the tests whose name contains TEXT, and
---list prints the selected tests as FILE:LINE NAME without running them.
-Build flags: --debug checks memory at run time, --emit-c keeps the C file,
---emit-ir and --emit-rc print the intermediate code and stop.
-The C compiler is $CC, or cc when CC is not set.
-With VOXI_TIMINGS set, every command prints the wall time of each compiler
-phase on standard error.
-Without DIR, fetch and update work on the package that encloses the current
-directory.
+Run voxi COMMAND --help for the flags of one command.
 |}
+
+let usage command =
+  String.concat ""
+    (List.mapi
+       (fun index form ->
+         Printf.sprintf "%s%s\n"
+           (if index = 0 then "usage: " else "       ")
+           (String.trim ("voxi " ^ command.name ^ " " ^ form)))
+       command.forms)
+
+let command_help command =
+  usage command
+  ^ if command.flags = [] then "" else "\n" ^ columns command.flags
+
+let find_command name =
+  List.find_opt (fun command -> command.name = name) commands
+
+let usage_error message =
+  prerr_string message;
+  prerr_endline "Run voxi --help for all commands.";
+  exit 2
 
 let () =
   (* 64 MiB of stack holds over 300,000 non-tail calls and overflows in
@@ -466,8 +547,13 @@ let () =
         arguments
   in
   match arguments with
-  | [ "lex"; path ] -> run lex path
-  | [ "parse"; path ] -> run parse path
+  | [ name; ("--help" | "-h") ] when Option.is_some (find_command name) ->
+      print_string (command_help (Option.get (find_command name)));
+      exit 0
+  | [ "lex"; path ] when not (String.starts_with ~prefix:"-" path) ->
+      run lex path
+  | [ "parse"; path ] when not (String.starts_with ~prefix:"-" path) ->
+      run parse path
   | [ "check"; path ] when Sys.file_exists path && Sys.is_directory path ->
       exit (fst (check_directory path))
   | [ "check"; path ] -> run check path
@@ -485,7 +571,8 @@ let () =
   | [ "doc"; name ] -> exit (doc name)
   | [ "fmt"; "--check"; path ] -> exit (format_in_place Check path)
   | [ "fmt"; "--write"; path ] -> exit (format_in_place Write path)
-  | [ "fmt"; path ] -> run format path
+  | [ "fmt"; path ] when not (String.starts_with ~prefix:"-" path) ->
+      run format path
   | "test" :: arguments when Option.is_some (test_arguments arguments) ->
       let options, path = Option.get (test_arguments arguments) in
       if Sys.file_exists path && Sys.is_directory path then
@@ -511,12 +598,10 @@ let () =
       set_binary_mode_in stdin true;
       set_binary_mode_out stdout true;
       exit (Server.serve stdin stdout)
-  | _ ->
-      prerr_endline
-        "usage: voxi (lex | parse | check | fmt) FILE | voxi check DIR | voxi \
-         test [--filter TEXT] [--list] (FILE | DIR) | voxi fmt (--check | \
-         --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build \
-         [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi \
-         fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | \
-         voxi doc MODULE | voxi lsp";
+  | [] | ("--help" | "-h") :: _ ->
+      prerr_string help;
       exit 2
+  | name :: _ -> (
+      match find_command name with
+      | Some command -> usage_error (usage command)
+      | None -> usage_error ("voxi: unknown command " ^ name ^ "\n"))

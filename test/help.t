@@ -1,48 +1,106 @@
-`voxi --help` and `voxi -h` print one line per command on stdout and exit 0.
+`voxi --help` and `voxi -h` list the commands by group on stdout and exit 0.
 
   $ voxi --help
-  usage: voxi COMMAND ...
+  usage: voxi [--rich-errors | --short-errors] COMMAND [ARGS...]
   
-    check FILE                   type-check FILE and every module it uses
-    check DIR                    type-check every source of the package of DIR
-    run FILE [ARGS...]           run the main of FILE on the interpreter
-    test [FLAGS] FILE            run the tests of FILE
-    test [FLAGS] DIR             run the tests of the package of DIR
-    build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
-    doc MODULE                   print the exports of MODULE with their doc comments
-    fmt FILE                     print FILE in the canonical layout
-    fmt --check FILE|DIR         list FILE or the package sources not formatted
-    fmt --write FILE|DIR         format FILE or every package source in place
-    fetch [DIR]                  download the dependencies of the package in DIR
-    fetch --locked [DIR]         download what voxi.lock pins, changing no pin
-    update NAME [DIR]            fetch dependency NAME again and pin its new ref
-    init NAME                    create package NAME in a new directory NAME
-    lex FILE                     print the tokens of FILE
-    parse FILE                   print the syntax tree of FILE
-    lsp                          serve the language server on stdin and stdout
-    --help, -h                   print this help
+  Run and check:
+    check   type-check a file, or every source of a package
+    run     run the main of a file on the interpreter
+    test    run the tests of a file or of a package
+    build   compile a file to an executable with the C compiler
+  
+  Packages:
+    init    create a package in a new directory
+    fetch   download the dependencies of a package
+    update  fetch one dependency again and pin its new ref
+  
+  Tools:
+    doc     print the exports of a module with their doc comments
+    fmt     print a file in the canonical layout, or check or fix it
+    lsp     serve the language server on stdin and stdout
+    lex     print the tokens of a file
+    parse   print the syntax tree of a file
   
   Errors show their source line and an underline when standard error is a
-  terminal, one line each otherwise; --rich-errors or --short-errors before the
-  command forces either form.
+  terminal, one line each otherwise; --rich-errors and --short-errors force
+  either form. The C compiler is $CC, or cc when CC is not set. With
+  VOXI_TIMINGS set, every command prints the time of each compiler phase.
   
-  Test flags: --filter TEXT runs only the tests whose name contains TEXT, and
-  --list prints the selected tests as FILE:LINE NAME without running them.
-  Build flags: --debug checks memory at run time, --emit-c keeps the C file,
-  --emit-ir and --emit-rc print the intermediate code and stop.
-  The C compiler is $CC, or cc when CC is not set.
-  With VOXI_TIMINGS set, every command prints the wall time of each compiler
-  phase on standard error.
-  Without DIR, fetch and update work on the package that encloses the current
-  directory.
+  Run voxi COMMAND --help for the flags of one command.
   $ voxi -h > short
   $ voxi --help | cmp - short
 
-Arguments that match no command print the usage on stderr and exit 2.
+No line of the help is wider than 80 columns.
 
-  $ voxi --hlep
-  usage: voxi (lex | parse | check | fmt) FILE | voxi check DIR | voxi test [--filter TEXT] [--list] (FILE | DIR) | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi doc MODULE | voxi lsp
+  $ voxi --help | awk 'length > 80'
+
+`voxi` with no arguments prints the same help on stderr and exits 2.
+
+  $ voxi 2> stderr
   [2]
-  $ voxi --help extra 2>&1 >/dev/null
-  usage: voxi (lex | parse | check | fmt) FILE | voxi check DIR | voxi test [--filter TEXT] [--list] (FILE | DIR) | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi doc MODULE | voxi lsp
+  $ voxi --help | cmp - stderr
+  $ voxi --rich-errors 2>&1 >/dev/null | cmp - stderr
+  $ voxi --help extra 2>&1 >/dev/null | cmp - stderr
+
+`voxi COMMAND --help` prints the usage and flags of one command and exits 0.
+
+  $ voxi build --help
+  usage: voxi build [--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]
+  
+    --debug    check memory at run time
+    --emit-c   keep the generated C file as OUT.c
+    --emit-ir  print the intermediate code and stop
+    --emit-rc  print the code with reference counting and stop
+    -o OUT     write the executable to OUT, by default FILE minus .voxi
+  $ voxi fmt -h
+  usage: voxi fmt FILE
+         voxi fmt --check FILE|DIR
+         voxi fmt --write FILE|DIR
+  
+    --check  list the files not formatted, changing none
+    --write  format the files in place
+    DIR      every source of the package of DIR
+  $ voxi lsp --help
+  usage: voxi lsp
+  $ voxi fetch --help
+  usage: voxi fetch [--locked] [DIR]
+  
+    --locked  download what voxi.lock pins, changing no pin
+    DIR       the package; without it, the package enclosing the current directory
+
+A known command with bad arguments prints only its usage on stderr and
+exits 2: a missing FILE, an unknown flag or one argument too many.
+
+  $ voxi build
+  usage: voxi build [--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]
+  Run voxi --help for all commands.
+  [2]
+  $ voxi build --fast main.voxi
+  usage: voxi build [--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]
+  Run voxi --help for all commands.
+  [2]
+  $ voxi check a.voxi b.voxi
+  usage: voxi check FILE|DIR
+  Run voxi --help for all commands.
+  [2]
+  $ voxi fmt --check
+  usage: voxi fmt FILE
+         voxi fmt --check FILE|DIR
+         voxi fmt --write FILE|DIR
+  Run voxi --help for all commands.
+  [2]
+  $ voxi test --filter
+  usage: voxi test [--filter TEXT] [--list] FILE|DIR
+  Run voxi --help for all commands.
+  [2]
+
+An unknown command, or an unknown flag in its place, names it and exits 2.
+
+  $ voxi bogus
+  voxi: unknown command bogus
+  Run voxi --help for all commands.
+  [2]
+  $ voxi --hlep
+  voxi: unknown command --hlep
+  Run voxi --help for all commands.
   [2]

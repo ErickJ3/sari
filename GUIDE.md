@@ -29,40 +29,32 @@ You can also skip the install and use the build directly, as `_build/default/bin
 
 ```console
 $ voxi --help
-usage: voxi COMMAND ...
+usage: voxi [--rich-errors | --short-errors] COMMAND [ARGS...]
 
-  check FILE                   type-check FILE and every module it uses
-  check DIR                    type-check every source of the package of DIR
-  run FILE [ARGS...]           run the main of FILE on the interpreter
-  test [FLAGS] FILE            run the tests of FILE
-  test [FLAGS] DIR             run the tests of the package of DIR
-  build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
-  doc MODULE                   print the exports of MODULE with their doc comments
-  fmt FILE                     print FILE in the canonical layout
-  fmt --check FILE|DIR         list FILE or the package sources not formatted
-  fmt --write FILE|DIR         format FILE or every package source in place
-  fetch [DIR]                  download the dependencies of the package in DIR
-  fetch --locked [DIR]         download what voxi.lock pins, changing no pin
-  update NAME [DIR]            fetch dependency NAME again and pin its new ref
-  init NAME                    create package NAME in a new directory NAME
-  lex FILE                     print the tokens of FILE
-  parse FILE                   print the syntax tree of FILE
-  lsp                          serve the language server on stdin and stdout
-  --help, -h                   print this help
+Run and check:
+  check   type-check a file, or every source of a package
+  run     run the main of a file on the interpreter
+  test    run the tests of a file or of a package
+  build   compile a file to an executable with the C compiler
+
+Packages:
+  init    create a package in a new directory
+  fetch   download the dependencies of a package
+  update  fetch one dependency again and pin its new ref
+
+Tools:
+  doc     print the exports of a module with their doc comments
+  fmt     print a file in the canonical layout, or check or fix it
+  lsp     serve the language server on stdin and stdout
+  lex     print the tokens of a file
+  parse   print the syntax tree of a file
 
 Errors show their source line and an underline when standard error is a
-terminal, one line each otherwise; --rich-errors or --short-errors before the
-command forces either form.
+terminal, one line each otherwise; --rich-errors and --short-errors force
+either form. The C compiler is $CC, or cc when CC is not set. With
+VOXI_TIMINGS set, every command prints the time of each compiler phase.
 
-Test flags: --filter TEXT runs only the tests whose name contains TEXT, and
---list prints the selected tests as FILE:LINE NAME without running them.
-Build flags: --debug checks memory at run time, --emit-c keeps the C file,
---emit-ir and --emit-rc print the intermediate code and stop.
-The C compiler is $CC, or cc when CC is not set.
-With VOXI_TIMINGS set, every command prints the wall time of each compiler
-phase on standard error.
-Without DIR, fetch and update work on the package that encloses the current
-directory.
+Run voxi COMMAND --help for the flags of one command.
 ```
 
 ## The filter
