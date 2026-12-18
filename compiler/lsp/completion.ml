@@ -267,11 +267,16 @@ let member_items result (root : Resolve.env) path =
     | Some alias -> alias.value
     | None -> Ast.dotted module_name.value
   in
+  let imports =
+    List.filter
+      (fun (import, _) -> Std_names.reserved_alias root.std_names import = None)
+      root.module_.imports
+  in
   let target =
     List.find_map
       (fun (import, target) ->
         if import_name import = name then target else None)
-      (root.module_.imports @ root.module_.std_imports)
+      (imports @ root.module_.std_imports)
   in
   (* As in the resolver, a module-level declaration named like the first
      component of a standard module hides it; an alias does not. *)
@@ -293,8 +298,7 @@ let member_items result (root : Resolve.env) path =
              Some (List.hd (String.split_on_char '.' rest))
            else None)
          (List.filter reaches_std root.std_names
-         @ List.map (fun (import, _) -> import_name import) root.module_.imports
-         ))
+         @ List.map (fun (import, _) -> import_name import) imports))
   in
   List.map (fun submodule -> item submodule module_kind) submodules
   @

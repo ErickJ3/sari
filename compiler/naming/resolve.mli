@@ -3,6 +3,7 @@ type import_entry
 type env = {
   module_ : Interface.module_;
   imports : import_entry list;
+  recovery : import_entry list;
   prelude : Interface.interface option;
   all_fields : (string, bool) Hashtbl.t;
       (** The field names declared in the program of each root that loads this

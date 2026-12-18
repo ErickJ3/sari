@@ -1,0 +1,4 @@
+use Lib as Text
+
+main : Console => List Text -> ()
+main _ = Console.print "{Text.Parse.int (show (Text.f 6)) == Just 7}"
