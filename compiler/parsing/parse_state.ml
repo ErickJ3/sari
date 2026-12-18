@@ -6,7 +6,7 @@ type state = {
   tokens : (Token.t * Span.t) array;
   mutable position : int;
   mutable last_stop : int;
-  errors : (Span.t * string) list ref;
+  errors : Diagnostic.t list ref;
   wildcards : Span.t list ref;
   end_of_input : string;
 }
@@ -36,7 +36,7 @@ let join (first : Span.t) (last : Span.t) =
   { Span.start = first.start; stop = last.stop }
 
 let report state span message =
-  state.errors := (span, message) :: !(state.errors)
+  state.errors := Diagnostic.make span message :: !(state.errors)
 
 let describe state = function
   | Token.Newline -> "end of line"

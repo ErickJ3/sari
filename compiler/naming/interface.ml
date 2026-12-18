@@ -17,7 +17,7 @@ type module_ = {
   source : string;
   file : file;
   std : bool;
-  errors : (Span.t * string) list ref;
+  errors : Diagnostic.t list ref;
   (* Each use of a local name, with the span of the binding it resolves to. *)
   local_uses : (Span.t * Span.t) list ref;
   interface : interface;
@@ -25,7 +25,7 @@ type module_ = {
 }
 
 let error (module_ : module_) span message =
-  module_.errors := (span, message) :: !(module_.errors)
+  module_.errors := Diagnostic.make span message :: !(module_.errors)
 
 let last names = List.nth names (List.length names - 1)
 

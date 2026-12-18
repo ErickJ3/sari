@@ -1,6 +1,6 @@
 type output = {
   tokens : (Token.t * Span.t) list;
-  errors : (Span.t * string) list;
+  errors : Diagnostic.t list;
   comments : Span.t list;
 }
 
@@ -44,7 +44,7 @@ let tokenize source =
   in
   let slice start stop = String.sub source start (stop - start) in
   let report start stop message =
-    errors := ({ Span.start; stop }, message) :: !errors
+    errors := Diagnostic.make { Span.start; stop } message :: !errors
   in
   let decode index = String.get_utf_8_uchar source index in
   let rec invalid_utf8_stop stop index =

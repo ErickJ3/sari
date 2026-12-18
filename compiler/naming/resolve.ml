@@ -467,8 +467,5 @@ let errors envs =
       let module_ = env.module_ in
       ( module_.path,
         module_.source,
-        List.stable_sort
-          (fun ((left : Span.t), _) ((right : Span.t), _) ->
-            compare left.start right.start)
-          (List.rev !(module_.errors)) ))
+        List.stable_sort Diagnostic.by_start (List.rev !(module_.errors)) ))
     envs

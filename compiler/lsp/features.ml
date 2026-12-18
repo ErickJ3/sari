@@ -47,22 +47,62 @@ let analysis state document =
       document.analysis <- Some analysis;
       analysis
 
-let publish state document =
-  let diagnostic span message =
-    Json.Object
-      [
-        ("range", range document.source span);
-        ("severity", Int 1);
-        ("source", String "voxi");
-        ("message", String message);
-      ]
+(* [location related] is the LSP location of a related span, which may lie in
+   another file than [source]. *)
+let diagnostic ~location source ({ span; message; related } : Diagnostic.t) =
+  let related_information =
+    match related with
+    | [] -> []
+    | related ->
+        [
+          ( "relatedInformation",
+            Json.List
+              (List.map
+                 (fun (related : Diagnostic.related) ->
+                   Json.Object
+                     [
+                       ("location", location related);
+                       ("message", String related.message);
+                     ])
+                 related) );
+        ]
   in
+  Json.Object
+    ([
+       ("range", range source span);
+       ("severity", Int 1);
+       ("source", String "voxi");
+       ("message", String message);
+     ]
+    @ related_information)
+
+let publish state document =
   let diagnostics =
     match analysis state document with
-    | Ok { files = (_, _, errors) :: _; _ } ->
-        List.map (fun (span, message) -> diagnostic span message) errors
+    | Ok { files = (_, _, errors) :: _ as files; _ } ->
+        let location (related : Diagnostic.related) =
+          let source =
+            match
+              List.find_opt (fun (path, _, _) -> path = related.path) files
+            with
+            | Some (_, text, _) -> source_of text
+            | None -> source_of ""
+          in
+          Json.Object
+            [
+              ("uri", String (uri_of_path state related.path));
+              ("range", range source related.span);
+            ]
+        in
+        List.map (diagnostic ~location document.source) errors
     | Ok { files = []; _ } -> []
-    | Error message -> [ diagnostic { start = 0; stop = 0 } message ]
+    | Error message ->
+        [
+          diagnostic
+            ~location:(fun _ -> Json.Null)
+            document.source
+            (Diagnostic.make { start = 0; stop = 0 } message);
+        ]
   in
   notify state "textDocument/publishDiagnostics"
     (Object [ ("uri", String document.uri); ("diagnostics", List diagnostics) ])

@@ -7,7 +7,7 @@ let fail name details =
 let located_errors source =
   let _, errors = Parser.parse source in
   List.map
-    (fun ({ Span.start; _ }, message) ->
+    (fun { Diagnostic.span = { start; _ }; message; _ } ->
       let line, column = Span.line_and_column source start in
       Printf.sprintf "%d:%d: %s" line column message)
     errors

@@ -5,7 +5,9 @@ let check name source expected_tokens expected_errors =
   let actual_tokens =
     String.concat " " (List.map (fun (token, _) -> Token.show token) tokens)
   in
-  let actual_errors = List.map snd errors in
+  let actual_errors =
+    List.map (fun { Diagnostic.message; _ } -> message) errors
+  in
   if actual_tokens <> expected_tokens || actual_errors <> expected_errors then (
     incr failures;
     Printf.eprintf "FAIL %s\n  expected: %s\n  actual:   %s\n  errors:   %s\n"
@@ -96,8 +98,9 @@ let () =
           in
           let expected_errors =
             [
-              ( { Span.start = offset; stop = offset + String.length bytes },
-                "invalid UTF-8" );
+              Diagnostic.make
+                { Span.start = offset; stop = offset + String.length bytes }
+                "invalid UTF-8";
             ]
           in
           if actual_tokens <> expected_tokens || errors <> expected_errors then (
@@ -106,7 +109,7 @@ let () =
               place actual_tokens
               (String.concat "; "
                  (List.map
-                    (fun ({ Span.start; stop }, message) ->
+                    (fun { Diagnostic.span = { start; stop }; message; _ } ->
                       Printf.sprintf "%d-%d %s" start stop message)
                     errors))))
         [

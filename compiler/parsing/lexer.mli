@@ -1,6 +1,6 @@
 type output = {
   tokens : (Token.t * Span.t) list;
-  errors : (Span.t * string) list;
+  errors : Diagnostic.t list;
   comments : Span.t list;
 }
 

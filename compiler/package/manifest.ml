@@ -71,7 +71,7 @@ let parse_manifest path =
   let text = read path in
   let { Lexer.tokens; errors; _ } = Lexer.tokenize text in
   let at = at path text in
-  List.iter (fun (span, message) -> at span message) errors;
+  List.iter (fun { Diagnostic.span; message; _ } -> at span message) errors;
   let literal (token, span) =
     match token with
     | Token.Text content

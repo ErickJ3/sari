@@ -500,7 +500,8 @@ let format source =
       else
         Error
           [
-            ( { Span.start = 0; stop = 0 },
+            Diagnostic.make
+              { Span.start = 0; stop = 0 }
               "voxi fmt would change the meaning or the comments of this file, \
-               which is a bug in the formatter" );
+               which is a bug in the formatter";
           ]

@@ -10,7 +10,7 @@ let format name source =
   | Error errors ->
       fail name
         (String.concat "\n"
-           (List.map (fun (_, message) -> "  " ^ message) errors));
+           (List.map (fun { Diagnostic.message; _ } -> "  " ^ message) errors));
       None
 
 let tree source = Ast.show (fst (Parser.parse source))
@@ -165,7 +165,7 @@ let () =
      fail "a comment moved to another statement is detected" "");
 
   (match Formatter.format "f = )\n" with
-  | Error [ (_, "expected an expression, found ')'") ] -> ()
+  | Error [ { message = "expected an expression, found ')'"; _ } ] -> ()
   | _ -> fail "a file that does not parse is refused" "");
 
   let rec voxi_files directory =

@@ -164,9 +164,7 @@ let parse source =
     (fun span -> report state span "'_' can only be a pattern")
     !(state.wildcards);
   let errors =
-    List.stable_sort
-      (fun ((left : Span.t), _) ((right : Span.t), _) ->
-        compare left.start right.start)
+    List.stable_sort Diagnostic.by_start
       (lexical_errors @ List.rev !(state.errors))
   in
   (file, errors)

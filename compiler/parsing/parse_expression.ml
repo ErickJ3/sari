@@ -125,7 +125,7 @@ and interpolation state source offset =
       in
       (* The lexer already checked the whole literal for invalid UTF-8. *)
       List.iter
-        (fun (span, message) ->
+        (fun { Diagnostic.span; message; _ } ->
           if message <> "invalid UTF-8" then report state (shift span) message)
         errors;
       let inner =
