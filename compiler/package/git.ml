@@ -293,6 +293,7 @@ let fetch_commit ~lock ~package ~url ~ref_ =
               "fetch";
               "--quiet";
               "--force";
+              "--prune";
               "--";
               url;
               "+refs/heads/*:refs/heads/*";

@@ -65,8 +65,7 @@ let program path source =
 let check path source =
   match program path source with Ok _ -> 0 | Error status -> status
 
-let fetch directory =
-  match Package.fetch directory with
+let package_command = function
   | Ok () -> 0
   | Error message ->
       prerr_endline ("voxi: " ^ message);
@@ -241,6 +240,8 @@ let help =
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
   fmt [--check] FILE           print FILE in the canonical layout, or check it
   fetch [DIR]                  download the dependencies of the package in DIR
+  fetch --locked [DIR]         download what voxi.lock pins, changing no pin
+  update NAME [DIR]            fetch dependency NAME again and pin its new ref
   init NAME                    create package NAME in a new directory NAME
   lex FILE                     print the tokens of FILE
   parse FILE                   print the syntax tree of FILE
@@ -280,8 +281,14 @@ let () =
   | [ "lex"; path ] -> run lex path
   | [ "parse"; path ] -> run parse path
   | [ "check"; path ] -> run check path
-  | [ "fetch" ] -> exit (fetch Filename.current_dir_name)
-  | [ "fetch"; directory ] -> exit (fetch directory)
+  | [ "fetch" ] -> exit (package_command (Package.fetch "."))
+  | [ "fetch"; "--locked" ] -> exit (package_command (Package.fetch_locked "."))
+  | [ "fetch"; "--locked"; directory ] ->
+      exit (package_command (Package.fetch_locked directory))
+  | [ "fetch"; directory ] -> exit (package_command (Package.fetch directory))
+  | [ "update"; name ] -> exit (package_command (Package.update "." name))
+  | [ "update"; name; directory ] ->
+      exit (package_command (Package.update directory name))
   | [ "init"; name ] -> exit (init name)
   | [ "fmt"; path ] -> run (format ~check:false) path
   | [ "fmt"; "--check"; path ] -> run (format ~check:true) path
@@ -301,6 +308,6 @@ let () =
       prerr_endline
         "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
          run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] \
-         [--debug] FILE [-o OUT] | voxi fetch [DIR] | voxi init NAME | voxi \
-         lsp";
+         [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update \
+         NAME [DIR] | voxi init NAME | voxi lsp";
       exit 2

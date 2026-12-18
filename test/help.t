@@ -9,6 +9,8 @@
     build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
     fmt [--check] FILE           print FILE in the canonical layout, or check it
     fetch [DIR]                  download the dependencies of the package in DIR
+    fetch --locked [DIR]         download what voxi.lock pins, changing no pin
+    update NAME [DIR]            fetch dependency NAME again and pin its new ref
     init NAME                    create package NAME in a new directory NAME
     lex FILE                     print the tokens of FILE
     parse FILE                   print the syntax tree of FILE
@@ -28,8 +30,8 @@
 Arguments that match no command print the usage on stderr and exit 2.
 
   $ voxi --hlep
-  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [DIR] | voxi init NAME | voxi lsp
+  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
   [2]
   $ voxi --help extra 2>&1 >/dev/null
-  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [DIR] | voxi init NAME | voxi lsp
+  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
   [2]

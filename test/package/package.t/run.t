@@ -305,3 +305,77 @@ it pins each package once.
 Without a manifest, voxi check works as before.
 
   $ voxi check json/Json.voxi
+
+voxi fetch --locked fills an empty cache with the commits voxi.lock pins and
+writes nothing. Here Tagged comes from a tag and Steady from a branch, and
+both move after the lock is written.
+
+  $ mkdir tagged steady proj
+  $ printf 'package Tagged\n' > tagged/voxi.pkg && printf 'version : Int\nversion = 1\n' > tagged/Tagged.voxi && repository tagged && git -C tagged tag v1
+  $ printf 'package Steady\n' > steady/voxi.pkg && printf 'count : Int\ncount = 1\n' > steady/Steady.voxi && repository steady
+  $ printf "package Proj\nrequire Tagged git \"file://$PWD/tagged\" \"v1\"\nrequire Steady git \"file://$PWD/steady\" \"main\"\n" > proj/voxi.pkg
+  $ printf 'use Tagged\nuse Steady\n\nvalue : Int\nvalue = Tagged.version + Steady.count\n' > proj/main.voxi
+  $ voxi fetch proj && cp proj/voxi.lock pinned
+  $ tagged=$(grep Tagged pinned | cut -d' ' -f4) steady=$(grep Steady pinned | cut -d' ' -f4)
+  $ printf 'version : Int\nversion = 2\n' > tagged/Tagged.voxi && git -C tagged commit --quiet -am two && git -C tagged tag -f v1 >/dev/null
+  $ printf 'count : Int\ncount = 2\n' > steady/Steady.voxi && git -C steady commit --quiet -am two
+  $ VOXI_CACHE=$PWD/empty voxi fetch --locked proj && cmp proj/voxi.lock pinned
+  $ test -d empty/src/*/$tagged && test -d empty/src/*/$steady
+  $ VOXI_CACHE=$PWD/empty voxi check proj/main.voxi
+
+voxi update NAME resolves the ref of NAME again and leaves every other pin as
+it was, though the branch of Steady moved too.
+
+  $ voxi update Tagged proj
+  $ test "$(grep Tagged proj/voxi.lock | cut -d' ' -f4)" != "$tagged"
+  $ test "$(grep Steady proj/voxi.lock | cut -d' ' -f4)" = "$steady"
+  $ voxi update Missing proj
+  voxi: Missing is not a git dependency of proj
+  [1]
+
+A new commit of NAME that requires a package pinned elsewhere at another ref
+is reported, and the lock stays as it was.
+
+  $ cp proj/voxi.lock updated && git -C steady tag v2
+  $ printf "package Tagged\nrequire Steady git \"file://$PWD/steady\" \"v2\"\n" > tagged/voxi.pkg && git -C tagged commit --quiet -am three && git -C tagged tag -f v1 >/dev/null
+  $ voxi update Tagged proj 2> err
+  [1]
+  $ sed "s|$PWD|ROOT|g" err
+  voxi: cannot update Tagged: Steady is required as git file://ROOT/steady v2 by Tagged and as git file://ROOT/steady main by Proj
+  $ cmp proj/voxi.lock updated
+
+voxi fetch --locked fails and writes nothing when the lock is missing or does
+not match the manifests.
+
+  $ sed -i.bak 's/"v1"/"main"/' proj/voxi.pkg && voxi fetch --locked proj 2> err
+  [1]
+  $ sed "s|$PWD|ROOT|g" err
+  voxi: proj/voxi.lock has no line for Tagged file://ROOT/tagged main, run voxi fetch
+  $ cmp proj/voxi.lock updated
+  $ mv proj/voxi.pkg.bak proj/voxi.pkg && printf 'Gone u v1 %s\n' "$steady" >> proj/voxi.lock && voxi fetch --locked proj
+  voxi: proj/voxi.lock pins Gone, which no manifest requires, run voxi fetch
+  [1]
+  $ rm proj/voxi.lock && voxi fetch --locked proj
+  voxi: proj/voxi.lock is missing, run voxi fetch
+  [1]
+  $ test -e proj/voxi.lock
+  [1]
+
+A ref deleted upstream is gone for voxi update, though the cache still holds
+it. voxi fetch --locked trusts a pinned commit: it builds from a cache that
+holds it, and fails only when the commit must be downloaded again and no
+branch or tag holds it any more.
+
+  $ mkdir gone dropped && printf 'package Gone\n' > gone/voxi.pkg && repository gone && git -C gone checkout --quiet -b old && git -C gone commit --quiet --allow-empty -m old && git -C gone checkout --quiet main
+  $ printf "package Dropped\nrequire Gone git \"file://$PWD/gone\" \"old\"\n" > dropped/voxi.pkg && voxi fetch dropped && cp dropped/voxi.lock kept
+  $ git -C gone branch --quiet -D old
+  $ voxi fetch --locked dropped && cmp dropped/voxi.lock kept
+  $ VOXI_CACHE=$PWD/fresh voxi fetch --locked dropped 2> err
+  [1]
+  $ sed "s|$PWD|ROOT|g; s|$(cut -d' ' -f4 kept)|COMMIT|" err
+  voxi: Gone: commit COMMIT of voxi.lock is on no branch or tag of file://ROOT/gone
+  $ voxi update Gone dropped 2> err
+  [1]
+  $ sed "s|$PWD|ROOT|g" err
+  voxi: cannot update Gone: Gone: no commit old in file://ROOT/gone
+  $ cmp dropped/voxi.lock kept
