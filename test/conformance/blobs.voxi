@@ -1,0 +1,107 @@
+shown : Files.Problem -> Text
+shown problem =
+  when problem is
+    Files.Missing -> "Missing"
+    Files.Denied -> "Denied"
+    Files.Failed reason -> "Failed {reason}"
+
+contents : Result Bytes Files.Problem -> Text
+contents result =
+  when result is
+    Ok bytes -> "Ok {Bytes.length bytes} [{show bytes}]"
+    Err problem -> shown problem
+
+done : Result () Files.Problem -> Text
+done result =
+  when result is
+    Ok () -> "Ok"
+    Err problem -> shown problem
+
+chunks : Result (List Text) Files.Problem -> Text
+chunks result =
+  when result is
+    Ok seen -> "Ok [" ++ Text.join ", " (List.reverse seen) ++ "]"
+    Err problem -> shown problem
+
+every : List Text -> Bytes -> Blobs.Step (List Text)
+every seen chunk = Blobs.Continue [show chunk | seen]
+
+first : List Text -> Bytes -> Blobs.Step (List Text)
+first seen chunk = Blobs.Stop [show chunk | seen]
+
+-- Stops at the first chunk that holds the byte.
+until : Int -> List Text -> Bytes -> Blobs.Step (List Text)
+until byte seen chunk =
+  found = List.find (\b -> b == byte) (Bytes.to_list chunk) == Just byte
+  if found then Blobs.Stop [show chunk | seen]
+  else Blobs.Continue [show chunk | seen]
+
+nul : Text
+nul = Maybe.with_default "" (Text.from_scalar 0)
+
+bytes : List Int -> Bytes
+bytes values = Maybe.with_default (Bytes.from_text "") (Bytes.from_list values)
+
+main : Blobs, Dirs, Console => List Text -> ()
+main _ =
+  each label text = Console.print "{label}: {text}"
+  each "read mixed" (contents (Blobs.read "mixed.bin"))
+  each "read empty" (contents (Blobs.read "empty.bin"))
+  each "read scalars" (contents (Blobs.read "scalars.txt"))
+  each "read missing" (contents (Blobs.read "missing.bin"))
+  each "read locked" (contents (Blobs.read "locked.bin"))
+  each "read folder" (contents (Blobs.read "folder"))
+  each "read through a file" (contents (Blobs.read "mixed.bin/inner"))
+  each "read with NUL" (contents (Blobs.read ("mixed.bin" ++ nul)))
+  each "read empty path" (contents (Blobs.read ""))
+  each "write raw" (done (Blobs.write "raw.bin" (bytes [0, 255, 128, 10, 0])))
+  each "read raw" (contents (Blobs.read "raw.bin"))
+  each "write empty" (done (Blobs.write "raw.bin" (bytes [])))
+  each "read raw again" (contents (Blobs.read "raw.bin"))
+  each "write missing directory" (done
+    (Blobs.write "nowhere/x.bin" (bytes [1])))
+  each "write locked" (done (Blobs.write "locked.bin" (bytes [1])))
+  each "write folder" (done (Blobs.write "folder" (bytes [1])))
+  each "write with NUL" (done (Blobs.write ("new" ++ nul) (bytes [1])))
+  each "fold mixed 1" (chunks (Blobs.fold "mixed.bin" 1 [] every))
+  each "fold mixed 2" (chunks (Blobs.fold "mixed.bin" 2 [] every))
+  each "fold mixed 5" (chunks (Blobs.fold "mixed.bin" 5 [] every))
+  each "fold mixed 6" (chunks (Blobs.fold "mixed.bin" 6 [] every))
+  each "fold mixed huge" (chunks
+    (Blobs.fold "mixed.bin" 9223372036854775807 [] every))
+  each "fold scalars 1" (chunks (Blobs.fold "scalars.txt" 1 [] every))
+  each "fold scalars 3" (chunks (Blobs.fold "scalars.txt" 3 [] every))
+  each "fold scalars 4" (chunks (Blobs.fold "scalars.txt" 4 [] every))
+  each "fold empty" (chunks (Blobs.fold "empty.bin" 4 [] every))
+  each "fold first" (chunks (Blobs.fold "mixed.bin" 2 [] first))
+  each "fold until 255" (chunks (Blobs.fold "mixed.bin" 2 [] (until 255)))
+  each "fold until last" (chunks (Blobs.fold "mixed.bin" 2 [] (until 99)))
+  each "fold size 0" (chunks (Blobs.fold "mixed.bin" 0 [] every))
+  each "fold size -1" (chunks (Blobs.fold "mixed.bin" (0 - 1) [] every))
+  each "fold missing" (chunks (Blobs.fold "missing.bin" 2 [] every))
+  each "fold locked" (chunks (Blobs.fold "locked.bin" 2 [] every))
+  each "fold folder" (chunks (Blobs.fold "folder" 2 [] every))
+  each "fold with NUL" (chunks (Blobs.fold ("mixed.bin" ++ nul) 2 [] every))
+  each "replace new" (done (Blobs.replace "made.bin" (bytes [0, 255])))
+  each "read new" (contents (Blobs.read "made.bin"))
+  each "replace kept" (done (Blobs.replace "kept.bin" (bytes [110, 0, 119])))
+  each "read kept" (contents (Blobs.read "kept.bin"))
+  each "replace empty" (done (Blobs.replace "made.bin" (bytes [])))
+  each "read emptied" (contents (Blobs.read "made.bin"))
+  each "replace in folder" (done (Blobs.replace "folder/inner.bin" (bytes [1])))
+  each "replace folder" (done (Blobs.replace "folder" (bytes [1])))
+  each "replace link" (done (Blobs.replace "link.bin" (bytes [1])))
+  each "replace missing directory" (done
+    (Blobs.replace "nowhere/x.bin" (bytes [1])))
+  each "replace through a file" (done (Blobs.replace "mixed.bin/x" (bytes [1])))
+  each "replace empty path" (done (Blobs.replace "" (bytes [1])))
+  each "replace with NUL" (done (Blobs.replace ("made.bin" ++ nul) (bytes [1])))
+  each "read kept after" (contents (Blobs.read "kept.bin"))
+  when Dirs.entries "." is
+    Ok names ->
+      hidden = List.filter (\name -> Text.byte_at 0 name == Just 46) names
+      each "hidden files left" "{List.length hidden}"
+    Err problem -> each "entries" (shown problem)
+  when Dirs.entries "folder" is
+    Ok names -> each "folder" (Text.join ", " names)
+    Err problem -> each "entries folder" (shown problem)

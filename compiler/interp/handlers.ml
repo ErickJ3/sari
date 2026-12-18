@@ -13,14 +13,18 @@ let c_path path =
 
 (* OCaml refuses to make a channel for a directory, with EINVAL, so a
    directory is caught first. *)
+let open_file path =
+  let descriptor =
+    Unix.openfile (c_path path) [ Unix.O_RDONLY; Unix.O_CLOEXEC ] 0
+  in
+  if (Unix.fstat descriptor).st_kind = Unix.S_DIR then (
+    Unix.close descriptor;
+    raise (Unix.Unix_error (Unix.EISDIR, "read", path)));
+  descriptor
+
 let read_file problems path =
   match
-    let descriptor =
-      Unix.openfile (c_path path) [ Unix.O_RDONLY; Unix.O_CLOEXEC ] 0
-    in
-    if (Unix.fstat descriptor).st_kind = Unix.S_DIR then (
-      Unix.close descriptor;
-      raise (Unix.Unix_error (Unix.EISDIR, "read", path)));
+    let descriptor = open_file path in
     let channel = Unix.in_channel_of_descr descriptor in
     Fun.protect
       ~finally:(fun () -> close_in_noerr channel)
@@ -71,6 +75,146 @@ let files () =
     ( "write",
       function2 (fun path contents ->
           write_file problems (text path) (text contents)) );
+  ]
+
+let with_file path f =
+  let descriptor = open_file path in
+  Fun.protect
+    ~finally:(fun () -> Unix.close descriptor)
+    (fun () -> f descriptor)
+
+(* The next [size] bytes, fewer only at the end of the file. *)
+let read_chunk descriptor size =
+  let piece = Bytes.create (min size 65536) in
+  let chunk = Buffer.create (Bytes.length piece) in
+  let rec fill () =
+    let wanted = min (Bytes.length piece) (size - Buffer.length chunk) in
+    if wanted > 0 then
+      match Unix.read descriptor piece 0 wanted with
+      | 0 -> ()
+      | got ->
+          Buffer.add_subbytes chunk piece 0 got;
+          fill ()
+  in
+  fill ();
+  Buffer.contents chunk
+
+let fold_file path size state step =
+  with_file path (fun descriptor ->
+      let rec next state =
+        let chunk = read_chunk descriptor size in
+        if chunk = "" then state
+        else
+          match apply step [ state; Bytes chunk ] with
+          | Data { name = "Blobs.Continue"; arguments = [ state ]; _ }
+            when String.length chunk = size ->
+              next state
+          | Data { arguments = [ state ]; _ } -> state
+          | _ -> assert false
+      in
+      next state)
+
+exception Not_replaced of string
+
+(* A new hidden file next to the path: .NAME.PID.COUNT.tmp, so that a crash
+   that leaves it behind adds no source to a package. *)
+let temporaries = ref 0
+
+let rec create_temporary path =
+  incr temporaries;
+  let directory, name =
+    match String.rindex_opt path '/' with
+    | Some slash ->
+        ( String.sub path 0 (slash + 1),
+          String.sub path (slash + 1) (String.length path - slash - 1) )
+    | None -> ("", path)
+  in
+  let temporary =
+    Printf.sprintf "%s.%s.%d.%d.tmp" directory name (Unix.getpid ())
+      !temporaries
+  in
+  match
+    Unix.openfile temporary
+      [ Unix.O_WRONLY; Unix.O_CREAT; Unix.O_EXCL; Unix.O_CLOEXEC ]
+      0o666
+  with
+  | descriptor -> (temporary, descriptor)
+  | exception Unix.Unix_error (Unix.EEXIST, _, _) -> create_temporary path
+
+let write_all descriptor text =
+  let rec from offset =
+    if offset < String.length text then
+      from
+        (offset
+        + Unix.single_write_substring descriptor text offset
+            (String.length text - offset))
+  in
+  from 0
+
+let replace_file path contents =
+  let path = c_path path in
+  let kept =
+    match Unix.lstat path with
+    | { st_kind = Unix.S_DIR; _ } ->
+        raise (Unix.Unix_error (Unix.EISDIR, "replace", path))
+    | { st_kind = Unix.S_LNK; _ } -> raise (Not_replaced "is a symbolic link")
+    | { st_perm; _ } -> Some st_perm
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> None
+  in
+  let temporary, descriptor = create_temporary path in
+  let finish () =
+    (match
+       write_all descriptor contents;
+       Unix.fsync descriptor;
+       (* After the writes, which clear setuid and setgid for a non-root
+          owner. *)
+       Option.iter (Unix.fchmod descriptor) kept
+     with
+    | () -> Unix.close descriptor
+    | exception error ->
+        Unix.close descriptor;
+        raise error);
+    Unix.rename temporary path
+  in
+  try finish ()
+  with error ->
+    (try Unix.unlink temporary with Unix.Unix_error _ -> ());
+    raise error
+
+let blobs () =
+  let problems = file_problems () in
+  let attempt f =
+    match f () with
+    | value -> !ok value
+    | exception Unix.Unix_error (error, _, _) -> !err (problems.system error)
+    | exception Not_replaced reason -> !err (problems.failed reason)
+  in
+  (* Int64.to_int drops the top bit, so a larger size is capped first. *)
+  let size n = if n > Int64.of_int max_int then max_int else Int64.to_int n in
+  let fold path chunk_size state step =
+    if chunk_size <= 0L then !err (problems.failed "chunk size is not positive")
+    else attempt (fun () -> fold_file (text path) (size chunk_size) state step)
+  in
+  [
+    ( "read",
+      function1 (fun path ->
+          attempt (fun () ->
+              Bytes (with_file (text path) (fun d -> read_chunk d max_int)))) );
+    ( "write",
+      function2 (fun path contents ->
+          write_file problems (text path) (bytes contents)) );
+    ( "fold",
+      Function
+        ( 4,
+          function
+          | [ path; chunk_size; state; step ] ->
+              Done (fold path (int chunk_size) state step)
+          | _ -> assert false ) );
+    ( "replace",
+      function2 (fun path contents ->
+          attempt (fun () ->
+              replace_file (text path) (bytes contents);
+              Unit)) );
   ]
 
 (* A name that is not UTF-8, as a Text: printable ASCII stays, a backslash
@@ -315,6 +459,7 @@ let handlers =
     ("Net.Net", net);
     ("Files.Files", files);
     ("Dirs.Dirs", dirs);
+    ("Blobs.Blobs", blobs);
     ("Stdin.Stdin", standard_input);
     ("Stdout.Stdout", standard_output);
     ("Stderr.Stderr", standard_error);

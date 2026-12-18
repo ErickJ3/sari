@@ -21,6 +21,10 @@ from_list : List Int -> Maybe Bytes
 -- The bytes as a list of values from 0 to 255.
 to_list : Bytes -> List Int
 
+-- The parts joined in order, in one allocation of their total length:
+-- concat [from_text "ab", from_text "", from_text "c"] == from_text "abc"
+concat : List Bytes -> Bytes
+
 -- The UTF-8 encoding of the text: from_text "é" holds 195 and 169.
 from_text : Text -> Bytes
 

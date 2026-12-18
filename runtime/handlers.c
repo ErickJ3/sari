@@ -77,36 +77,64 @@ static int vx_c_path(V path) {
   return memchr(vx_txt(path)->bytes, 0, (size_t)vx_txt(path)->len) == NULL;
 }
 
-static V vx_files_read(V path) {
-  if (!vx_c_path(path)) return vx_files_error(ENOENT);
+/* A descriptor open for reading, or -1 with errno set. A directory opens,
+   so it is refused here, as read(2) would only fail later. */
+static int vx_open_file(V path) {
+  if (!vx_c_path(path)) {
+    errno = ENOENT;
+    return -1;
+  }
   int fd = open(vx_txt(path)->bytes, O_RDONLY | O_CLOEXEC);
-  if (fd < 0) return vx_files_error(errno);
+  if (fd < 0) return -1;
   struct stat info;
   if (fstat(fd, &info) == 0 && S_ISDIR(info.st_mode)) {
     close(fd);
-    return vx_files_error(EISDIR);
+    errno = EISDIR;
+    return -1;
   }
-  size_t cap = 4096, len = 0;
-  char *bytes = malloc(cap);
-  if (!bytes) vx_abort("voxi: out of memory\n");
-  for (;;) {
-    if (len == cap) {
-      cap *= 2;
-      bytes = realloc(bytes, cap);
-      if (!bytes) vx_abort("voxi: out of memory\n");
+  return fd;
+}
+
+/* Reads into *bytes, grown up to size as needed, until it holds size bytes
+   or the file ends. 0 or an errno. */
+static int vx_read_chunk(int fd, int64_t size, char **bytes, size_t *cap,
+                         size_t *len) {
+  *len = 0;
+  while ((int64_t)*len < size) {
+    if (*len == *cap) {
+      *cap = (int64_t)(2 * *cap) < size ? 2 * *cap : (size_t)size;
+      *bytes = realloc(*bytes, *cap);
+      if (!*bytes) vx_abort("voxi: out of memory\n");
     }
-    ssize_t got = read(fd, bytes + len, cap - len);
+    ssize_t got = read(fd, *bytes + *len, *cap - *len);
     if (got < 0) {
       if (errno == EINTR) continue;
-      int error = errno;
-      free(bytes);
-      close(fd);
-      return vx_files_error(error);
+      return errno;
     }
-    if (got == 0) break;
-    len += (size_t)got;
+    if (got == 0) return 0;
+    *len += (size_t)got;
   }
+  return 0;
+}
+
+/* The whole file into a buffer for the caller to free, or an errno. */
+static int vx_read_all(V path, char **bytes, size_t *len) {
+  int fd = vx_open_file(path);
+  if (fd < 0) return errno;
+  size_t cap = 4096;
+  *bytes = malloc(cap);
+  if (!*bytes) vx_abort("voxi: out of memory\n");
+  int error = vx_read_chunk(fd, INT64_MAX, bytes, &cap, len);
   close(fd);
+  if (error) free(*bytes);
+  return error;
+}
+
+static V vx_files_read(V path) {
+  char *bytes;
+  size_t len;
+  int error = vx_read_all(path, &bytes, &len);
+  if (error) return vx_files_error(error);
   V result;
   if (vx_valid_utf8((const unsigned char *)bytes, len))
     result = vx_unary(VX_TAG_OK, vx_text_of(bytes, len));
@@ -136,6 +164,105 @@ static V vx_files_write(V path, V text) {
     len -= (size_t)written;
   }
   if (close(fd) != 0) return vx_files_error(errno);
+  return vx_unary(VX_TAG_OK, VX_UNIT);
+}
+
+static V vx_blobs_read(V path) {
+  char *bytes;
+  size_t len;
+  int error = vx_read_all(path, &bytes, &len);
+  if (error) return vx_files_error(error);
+  V result = vx_unary(VX_TAG_OK, vx_bytes_of(bytes, len));
+  free(bytes);
+  return result;
+}
+
+static V vx_blobs_fold(V path, V size, V state, V step) {
+  int64_t chunk = vx_int(size);
+  if (chunk <= 0)
+    return vx_unary(VX_TAG_ERR,
+                    vx_unary(VX_TAG_FAILED,
+                             vx_text_of("chunk size is not positive", 26)));
+  int fd = vx_open_file(path);
+  if (fd < 0) return vx_files_error(errno);
+  size_t cap = chunk < 65536 ? (size_t)chunk : 65536, len;
+  char *bytes = malloc(cap);
+  if (!bytes) vx_abort("voxi: out of memory\n");
+  vx_dup(state);
+  int error = 0, stop = 0;
+  while (!stop && !(error = vx_read_chunk(fd, chunk, &bytes, &cap, &len)) &&
+         len > 0) {
+    vx_dup(step);
+    V next = vx_call2(step, state, vx_bytes_of(bytes, len));
+    stop = vx_tag(next) == VX_TAG_STOP || (int64_t)len < chunk;
+    state = VX_F(next, 0);
+    vx_dup(state);
+    vx_drop(next);
+  }
+  free(bytes);
+  close(fd);
+  if (error) {
+    vx_drop(state);
+    return vx_files_error(error);
+  }
+  return vx_unary(VX_TAG_OK, state);
+}
+
+/* A new hidden file next to the path, .NAME.PID.COUNT.tmp, so that a crash
+   that leaves it behind adds no source to a package. Its name goes in
+   *temporary, for the caller to free; -1 with errno set on failure. */
+static int vx_create_temporary(const char *path, char **temporary) {
+  static unsigned long count;
+  const char *slash = strrchr(path, '/');
+  int directory = slash ? (int)(slash - path + 1) : 0;
+  size_t size = strlen(path) + 48;
+  *temporary = malloc(size);
+  if (!*temporary) vx_abort("voxi: out of memory\n");
+  for (;;) {
+    snprintf(*temporary, size, "%.*s.%s.%ld.%lu.tmp", directory, path,
+             path + directory, (long)getpid(), ++count);
+    int fd = open(*temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    if (fd >= 0 || errno != EEXIST) {
+      if (fd < 0) free(*temporary);
+      return fd;
+    }
+  }
+}
+
+static V vx_blobs_replace(V path, V bytes) {
+  if (!vx_c_path(path)) return vx_files_error(ENOENT);
+  const char *target = vx_txt(path)->bytes;
+  struct stat info;
+  int kept = lstat(target, &info) == 0;
+  if (kept && S_ISDIR(info.st_mode)) return vx_files_error(EISDIR);
+  if (kept && S_ISLNK(info.st_mode))
+    return vx_unary(VX_TAG_ERR,
+                    vx_unary(VX_TAG_FAILED,
+                             vx_text_of("is a symbolic link", 18)));
+  if (!kept && errno != ENOENT) return vx_files_error(errno);
+  char *temporary;
+  int fd = vx_create_temporary(target, &temporary);
+  if (fd < 0) return vx_files_error(errno);
+  const char *at = vx_txt(bytes)->bytes;
+  size_t left = (size_t)vx_txt(bytes)->len;
+  int error = 0;
+  while (!error && left > 0) {
+    ssize_t written = write(fd, at, left);
+    if (written < 0) {
+      if (errno != EINTR) error = errno;
+      continue;
+    }
+    at += written;
+    left -= (size_t)written;
+  }
+  if (!error && fsync(fd) != 0) error = errno;
+  /* After the writes, which clear setuid and setgid for a non-root owner. */
+  if (!error && kept && fchmod(fd, info.st_mode & 07777) != 0) error = errno;
+  if (close(fd) != 0 && !error) error = errno;
+  if (!error && rename(temporary, target) != 0) error = errno;
+  if (error) unlink(temporary);
+  free(temporary);
+  if (error) return vx_files_error(error);
   return vx_unary(VX_TAG_OK, VX_UNIT);
 }
 

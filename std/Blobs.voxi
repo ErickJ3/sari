@@ -1,0 +1,23 @@
+-- What a step of a fold gives: the state for the next chunk, or the final
+-- state, which ends the fold before the rest of the file is read.
+type Step s
+  = Continue s
+  | Stop s
+
+-- Files as bytes, whatever they hold, by path relative to the working
+-- directory. The failures are those of Files.
+capability Blobs
+  -- The bytes of the file.
+  read : Text -> Result Bytes Files.Problem
+  -- Writes the bytes to the path, creating or truncating the file.
+  write : Text -> Bytes -> Result () Files.Problem
+  -- fold path size state step calls step on the state and each chunk of
+  -- the file in order: size bytes each, the last one shorter, none for an
+  -- empty file, and Failed for a size below 1. The file is closed when the
+  -- fold ends, whatever ends it.
+  fold : Text -> Int -> s -> (s -> Bytes -> Step s) -> Result s Files.Problem
+  -- Writes the bytes to a hidden file in the same directory and renames it
+  -- over the path, so a reader sees the old file or the new one, never
+  -- part of either. A file it replaces keeps its permissions; a failure
+  -- removes the hidden file and leaves the old one as it was.
+  replace : Text -> Bytes -> Result () Files.Problem

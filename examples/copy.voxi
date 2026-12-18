@@ -1,0 +1,47 @@
+type Problem
+  = Usage
+  | Unreadable Text Files.Problem
+  | Unwritable Text Files.Problem
+
+chunk_size : Int
+chunk_size = 4096
+
+-- The chunks so far, last first, and the sum of their lengths.
+gather : (List Bytes, Int) -> Bytes -> Blobs.Step (List Bytes, Int)
+gather (chunks, total) chunk =
+  Blobs.Continue ([chunk | chunks], total + Bytes.length chunk)
+
+-- The bytes copied, which is the sum of the chunk lengths.
+copy : Blobs => Text -> Text -> Result Int Problem
+copy source target =
+  (chunks, total) =
+    try (Blobs.fold source chunk_size ([], 0) gather
+      |> Result.map_error (Unreadable source))
+  copied = Bytes.concat (List.reverse chunks)
+  try (Blobs.replace target copied |> Result.map_error (Unwritable target))
+  Ok total
+
+describe : Problem -> Text
+describe problem =
+  when problem is
+    Usage -> "usage: copy SOURCE TARGET"
+    Unreadable path reason -> "cannot read {path}: {Files.describe reason}"
+    Unwritable path reason -> "cannot write {path}: {Files.describe reason}"
+
+main : Blobs, Console, Stderr => List Text -> Int
+main arguments =
+  result =
+    when arguments is
+      [source, target] -> copy source target
+      _ -> Err Usage
+  when result is
+    Ok total ->
+      Console.print "{total}"
+      0
+    Err problem ->
+      _ = Stderr.write "copy: {describe problem}\n"
+      1
+
+test "the chunk lengths add up" =
+  gather ([Bytes.from_text "ab"], 2) (Bytes.from_text "é")
+    == Blobs.Continue ([Bytes.from_text "é", Bytes.from_text "ab"], 4)

@@ -98,6 +98,22 @@ appends _ =
   grown = List.fold (\total i -> total ++ of_list [i]) (of_list []) (range 250 256)
   Console.print "{grown}"
 
+concats : Console => () -> ()
+concats _ =
+  empty = of_list []
+  Console.print "[{Bytes.concat []}] [{Bytes.concat [empty, empty]}] {Bytes.length (Bytes.concat [empty])}"
+  scalars = Bytes.from_text "é€😀"
+  Console.print "{Bytes.concat [empty, of_list [0, 255], empty, scalars, empty]}"
+  values = range 0 256
+  all = of_list values
+  Console.print "{Bytes.concat [all, empty, all] == all ++ all} {Bytes.length (Bytes.concat [all, all, all])}"
+  parts = List.map (\i -> of_list [i]) values
+  Console.print "{Bytes.concat parts == all} {Bytes.to_list (Bytes.concat (List.reverse parts)) == List.reverse values}"
+  many = List.map (\i -> of_list [i % 256, 7]) (range 0 100000)
+  joined = Bytes.concat many
+  Console.print "{Bytes.length joined} {gets joined [0, 199998, 199999, 200000]}"
+  Console.print "{show_maybe (Bytes.slice 510 516 joined)}"
+
 empty_both : () -> Bytes.Bytes
 empty_both _ = of_list [] ++ of_list []
 
@@ -109,3 +125,4 @@ main _ =
   texts ()
   compares ()
   appends ()
+  concats ()
