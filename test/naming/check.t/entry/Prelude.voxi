@@ -1,0 +1,12 @@
+type Box
+  = Other Int
+  | Just Int Int
+
+g : Box -> Int
+g b =
+  when b is
+    Just x y -> x + y
+    Other z -> z
+
+main : List Text -> ()
+main _ = ()

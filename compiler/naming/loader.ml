@@ -166,5 +166,7 @@ let load ~std ~packages ~buffer root_path root_source =
       ~key:("file:" ^ canonical (under root_directory root_file))
       ~name:root_name ~path:root_path ~std:false ~stack:[] root_source
   in
+  if List.mem_assoc root_name std then
+    error root { start = 0; stop = 0 } (root_name ^ " is a standard module");
   let others = List.filter (fun m -> m != root) (List.rev !order) in
   (prelude, root :: others)
