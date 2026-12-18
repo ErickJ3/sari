@@ -106,6 +106,21 @@ every URL is dead.
   https://example.org  DEAD  network access is not available
   0 alive, 1 dead
 
+`config.voxi` reads a host and port from a file, and reports a malformed
+port or line.
+
+  $ ./config ../../../examples/settings.txt
+  example.org:8080
+
+  $ printf 'host=example.org\nport=http\n' > bad-port.txt
+  $ printf 'host=example.org\n\nport\n' > bad-line.txt
+  $ printf 'host=example.org\n=8080\n' > empty-key.txt
+  $ for file in bad-port.txt bad-line.txt empty-key.txt missing.txt; do ./config $file; done
+  bad port: http
+  line 3: expected key=value
+  line 2: expected key=value
+  missing.txt: missing
+
 A native executable runs `main` on a 64 MiB stack, so non-tail calls nest at
 least 300,000 deep, as in the interpreter.
 

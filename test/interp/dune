@@ -5,4 +5,5 @@
 (cram
  (deps
   %{bin:voxi}
-  (glob_files %{project_root}/examples/*.voxi)))
+  (glob_files %{project_root}/examples/*.voxi)
+  %{project_root}/examples/settings.txt))

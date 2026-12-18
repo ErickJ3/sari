@@ -1,4 +1,4 @@
-use List, Text.Parse as Parse
+use Console, Files, List, Text, Text.Parse as Parse
 
 type Config =
   port : Int
@@ -8,9 +8,37 @@ type Config =
 type Problem
   = Missing Text
   | Invalid Text Text
+  | Malformed Int
 
 capability Log
   write : Text -> ()
+
+entry : Int -> Text -> Result (Maybe (Text, Text)) Problem
+entry number line =
+  content = Text.trim line
+  if content == "" or Text.byte_at 0 content == Just 35 then Ok Nothing
+  else
+    when Text.split_once "=" content is
+      Just (key, value) ->
+        name = Text.trim key
+        if name == "" then Err (Malformed number)
+        else Ok (Just (name, Text.trim value))
+      Nothing -> Err (Malformed number)
+
+add : Int -> Text -> List (Text, Text) -> Result (List (Text, Text)) Problem
+add number line pairs =
+  when try entry number line is
+    Just pair -> Ok (pairs ++ [pair])
+    Nothing -> Ok pairs
+
+step : (Int, Result (List (Text, Text)) Problem) -> Text -> (Int, Result (List (Text, Text)) Problem)
+step (number, Ok pairs) line = (number + 1, add number line pairs)
+step (number, failed) _ = (number + 1, failed)
+
+parse : Text -> Result (List (Text, Text)) Problem
+parse text =
+  (_, pairs) = Text.lines text |> List.fold step (1, Ok [])
+  pairs
 
 defaults : Config
 defaults = Config 8080 "localhost" False
@@ -43,6 +71,7 @@ describe problem =
   when problem is
     Missing name -> "missing \"{name}\""
     Invalid name value -> "bad " ++ name ++ ": " ++ value
+    Malformed number -> "line {number}: expected key=value"
 
 sign : Int -> Int
 sign 0 = 0
@@ -53,9 +82,46 @@ quiet =
   Log where
     write _ = ()
 
+report : Text -> Result Config Problem
+report text =
+  with quiet
+  pairs = try parse text
+  load pairs
+
+main : Console, Files => List Text -> ()
+main arguments =
+  when List.find (\_ -> True) arguments is
+    Just path -> show_config path
+    Nothing -> Console.print "usage: config FILE"
+
+show_config : Console, Files => Text -> ()
+show_config path =
+  when Files.read path is
+    Ok text ->
+      when report text is
+        Ok config -> Console.print "{config.host}:{config.port}"
+        Err problem -> Console.print (describe problem)
+    Err problem -> Console.print "{path}: {Files.describe problem}"
+
 test "a missing host is reported" =
   with quiet
   load [("port", "80")] == Err (Missing "host")
 
 test "escapes keep braces and quotes" =
   not ("\{sign} \"{sign -5}\"\t" == "") or sign 3 == -1
+
+test "pairs are trimmed and blank lines and comments skipped" =
+  parse "\n# a comment\n host = example.org \t\nport=80\n"
+    == Ok [("host", "example.org"), ("port", "80")]
+
+test "a value keeps every = after the first" =
+  parse "query=a=b" == Ok [("query", "a=b")]
+
+test "a line without = is reported by number" =
+  parse "host=a\n\nport\n" == Err (Malformed 3)
+
+test "an empty key is reported by number" =
+  parse " = 80" == Err (Malformed 1)
+
+test "a malformed port is reported" =
+  report "host=a\nport=http" == Err (Invalid "port" "http")
