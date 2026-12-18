@@ -18,11 +18,11 @@ Module 3 uses Shared and its parent, module 1; main uses every module.
 
 With VOXI_TIMINGS set, voxi prints the wall time of each phase it ran on
 standard error at exit, then the total and its peak heap. A check of the
-package loads and types one program per source.
+package loads and types the whole package as one program.
 
   $ VOXI_TIMINGS=1 voxi check gen/package 2>&1 | sed -E 's/ [0-9.]+ / N /'
-  timing loading N s 5 calls
-  timing typing N s 5 calls
+  timing loading N s 1 call
+  timing typing N s 1 call
   timing total N s
   timing peak-heap N MiB
   $ VOXI_TIMINGS=1 voxi build gen/single.voxi -o single 2>&1 | sed -E 's/ [0-9.]+ / N /'

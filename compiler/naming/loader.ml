@@ -37,6 +37,8 @@ let rec canonical path =
 
 let cycle_prefix = "import cycle: "
 
+(* The modules of the cycle a message names, each once, starting at the least
+   name, so the same cycle reached from any of its modules gives one list. *)
 let cycle message =
   match String.starts_with ~prefix:cycle_prefix message with
   | false -> None
@@ -55,8 +57,7 @@ let cycle message =
       in
       Some (rotate names)
 
-let load ~std ~packages ~buffer ~root:root_directory root_path root_source =
-  let file_directory = Filename.dirname root_path in
+let load ~std ~packages ~buffer ~root:root_directory roots =
   let under root relative =
     if root = Filename.current_dir_name then relative
     else Filename.concat root relative
@@ -72,8 +73,7 @@ let load ~std ~packages ~buffer ~root:root_directory root_path root_source =
   let package_roots = Hashtbl.create 16 in
   let prelude_types = ref [] in
   let std_module name = List.mem_assoc name std in
-  let rec load_module ~key ~name ~path ~std ~stack ?(root = root_directory)
-      source =
+  let rec load_module ~key ~name ~path ~std ?(root = root_directory) source =
     Hashtbl.replace package_roots path root;
     let file, errors = Parser.parse ~path source in
     let module_ =
@@ -99,19 +99,18 @@ let load ~std ~packages ~buffer ~root:root_directory root_path root_source =
     in
     Hashtbl.add loaded key module_;
     order := module_ :: !order;
-    let stack = (key, name) :: stack in
     module_.imports <-
       List.map
-        (fun import -> (import, resolve_import module_ stack import))
+        (fun import -> (import, resolve_import module_ import))
         file.imports;
     module_.std_imports <-
       List.map
         (fun module_name ->
           let import = { module_name; alias = None } in
-          (import, resolve_import module_ stack import))
+          (import, resolve_import module_ import))
         (Std_names.named ~is_std:std_module ~prelude_types:!prelude_types file);
     module_
-  and resolve_import importer stack { module_name; _ } =
+  and resolve_import importer { module_name; _ } =
     let name = dotted module_name.value in
     let relative = String.concat "/" module_name.value ^ ".voxi" in
     let importer_root = Hashtbl.find package_roots importer.path in
@@ -155,61 +154,98 @@ let load ~std ~packages ~buffer ~root:root_directory root_path root_source =
         error importer module_name.span message;
         None
     | Ok (key, path, std, source) -> (
-        if List.mem_assoc key stack then begin
-          let rec cycle = function
-            | (stacked, stacked_name) :: rest ->
-                if stacked = key then [ stacked_name ]
-                else stacked_name :: cycle rest
-            | [] -> []
-          in
-          let names = List.rev (cycle stack) @ [ name ] in
-          error importer module_name.span
-            (cycle_prefix ^ String.concat " -> " names)
-        end;
         match Hashtbl.find_opt loaded key with
         | Some module_ -> Some module_
-        | None -> Some (load_module ~key ~name ~path ~std ~stack ~root source))
+        | None -> Some (load_module ~key ~name ~path ~std ~root source))
   in
   let prelude =
     load_module ~key:"std:Prelude" ~name:"Prelude"
       ~path:(Filename.concat std_directory "Prelude.voxi")
-      ~std:true ~stack:[] (List.assoc "Prelude" std)
+      ~std:true (List.assoc "Prelude" std)
   in
   prelude_types := Std_names.type_level_names prelude.file;
-  let root_name =
-    let file_name = Filename.remove_extension (Filename.basename root_path) in
-    let under_root =
-      let root = canonical root_directory ^ Filename.dir_sep in
-      let directory = canonical file_directory ^ Filename.dir_sep in
-      if String.starts_with ~prefix:root directory then
-        String.sub directory (String.length root)
-          (String.length directory - String.length root)
-        |> String.split_on_char '/'
-        |> List.filter (( <> ) "")
-      else []
+  let load_root (root_path, root_source) =
+    let file_directory = Filename.dirname root_path in
+    let root_name =
+      let file_name = Filename.remove_extension (Filename.basename root_path) in
+      let under_root =
+        let root = canonical root_directory ^ Filename.dir_sep in
+        let directory = canonical file_directory ^ Filename.dir_sep in
+        if String.starts_with ~prefix:root directory then
+          String.sub directory (String.length root)
+            (String.length directory - String.length root)
+          |> String.split_on_char '/'
+          |> List.filter (( <> ) "")
+        else []
+      in
+      String.concat "." (under_root @ [ file_name ])
     in
-    String.concat "." (under_root @ [ file_name ])
-  in
-  let root_file =
-    let given = Filename.basename root_path in
-    let same_letters name =
-      String.lowercase_ascii name = String.lowercase_ascii given
+    let root_file =
+      let given = Filename.basename root_path in
+      let same_letters name =
+        String.lowercase_ascii name = String.lowercase_ascii given
+      in
+      if entry file_directory given then given
+      else
+        match
+          Array.find_opt same_letters
+            (try Sys.readdir file_directory with Sys_error _ -> [||])
+        with
+        | Some on_disk -> on_disk
+        | None -> given
     in
-    if entry file_directory given then given
-    else
-      match
-        Array.find_opt same_letters
-          (try Sys.readdir file_directory with Sys_error _ -> [||])
-      with
-      | Some on_disk -> on_disk
-      | None -> given
+    let key = "file:" ^ canonical (under file_directory root_file) in
+    match Hashtbl.find_opt loaded key with
+    | Some module_ -> module_
+    | None ->
+        let root =
+          load_module ~key ~name:root_name ~path:root_path ~std:false
+            root_source
+        in
+        if List.mem_assoc root_name std then
+          error root { start = 0; stop = 0 }
+            (root_name ^ " is a standard module");
+        root
   in
-  let root =
-    load_module
-      ~key:("file:" ^ canonical (under file_directory root_file))
-      ~name:root_name ~path:root_path ~std:false ~stack:[] root_source
+  let roots = List.map load_root roots in
+  (* The cycles each root would find walking its imports alone, each kept
+     from the first root that finds it, at the import that closes it. *)
+  let cycles = Hashtbl.create 4 in
+  let walk root =
+    let visited = Hashtbl.create 16 in
+    let rec visit stack module_ =
+      Hashtbl.replace visited module_.path ();
+      let stack = module_ :: stack in
+      List.iter
+        (fun ({ module_name; _ }, target) ->
+          match target with
+          | Some target when List.memq target stack ->
+              let rec closing = function
+                | stacked :: rest when stacked != target ->
+                    stacked.name :: closing rest
+                | stacked :: _ -> [ stacked.name ]
+                | [] -> []
+              in
+              let message =
+                cycle_prefix
+                ^ String.concat " -> "
+                    (List.rev (closing stack) @ [ dotted module_name.value ])
+              in
+              let ring = Option.get (cycle message) in
+              if not (Hashtbl.mem cycles ring) then begin
+                Hashtbl.add cycles ring ();
+                error module_ module_name.span message
+              end
+          | Some target when not (Hashtbl.mem visited target.path) ->
+              visit stack target
+          | _ -> ())
+        (module_.imports @ module_.std_imports)
+    in
+    visit [] prelude;
+    visit [] root
   in
-  if List.mem_assoc root_name std then
-    error root { start = 0; stop = 0 } (root_name ^ " is a standard module");
-  let others = List.filter (fun m -> m != root) (List.rev !order) in
-  (prelude, root :: others)
+  List.iter walk roots;
+  let others =
+    List.filter (fun m -> not (List.memq m roots)) (List.rev !order)
+  in
+  (prelude, roots @ others)

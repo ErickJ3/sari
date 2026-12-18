@@ -65,11 +65,8 @@ let program path source =
 let check path source =
   match program path source with Ok _ -> 0 | Error status -> status
 
-(* The status and the checked program of each source. Each source is checked
-   as its own program, so a module several of them load comes back once per
-   program. Its errors are the same each time except for an import cycle,
-   which each program reports at the import that closes it from its own root:
-   a cycle is kept from the first source, in path order, that finds it. The
+(* The status and the tests of each source. All the sources are checked as
+   one program, so a module several of them load is checked once. The
    package's own modules come in path order, then the modules of other
    packages as they were first loaded. *)
 let check_package root =
@@ -77,58 +74,30 @@ let check_package root =
   | Error message ->
       prerr_endline ("voxi: " ^ message);
       (1, [])
-  | Ok packages ->
+  | Ok packages -> (
       let entry = Filename.concat root "main.voxi" in
-      let files = Hashtbl.create 16 and loaded = ref [] and status = ref 0 in
-      let programs = ref [] in
-      let cycles = Hashtbl.create 4 in
-      let fresh path (diagnostic : Diagnostic.t) =
-        match Loader.cycle diagnostic.message with
-        | Some cycle when Hashtbl.mem cycles cycle -> false
-        | Some cycle ->
-            Hashtbl.add cycles cycle ();
-            true
-        | None -> (
-            match Hashtbl.find_opt files path with
-            | Some (_, _, kept) -> not (List.mem diagnostic kept)
-            | None -> true)
-      in
-      let keep (path, source, errors) =
-        let errors = List.filter (fresh path) errors in
-        match Hashtbl.find_opt files path with
-        | Some (_, _, kept) ->
-            Hashtbl.replace files path
-              ( path,
-                source,
-                List.stable_sort Diagnostic.by_start (kept @ errors) )
-        | None ->
-            Hashtbl.add files path (path, source, errors);
-            loaded := path :: !loaded
+      let read path =
+        match In_channel.with_open_bin path In_channel.input_all with
+        | exception Sys_error message ->
+            prerr_endline ("voxi: " ^ message);
+            None
+        | source -> Some (path, source)
       in
       let sources = Package.sources root in
-      (* shortcut: a module shared by several sources is checked once per
-         source that loads it; load them as one program when packages grow
-         large. *)
-      List.iter
-        (fun path ->
-          match In_channel.with_open_bin path In_channel.input_all with
-          | exception Sys_error message ->
-              prerr_endline ("voxi: " ^ message);
-              status := 1
-          | source ->
-              let result =
-                Program.program ~packages ~root ~entry:(path = entry) path
-                  source
-              in
-              List.iter keep result.files;
-              programs := (path, source, result.modules) :: !programs)
-        sources;
-      let others =
-        List.filter (fun path -> not (List.mem path sources)) (List.rev !loaded)
-      in
-      let order = List.filter (Hashtbl.mem files) sources @ others in
-      ( max !status (report_files (List.map (Hashtbl.find files) order)),
-        List.rev !programs )
+      let roots = List.filter_map read sources in
+      let status = if List.length roots < List.length sources then 1 else 0 in
+      match roots with
+      | [] -> (status, [])
+      | roots ->
+          let result =
+            Program.package ~packages ~root ~entry:(String.equal entry) roots
+          in
+          let tests = Eval.tests result.modules in
+          ( max status (report_all result),
+            List.map2
+              (fun (path, source) module_ -> (path, source, tests module_))
+              roots
+              (List.take (List.length roots) result.modules) ))
 
 let check_directory directory =
   match Package.enclosing directory with
@@ -230,19 +199,19 @@ let contains ~part text =
     (fun start -> String.sub text start length = part)
     (List.init (max 0 (String.length text - length + 1)) Fun.id)
 
-(* [programs] holds the path, source and checked modules of each file whose
-   own tests run, in order. *)
+(* [programs] holds the path, source and tests of each file whose own tests
+   run, in order. *)
 let test options programs =
   let selected =
     List.concat_map
-      (fun (path, source, modules) ->
+      (fun (path, source, tests) ->
         List.filter_map
           (fun (name, (span : Span.t), run) ->
             let line = fst (Span.line_and_column source span.start) in
             match options.filter with
             | Some part when not (contains ~part name) -> None
             | _ -> Some (Printf.sprintf "%s:%d %s" path line name, name, run))
-          (Eval.tests modules))
+          tests)
       programs
   in
   match (selected, options) with
@@ -527,7 +496,9 @@ let () =
       else
         run
           (fun path source ->
-            test options [ (path, source, checked path source) ])
+            let modules = checked path source in
+            test options
+              [ (path, source, Eval.tests modules (List.hd modules)) ])
           path
   | "run" :: path :: arguments -> run (run_program arguments) path
   | "build" :: arguments when Option.is_some (build_arguments arguments) ->

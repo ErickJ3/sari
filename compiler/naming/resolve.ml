@@ -16,7 +16,7 @@ type env = {
   module_ : module_;
   imports : import_entry list;
   prelude : interface option;
-  all_fields : (string, unit) Hashtbl.t;
+  all_fields : (string, bool) Hashtbl.t;
   std_names : string list;
 }
 
@@ -261,7 +261,7 @@ let signature env (signature : signature) =
   type_ env None signature.value.signature_type
 
 let field env name span =
-  if not (Hashtbl.mem env.all_fields name) then
+  if Hashtbl.find_opt env.all_fields name <> Some true then
     report env span ("unknown field " ^ name)
 
 let rec bind env (pattern : pattern) bound =
@@ -497,23 +497,74 @@ let resolve ~prelude ~all_fields ~std_names module_ =
     imports;
   env
 
-(* Loads the program and resolves its names. The first module is the file
-   given to the compiler, the others follow, the standard ones included. *)
+(* Loads the program and resolves its names. The modules of the roots come
+   first, in their order, the others follow, the standard ones included. *)
 let program ?(std = Std_modules.modules) ?(packages = fun _ -> [])
-    ?(buffer = fun _ -> None) ?root root_path root_source =
-  let root = Option.value root ~default:(Filename.dirname root_path) in
-  let prelude, modules =
-    load ~std ~packages ~buffer ~root root_path root_source
+    ?(buffer = fun _ -> None) ?root roots =
+  let root =
+    match root with
+    | Some root -> root
+    | None -> Filename.dirname (fst (List.hd roots))
   in
+  let prelude, modules = load ~std ~packages ~buffer ~root roots in
   List.iter build_interface modules;
-  let all_fields = Hashtbl.create 64 in
-  List.iter
+  let reach root =
+    let reached = Hashtbl.create 64 in
+    let rec visit module_ =
+      if not (Hashtbl.mem reached module_.path) then begin
+        Hashtbl.add reached module_.path ();
+        List.iter
+          (fun (_, target) -> Option.iter visit target)
+          (module_.imports @ module_.std_imports)
+      end
+    in
+    visit prelude;
+    visit root;
+    reached
+  in
+  let programs =
+    List.take (List.length roots) modules
+    |> List.mapi (fun index root ->
+        let reached = reach root and declared = Hashtbl.create 64 in
+        List.iter
+          (fun module_ ->
+            if Hashtbl.mem reached module_.path then
+              Hashtbl.iter
+                (fun name () -> Hashtbl.replace declared name ())
+                module_.interface.fields)
+          modules;
+        (index, reached, declared))
+  in
+  let memo = Hashtbl.create 4 in
+  let all_fields module_ =
+    let holding =
+      List.filter
+        (fun (_, reached, _) -> Hashtbl.mem reached module_.path)
+        programs
+    in
+    let key = List.map (fun (index, _, _) -> index) holding in
+    match Hashtbl.find_opt memo key with
+    | Some fields -> fields
+    | None ->
+        let fields = Hashtbl.create 64 in
+        List.iter
+          (fun (_, _, declared) ->
+            Hashtbl.iter
+              (fun name () ->
+                Hashtbl.replace fields name
+                  (List.for_all
+                     (fun (_, _, other) -> Hashtbl.mem other name)
+                     holding))
+              declared)
+          holding;
+        Hashtbl.add memo key fields;
+        fields
+  in
+  List.map
     (fun module_ ->
-      Hashtbl.iter
-        (fun name () -> Hashtbl.replace all_fields name ())
-        module_.interface.fields)
-    modules;
-  List.map (resolve ~prelude ~all_fields ~std_names:(List.map fst std)) modules
+      resolve ~prelude ~all_fields:(all_fields module_)
+        ~std_names:(List.map fst std) module_)
+    modules
 
 let errors envs =
   List.map

@@ -335,10 +335,10 @@ type result = {
   envs : Resolve.env list;
 }
 
-let program ?std ?packages ?buffer ?root ?(entry = true) root_path root_source =
+let package ?std ?packages ?buffer ?root ~entry roots =
   let envs =
     Timings.measure "loading" (fun () ->
-        Resolve.program ?std ?packages ?buffer ?root root_path root_source)
+        Resolve.program ?std ?packages ?buffer ?root roots)
   in
   Timings.measure "typing" @@ fun () ->
   let g =
@@ -368,7 +368,15 @@ let program ?std ?packages ?buffer ?root ?(entry = true) root_path root_source =
         if env.module_.std then Some env.module_.name else None)
       envs
   in
-  if entry then check_main g (List.hd envs) std_modules;
+  List.iteri
+    (fun index (path, _) ->
+      if entry path then check_main g (List.nth envs index) std_modules)
+    roots;
   { files = Resolve.errors envs; modules; envs }
+
+let program ?std ?packages ?buffer ?root ?(entry = true) root_path root_source =
+  package ?std ?packages ?buffer ?root
+    ~entry:(fun _ -> entry)
+    [ (root_path, root_source) ]
 
 let module_of = Globals.module_of
