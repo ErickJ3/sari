@@ -160,7 +160,7 @@ context, structural `Eq`, and the shape of instance heads.
   classes.voxi:23:10: instance Pretty Int has no method pretty
   classes.voxi:28:14: Map needs a type that takes 1 more type argument, found Color
   classes.voxi:32:16: a has no Pretty instance
-  classes.voxi:34:10: instance Eq is not allowed: every type without functions or handlers has Eq
+  classes.voxi:34:10: instance Eq is not allowed: Eq is built in
   classes.voxi:37:10: instance Show Int must be declared in the module of Show or of Int
   classes.voxi:40:17: an instance is for a named type applied to distinct type variables
   classes.voxi:44:15: a has no Ord instance; add Ord a to the context
@@ -270,6 +270,37 @@ short. A type variable applied to arguments never has `Eq`.
 
   $ voxi check eq_rules.voxi 2>&1 | grep -o 'has no Eq: variant Just.*'
   has no Eq: variant Just holds a function
+
+The standard `Dict` and `Set` have no `Eq`, nor does a type that holds one,
+directly, in a list, a tuple, a field, a variant, a type argument or an
+alias's name for them. A generic `Eq a` function still checks and fails
+where `a` is a dictionary, and so does `Dict.equal` on dictionaries of
+dictionaries. Their entry lists keep `Eq`, and so do the primitives, `NaN`
+included. The error names the first part of a type that fails, in
+declaration order, whatever the reason.
+
+  $ voxi check collections.voxi
+  collections.voxi:22:14: Dict Int Int has no Eq: use Dict.equal to compare entries, or Dict.equal_by when the values have no Eq
+  collections.voxi:25:15: Set Int has no Eq: use Set.equal to compare elements
+  collections.voxi:28:16: List (Dict Int Int) has no Eq: an element holds a Dict
+  collections.voxi:31:14: (Int, Set Int) has no Eq: element 2 holds a Set
+  collections.voxi:34:13: Row has no Eq: field data holds a Dict
+  collections.voxi:37:15: Event has no Eq: variant Saved holds a Dict
+  collections.voxi:40:16: List (Maybe (Dict Int Int)) has no Eq: an element holds a Dict
+  collections.voxi:43:13: Dict Int Int has no Eq: use Dict.equal to compare entries, or Dict.equal_by when the values have no Eq
+  collections.voxi:46:17: Maybe (Set a) has no Eq: variant Just holds a Set
+  collections.voxi:49:15: Dict Int Int has no Eq: use Dict.equal to compare entries, or Dict.equal_by when the values have no Eq
+  collections.voxi:52:15: Tag (Dict Int Int) has no Eq: type argument 1 holds a Dict
+  collections.voxi:55:15: Wrap (Dict Int) has no Eq: variant Wrap holds a Dict
+  collections.voxi:58:17: Tree has no Eq: variant Branch holds a Set
+  collections.voxi:81:13: First has no Eq: field x holds a Set
+  collections.voxi:84:13: Alpha has no Eq: field x holds a Dict
+  collections.voxi:87:12: Dict Int Int has no Eq: use Dict.equal to compare entries, or Dict.equal_by when the values have no Eq
+  [1]
+
+A type of the program named `Dict` is not the standard one and has `Eq`.
+
+  $ voxi check own_dict.voxi
 
 Kinds are inferred for all type declarations together, so a type may use one
 declared after it, recursion works, and a type constructor may be given

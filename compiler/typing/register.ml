@@ -235,8 +235,7 @@ let register_instances g (env : Resolve.env) =
                   let shown = T.short class_ ^ " " ^ T.short type_id in
                   if class_ = eq_class then
                     report env class_name.span
-                      "instance Eq is not allowed: every type without \
-                       functions or handlers has Eq"
+                      "instance Eq is not allowed: Eq is built in"
                   else if Option.is_some misfit then
                     report env instance_type.span
                       (sprintf "%s needs a type that takes %s, found %s"

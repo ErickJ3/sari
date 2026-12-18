@@ -71,16 +71,39 @@ and first_eq_failure g ~rigid labelled =
     (fun (label, part) -> Option.map (within label) (eq_failure g ~rigid part))
     labelled
 
-(* A type is in [g.no_eq] when a field or variant holds a function or a
-   handler anywhere other than through the type's own parameters. Repeats
-   until no type is added, since one type failing can make another fail. *)
-let find_no_eq (g : globals) =
+(* Two trees with the same entries can differ in shape, so the standard
+   Dict and Set have no Eq and name the function that compares entries. *)
+let std_no_eq =
+  [
+    ( "Dict",
+      "Dict.Dict",
+      "a Dict",
+      "use Dict.equal to compare entries, or Dict.equal_by when the values \
+       have no Eq" );
+    ("Set", "Set.Set", "a Set", "use Set.equal to compare elements");
+  ]
+
+(* A type is in [g.no_eq] when it is the standard Dict or Set, or a field or
+   variant holds a function, a handler or such a type anywhere other than
+   through the type's own parameters. Its failure names the first part in
+   declaration order that fails once every failing type is known, so every
+   type is checked again until no failure changes. *)
+let find_no_eq (g : globals) ~std_modules =
+  let seeded =
+    List.filter_map
+      (fun (module_, id, noun, reason) ->
+        if List.mem module_ std_modules then (
+          Hashtbl.replace g.no_eq id { reason = Some reason; noun };
+          Some id)
+        else None)
+      std_no_eq
+  in
   let changed = ref true in
   while !changed do
     changed := false;
     Hashtbl.iter
       (fun id data ->
-        if not (Hashtbl.mem g.no_eq id) then
+        if not (List.mem id seeded) then
           let components =
             match data.definition with
             | Record fields ->
@@ -97,10 +120,10 @@ let find_no_eq (g : globals) =
           match
             first_eq_failure g ~rigid:(fun _ _ -> `Arguments) components
           with
-          | Some failure ->
+          | Some failure when Hashtbl.find_opt g.no_eq id <> Some failure ->
               Hashtbl.replace g.no_eq id failure;
               changed := true
-          | None -> ())
+          | _ -> ())
       g.types
   done
 
