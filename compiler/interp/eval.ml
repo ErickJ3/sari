@@ -370,7 +370,7 @@ let global name implicits clauses =
              Env.empty implicits evidence)
           clauses
 
-let load (modules : Typed.module_ list) =
+let load_constructors (modules : Typed.module_ list) =
   Hashtbl.reset constructors;
   List.iter
     (fun (module_ : Typed.module_) ->
@@ -384,7 +384,10 @@ let load (modules : Typed.module_ list) =
           | _ -> ())
         module_.declarations)
     modules;
-  set_prelude ();
+  set_prelude ()
+
+let load modules =
+  load_constructors modules;
   let p =
     {
       globals = Hashtbl.create 64;
@@ -552,7 +555,7 @@ let tests (modules : Typed.module_ list) =
    interpreter does not provide: bodiless signatures, primitive methods,
    capabilities, and the constructors their real handlers build. *)
 let missing (modules : Typed.module_ list) =
-  ignore (load modules);
+  load_constructors modules;
   let declarations =
     List.concat_map (fun (m : Typed.module_) -> m.declarations) modules
   in

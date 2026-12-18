@@ -1,0 +1,33 @@
+commit   5d94823
+date     2026-12-18 20:03 UTC
+machine  Apple M1 Pro, arm64
+os       Darwin 27.2.0
+cc       Apple clang version 21.0.0 (clang-2100.5.3.3)
+package  50 modules of 200 lines, 10153 lines in all
+
+Seconds are the total that SARI_TIMINGS reports, the best of 3 runs except
+check-cold. kib is peak RSS from /usr/bin/time when available. heap is
+sari's peak heap in MiB. Phase times are in seconds. cc includes linking.
+loads counts programs loaded and jobs is sari build --jobs. c_bytes and
+exe_bytes measure emitted C (one file) and executable size. checksum is
+cksum of stdout.
+
+case           seconds      kib   heap  loading   typing lowering emission       cc  loads   c_bytes jobs exe_bytes   checksum
+check-cold      0.0664    22096   11.2   0.0535   0.0114        -        -        -      1         -    -         -          -
+check           0.0668    22112   11.2   0.0533   0.0116        -        -        -      1         -    -         -          -
+check-leaf      0.0690    22128   11.2   0.0548   0.0126        -        -        -      1         -    -         -          -
+check-shared    0.0658    22176   11.3   0.0526   0.0118        -        -        -      1         -    -         -          -
+build           2.5442   130880   30.0   0.0475   0.0122   0.0569   0.0530   2.3720      1   1925646    4    959112  625518583
+single-check    0.0020    10160    1.0   0.0012   0.0005        -        -        -      1         -    -         -          -
+single-build    0.4004    74000    2.1   0.0013   0.0005   0.0017   0.0018   0.3940      1    139483    4    115800 2330645186
+
+LSP refreshes, the best of 3 sessions: documents rechecked of those open.
+
+event         rechecked   open  seconds
+open-main             1      1   0.0616
+open-shared           2      2   0.0657
+open-root             2      3   0.0620
+open-other            2      4   0.0710
+open-leaf             2      5   0.0705
+edit-leaf             2      5   0.0695
+edit-shared           5      5   0.0847

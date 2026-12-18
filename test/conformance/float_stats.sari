@@ -55,3 +55,10 @@ main _ =
   large = Maybe.with_default 0.0 (Text.Parse.float "1e308")
   Console.print (Float.fixed 1074 large)
   Console.print (Float.fixed 1074 (0.0 - large))
+  [9.0, -0.0, -1.0]
+    |> List.map Float.sqrt
+    |> List.map (Float.fixed 2)
+    |> List.each Console.print
+  Console.print (Float.fixed -9223372036854775808 -0.0)
+  largest = Maybe.with_default 0.0 (Text.Parse.float "1.7976931348623157e308")
+  Console.print (Float.fixed 9223372036854775807 (0.0 - largest))

@@ -67,6 +67,9 @@ A `--debug` executable counts its live objects and fails with exit 3 if any
 is left when `main` returns. With `SARI_RC_STATS` it also prints how many
 cells it allocated, reused in place, dup'd and dropped.
 
+  $ sari run hello.sari a b
+  hello, a
+  hello, b
   $ sari build --debug hello.sari -o counted && SARI_RC_STATS=1 ./counted a b
   hello, a
   hello, b
