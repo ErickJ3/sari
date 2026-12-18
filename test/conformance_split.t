@@ -8,5 +8,8 @@ built as one unit, and a release build.
   69 passed, 0 failed
   $ cmp one four && wc -l < one | tr -d ' '
   60
+  $ grep -E '^(env|float_stats)\.sari ' one
+  env.sari sari: 91 allocated, 8 reused, 197 dups, 284 drops
+  float_stats.sari sari: 275 allocated, 6 reused, 33 dups, 272 drops
   $ sh conformance/run.sh sh native.sh --release --jobs 4
   69 passed, 0 failed

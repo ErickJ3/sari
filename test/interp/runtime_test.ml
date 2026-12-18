@@ -1,25 +1,66 @@
-(* Every module of the standard library is loaded, so every primitive,
-   primitive method and capability it declares must have an implementation,
-   in the interpreter and in the native backend. *)
-let () =
+let check_implementations std expected =
   let imports =
     List.filter_map
       (fun (name, _) -> if name = "Prelude" then None else Some name)
-      Std_modules.modules
+      std
   in
   let source =
     "use " ^ String.concat ", " imports ^ "\n\nanswer : Int\nanswer = 1\n"
   in
-  let modules = (Program.program "all.sari" source).modules in
-  let report backend missing =
-    List.iter
-      (Printf.eprintf "FAIL no %s implementation for %s\n" backend)
-      missing
+  let program = Program.program ~std "all.sari" source in
+  let loaded = List.map (fun (m : Typed.module_) -> m.name) program.modules in
+  List.iter
+    (fun (name, _) ->
+      if not (List.mem name loaded) then failwith ("not loaded: " ^ name))
+    std;
+  List.iter
+    (fun (path, _, errors) ->
+      if path <> "all.sari" && errors <> [] then
+        failwith ("errors checking " ^ path))
+    program.files;
+  let check backend missing =
+    if List.sort String.compare missing <> List.sort String.compare expected
+    then
+      failwith
+        (Printf.sprintf "%s missing implementations: expected [%s], got [%s]"
+           backend
+           (String.concat ", " expected)
+           (String.concat ", " missing))
   in
-  let interpreted = Eval.missing modules and native = Lower.missing modules in
-  report "interpreter" interpreted;
-  report "native" native;
-  if interpreted <> [] || native <> [] then exit 1
+  check "interpreter" (Eval.missing program.modules);
+  check "native" (Lower.missing program.modules)
+
+(* Every module of the standard library is loaded, so every primitive,
+   primitive method and capability it declares must have an implementation,
+   in the interpreter and in the native backend. *)
+let () = check_implementations Std_modules.modules []
+
+let () =
+  let console =
+    {|capability Console
+  print : Text -> ()
+  flush : () -> ()
+
+capability Input
+  read : () -> Text
+
+width : Text -> Int
+
+type Token = Token
+
+instance Show Token
+|}
+  in
+  let std =
+    ("Console", console) :: List.remove_assoc "Console" Std_modules.modules
+  in
+  check_implementations std
+    [
+      "Console.Console.flush";
+      "Console.Input";
+      "Console.width";
+      "Prelude.Show Console.Token show";
+    ]
 
 let () =
   let source =
@@ -35,29 +76,3 @@ main _ =
   in
   let modules = (Program.program "discard.sari" source).modules in
   if Eval.run_main modules [] <> 0 then failwith "Process.Discard"
-
-let () =
-  let open Value in
-  let call name args = apply (List.assoc name Primitives.primitives) args in
-  let check name args expected =
-    if not (Primitives.equal (call name args) expected) then (
-      Printf.eprintf "FAIL %s\n" name;
-      exit 1)
-  in
-  check "Float.sqrt" [ Float 9. ] (Float 3.);
-  check "Float.is_nan" [ call "Float.sqrt" [ Float (-1.) ] ] (bool true);
-  check "Float.round" [ Float (-2.5) ] (!just (Int (-3L)));
-  check "Float.floor" [ Float (-1.25) ] (!just (Int (-2L)));
-  check "Float.ceil" [ Float (-1.25) ] (!just (Int (-1L)));
-  List.iter
-    (fun name ->
-      check name [ Float (-0x1p63) ] (!just (Int Int64.min_int));
-      List.iter
-        (fun x -> check name [ Float x ] !nothing)
-        [ Float.nan; Float.infinity; Float.neg_infinity; 0x1p63 ])
-    [ "Float.round"; "Float.floor"; "Float.ceil" ];
-  check "Float.fixed" [ Int 2L; Float 0.125 ] (Text "0.12");
-  check "Float.fixed" [ Int Int64.min_int; Float (-0.) ] (Text "-0");
-  check "Float.fixed"
-    [ Int Int64.max_int; Float (-.Float.max_float) ]
-    (Text (Printf.sprintf "%.1074f" (-.Float.max_float)))

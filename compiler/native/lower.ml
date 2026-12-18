@@ -41,7 +41,7 @@ let missing (modules : Typed.module_ list) =
             all
       | Capability { name; operations } -> (
           match List.assoc_opt name handlers with
-          | None -> []
+          | None -> [ name ]
           | Some defined ->
               List.filter_map
                 (fun op ->

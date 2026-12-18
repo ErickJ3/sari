@@ -273,23 +273,36 @@ then give a timeout and the others a timeout or their response.
   $ kill $server; wait $server 2>/dev/null
   [143]
 
-A program that only uses a handler written in Sari, such as `Net.offline`,
-neither needs a network nor links libcurl, and `--emit-c` says when the C
-file needs it.
+With `Net.offline` and `Fetch.scripted` the generated C omits curl and
+neither build passes it to the linker. The same compiler wrapper sees
+`-lcurl` for a real handler.
 
+  $ cat > trace-cc <<'SH'
+  > for arg do
+  >   case "$arg" in *curl*) echo "$arg" >> curl.args ;; esac
+  > done
+  > exec cc "$@"
+  > SH
+  $ touch curl.args
   $ cat > offline.sari <<'SARI'
   > main : Console => List Text -> ()
   > main _ =
   >   with Net.offline
-  >   when Net.get "https://example.org" is
-  >     Ok response -> Console.print "{response.code}"
-  >     Err problem -> Console.print (Net.describe problem)
+  >   with Fetch.scripted (\request -> Net.get request.url)
+  >   when Fetch.get_all 1 Nothing [Fetch.Request "https://example.org"] is
+  >     Ok [Err problem] -> Console.print (Net.describe problem)
+  >     _ -> Console.print "unexpected batch"
   > SARI
   $ sari run offline.sari
   network access is not available
-  $ sari build --emit-c offline.sari && ./offline
+  $ CC="sh $PWD/trace-cc" sari build --emit-c offline.sari && ./offline
   network access is not available
-  $ grep -q curl offline.c || echo no curl
-  no curl
-  $ sari build --emit-c get.sari && head -1 get.c
+  $ CC="sh $PWD/trace-cc" sari build --emit-c --jobs 4 offline.sari -o split && ./split
+  network access is not available
+  $ grep curl offline.c split.units/*.c split.units/runtime.h
+  [1]
+  $ cat curl.args
+  $ CC="sh $PWD/trace-cc" sari build --emit-c get.sari && head -1 get.c
   /* Uses libcurl for Net: link with -lcurl. */
+  $ cat curl.args
+  -lcurl
