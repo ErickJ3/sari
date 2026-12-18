@@ -201,7 +201,9 @@ git runs without the user's environment: no GIT_ variables, no askpass
 program, no credential helper and no redirects.
 
   $ mkdir fake && printf '#!/bin/sh\nexec 1>&2\nfor a in "$@"; do echo "$a"; done | grep -e askPass -e credential -e Redirects -e protocol\nenv | grep -e ASKPASS -e GIT_CONFIG | sort\nexit 1\n' > fake/git && chmod +x fake/git
-  $ SSH_ASKPASS=/bin/ask GIT_ASKPASS=/bin/ask PATH="$PWD/fake:$PATH" voxi fetch five
+  $ SSH_ASKPASS=/bin/ask GIT_ASKPASS=/bin/ask PATH="$PWD/fake:$PATH" voxi fetch five 2> err
+  [1]
+  $ sed "s|$PWD|ROOT|" err
   core.askPass=
   credential.helper=
   credential.interactive=false
@@ -212,8 +214,7 @@ program, no credential helper and no redirects.
   GIT_ASKPASS=
   GIT_CONFIG_GLOBAL=/dev/null
   GIT_CONFIG_NOSYSTEM=1
-  voxi: cannot fetch Dir from file://$TESTCASE_ROOT/dir
-  [1]
+  voxi: cannot fetch Dir from file://ROOT/dir
   $ PATH=/nowhere "$(command -v voxi)" fetch five
   voxi: cannot run git: No such file or directory
   [1]
