@@ -48,7 +48,7 @@ drops its buffer, so main.voxi sees Lib.voxi on disk, which has no `shout`, and
   {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/Lib.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/Lib.voxi","diagnostics":[]}}
-  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/main.voxi","diagnostics":[{"range":{"start":{"line":5,"character":10},"end":{"line":5,"character":17}},"severity":1,"source":"voxi","message":"unknown name missing"},{"range":{"start":{"line":8,"character":19},"end":{"line":8,"character":23}},"severity":1,"source":"voxi","message":"unknown name nope"},{"range":{"start":{"line":11,"character":6},"end":{"line":11,"character":12}},"severity":1,"source":"voxi","message":"expected Int, found Text"},{"range":{"start":{"line":11,"character":13},"end":{"line":11,"character":14}},"severity":1,"source":"voxi","message":"unexpected character"},{"range":{"start":{"line":13,"character":9},"end":{"line":13,"character":10}},"severity":1,"source":"voxi","message":"expected an expression, found '='"}]}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/main.voxi","diagnostics":[{"range":{"start":{"line":5,"character":10},"end":{"line":5,"character":17}},"severity":1,"source":"voxi","message":"unknown name missing"},{"range":{"start":{"line":8,"character":19},"end":{"line":8,"character":23}},"severity":1,"source":"voxi","message":"unknown name nope"},{"range":{"start":{"line":11,"character":6},"end":{"line":11,"character":12}},"severity":1,"source":"voxi","message":"expected Int, found Text","relatedInformation":[{"location":{"uri":"file://ROOT/main.voxi","range":{"start":{"line":10,"character":6},"end":{"line":10,"character":9}}},"message":"bad declares this result type"}]},{"range":{"start":{"line":11,"character":13},"end":{"line":11,"character":14}},"severity":1,"source":"voxi","message":"unexpected character"},{"range":{"start":{"line":13,"character":9},"end":{"line":13,"character":10}},"severity":1,"source":"voxi","message":"expected an expression, found '='"}]}}
   {"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```voxi\ntwice : Int\n```"},"range":{"start":{"line":5,"character":2},"end":{"line":5,"character":7}}}}
   {"jsonrpc":"2.0","id":3,"result":{"contents":{"kind":"markdown","value":"```voxi\nshout : Text -> Text\n```"},"range":{"start":{"line":8,"character":29},"end":{"line":8,"character":38}}}}
   {"jsonrpc":"2.0","id":4,"result":{"contents":{"kind":"markdown","value":"```voxi\ndouble : Int -> Int\n```"}}}
@@ -284,7 +284,7 @@ change.
   > JSON
   {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/app/main.voxi","diagnostics":[]}}
-  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/app/main.voxi","diagnostics":[{"range":{"start":{"line":3,"character":13},"end":{"line":3,"character":27}},"severity":1,"source":"voxi","message":"expected Text, found Int"}]}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/app/main.voxi","diagnostics":[{"range":{"start":{"line":3,"character":13},"end":{"line":3,"character":27}},"severity":1,"source":"voxi","message":"expected Text, found Int","relatedInformation":[{"location":{"uri":"file://ROOT/app/main.voxi","range":{"start":{"line":2,"character":16},"end":{"line":2,"character":20}}},"message":"first declares this result type"}]}]}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/json/Json.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```voxi\nread : Text -> Int\n```"},"range":{"start":{"line":3,"character":13},"end":{"line":3,"character":22}}}}
   {"jsonrpc":"2.0","id":3,"result":{"uri":"file://ROOT/json/Json.voxi","range":{"start":{"line":0,"character":0},"end":{"line":0,"character":4}}}}
@@ -293,3 +293,41 @@ change.
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/app/main.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/json/Json.voxi","diagnostics":[]}}
   {"jsonrpc":"2.0","id":4,"result":null}
+
+A diagnostic carries its notes as relatedInformation: an argument that does
+not fit `greet` points to the parameter type in Lib.voxi, the same location
+that `voxi check` prints as a note.
+
+  $ session <<'JSON'
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"initialized","params":{}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/welcome.voxi","text":"use Lib\n\nwelcome : Text\nwelcome = Lib.greet 1\n"}}}
+  > {"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/welcome.voxi","diagnostics":[{"range":{"start":{"line":3,"character":20},"end":{"line":3,"character":21}},"severity":1,"source":"voxi","message":"expected Text, found Int","relatedInformation":[{"location":{"uri":"file://ROOT/Lib.voxi","range":{"start":{"line":1,"character":8},"end":{"line":1,"character":12}}},"message":"greet declares this parameter type"}]}]}}
+  {"jsonrpc":"2.0","id":2,"result":null}
+  $ printf 'use Lib\n\nwelcome : Text\nwelcome = Lib.greet 1\n' > welcome.voxi && voxi check welcome.voxi
+  welcome.voxi:4:21: expected Text, found Int
+  Lib.voxi:2:9: note: greet declares this parameter type
+  [1]
+
+A standard module has no file an editor can open, so a note into one is not a
+related location: its text goes at the end of the message, where `voxi check`
+prints it as a note on `<std>/Console.voxi`.
+
+  $ session <<'JSON'
+  > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+  > {"jsonrpc":"2.0","method":"initialized","params":{}}
+  > {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://ROOT/loud.voxi","text":"use Console\n\nmain : Console => List Text -> ()\nmain _ = Console.print 1\n"}}}
+  > {"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}
+  > {"jsonrpc":"2.0","method":"exit","params":null}
+  > JSON
+  {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1},"hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"voxi"}}}
+  {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file://ROOT/loud.voxi","diagnostics":[{"range":{"start":{"line":3,"character":23},"end":{"line":3,"character":24}},"severity":1,"source":"voxi","message":"expected Text, found Int (Console.print declares this parameter type in the standard module Console)"}]}}
+  {"jsonrpc":"2.0","id":2,"result":null}
+  $ printf 'use Console\n\nmain : Console => List Text -> ()\nmain _ = Console.print 1\n' > loud.voxi && voxi check loud.voxi
+  loud.voxi:4:24: expected Text, found Int
+  <std>/Console.voxi:2:11: note: Console.print declares this parameter type
+  [1]

@@ -1,7 +1,13 @@
 open Ast
 
 type kind = Type_kind | Capability_kind | Class_kind
-type type_level = { kind : kind; members : string list; id : string }
+
+type type_level = {
+  kind : kind;
+  members : string list;
+  id : string;
+  span : Span.t;
+}
 
 type interface = {
   owner : string;
@@ -24,27 +30,37 @@ type module_ = {
   mutable imports : (import * module_ option) list;
 }
 
-let error (module_ : module_) span message =
-  module_.errors := Diagnostic.make span message :: !(module_.errors)
+let error ?(related = []) (module_ : module_) span message =
+  module_.errors :=
+    { (Diagnostic.make span message) with related } :: !(module_.errors)
+
+let duplicate (module_ : module_) span name ~first =
+  error module_ span
+    ("duplicate declaration of " ^ name)
+    ~related:
+      [ { path = module_.path; span = first; message = "first declared here" } ]
 
 let last names = List.nth names (List.length names - 1)
 
 let init names =
   List.filteri (fun index _ -> index < List.length names - 1) names
 
-let declare module_ table name (span : Span.t) value =
-  if Hashtbl.mem table name then
-    error module_ span ("duplicate declaration of " ^ name)
-  else Hashtbl.add table name value
+let declare module_ table name (span : Span.t) value ~span_of =
+  match Hashtbl.find_opt table name with
+  | Some existing -> duplicate module_ span name ~first:(span_of existing)
+  | None -> Hashtbl.add table name value
 
 let distinct module_ (names : name list) =
   ignore
     (List.fold_left
        (fun seen (name : name) ->
-         if List.mem name.value seen then (
-           error module_ name.span ("duplicate declaration of " ^ name.value);
-           seen)
-         else name.value :: seen)
+         match
+           List.find_opt (fun (first : name) -> first.value = name.value) seen
+         with
+         | Some first ->
+             duplicate module_ name.span name.value ~first:first.span;
+             seen
+         | None -> name :: seen)
        [] names)
 
 let rec equations_named name = function
@@ -59,22 +75,22 @@ let rec pair_signatures module_ declarations =
   | { value = Signature signature; _ } :: rest ->
       let subject = signature.value.subject in
       let after = equations_named subject.value rest in
-      if Hashtbl.mem values subject.value then
-        error module_ subject.span ("duplicate declaration of " ^ subject.value)
-      else (
-        Hashtbl.add values subject.value subject.span;
-        if after == rest && not module_.std then
-          error module_ subject.span
-            ("signature of " ^ subject.value ^ " has no equations"));
+      (match Hashtbl.find_opt values subject.value with
+      | Some first -> duplicate module_ subject.span subject.value ~first
+      | None ->
+          Hashtbl.add values subject.value subject.span;
+          if after == rest && not module_.std then
+            error module_ subject.span
+              ("signature of " ^ subject.value ^ " has no equations"));
       pair_signatures module_ after
   | { value = Equation equation; _ } :: rest ->
       let name = equation.value.name in
-      if Hashtbl.mem values name.value then
-        error module_ name.span ("duplicate declaration of " ^ name.value)
-      else (
-        Hashtbl.add values name.value name.span;
-        error module_ name.span
-          ("equations of " ^ name.value ^ " have no signature"));
+      (match Hashtbl.find_opt values name.value with
+      | Some first -> duplicate module_ name.span name.value ~first
+      | None ->
+          Hashtbl.add values name.value name.span;
+          error module_ name.span
+            ("equations of " ^ name.value ^ " have no signature"));
       pair_signatures module_ (equations_named name.value rest)
   | _ :: rest -> pair_signatures module_ rest
   | [] -> ()
@@ -83,7 +99,8 @@ let build_interface module_ =
   let { values; constructors; types; fields; _ } = module_.interface in
   let declare_type (name : name) kind members =
     declare module_ types name.value name.span
-      { kind; members; id = module_.name ^ "." ^ name.value }
+      { kind; members; id = module_.name ^ "." ^ name.value; span = name.span }
+      ~span_of:(fun (level : type_level) -> level.span)
   in
   List.iter
     (fun declaration ->
@@ -95,10 +112,11 @@ let build_interface module_ =
               List.iter
                 (fun ((variant : name), _) ->
                   declare module_ constructors variant.value variant.span
-                    variant.span)
+                    variant.span ~span_of:Fun.id)
                 variants
           | Fields record ->
-              declare module_ constructors name.value name.span name.span;
+              declare module_ constructors name.value name.span name.span
+                ~span_of:Fun.id;
               distinct module_ (List.map fst record);
               List.iter
                 (fun ((field : name), _) ->
@@ -124,19 +142,36 @@ let build_interface module_ =
             (List.map (fun (method_ : name) -> method_.value) methods);
           List.iter
             (fun (method_ : name) ->
-              declare module_ values method_.value method_.span method_.span)
+              declare module_ values method_.value method_.span method_.span
+                ~span_of:Fun.id)
             methods
       | Instance _ | Signature _ | Equation _ | Test _ -> ())
     module_.file.declarations;
   pair_signatures module_ module_.file.declarations;
   let own_name = last (String.split_on_char '.' module_.name) in
   match Hashtbl.find_opt types own_name with
-  | Some { kind = Capability_kind; members; _ } ->
+  | Some { kind = Capability_kind; span = capability_span; _ } ->
       List.iter
-        (fun operation ->
-          Option.iter
-            (fun span ->
-              error module_ span ("duplicate declaration of " ^ operation))
-            (Hashtbl.find_opt values operation))
-        members
+        (fun declaration ->
+          match declaration.value with
+          | Capability { name; operations } when name.span = capability_span ->
+              List.iter
+                (fun (operation : signature) ->
+                  let operation = operation.value.subject in
+                  Option.iter
+                    (fun span ->
+                      error module_ span
+                        ("duplicate declaration of " ^ operation.value)
+                        ~related:
+                          [
+                            {
+                              path = module_.path;
+                              span = operation.span;
+                              message = "the capability declares it here";
+                            };
+                          ])
+                    (Hashtbl.find_opt values operation.value))
+                operations
+          | _ -> ())
+        module_.file.declarations
   | _ -> ()

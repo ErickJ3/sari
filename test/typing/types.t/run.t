@@ -10,6 +10,7 @@ A copy of links.voxi whose `line` prints, while its signature does not name
 
   $ voxi check links.voxi
   links.voxi:26:3: Console.print needs capability Console, which is not in scope
+  links.voxi:24:1: note: line does not list Console in its context
   [1]
 
 One error does not hide the others, and a wrong operand is reported once.
@@ -19,6 +20,7 @@ One error does not hide the others, and a wrong operand is reported once.
   several.voxi:9:34: expected Text, found Int
   several.voxi:12:26: expected Status, found Int
   several.voxi:17:19: expected Text, found Int
+  several.voxi:14:19: note: label declares this result type
   several.voxi:21:11: expected Bool, found Int
   [1]
 
@@ -28,6 +30,7 @@ value, so `1_000` after `1000` and `-0` after `0` cannot match.
 
   $ voxi check coverage.voxi
   coverage.voxi:7:3: when does not cover Dead _
+  coverage.voxi:7:8: note: this value has type Status
   coverage.voxi:14:5: unreachable case
   coverage.voxi:17:1: equations of both do not cover True True
   coverage.voxi:21:1: equations of sizes do not cover [_, _]
@@ -65,8 +68,10 @@ not check.
   cons.voxi:19:3: binding does not cover []; use when or try
   cons.voxi:35:21: expected Int, found List Int
   cons.voxi:38:16: expected List Int, found List (List Int)
+  cons.voxi:37:30: note: prepend declares this result type
   cons.voxi:38:22: expected List (List Int), found Int
   cons.voxi:41:14: expected List Text, found List Int
+  cons.voxi:40:28: note: texts declares this result type
   [1]
 
 A missing case is a value that no case matches: where the cases test an
@@ -92,13 +97,19 @@ twice is a duplicate.
 
   $ voxi check capabilities.voxi
   capabilities.voxi:8:13: Log.write needs capability Log, which is not in scope
+  capabilities.voxi:7:1: note: note does not list Log in its context
   capabilities.voxi:14:15: logged needs capability Log, which is not in scope
+  capabilities.voxi:13:1: note: caller does not list Log in its context
   capabilities.voxi:17:21: logged needs capability Log, which is not in scope
+  capabilities.voxi:16:1: note: valued does not list Log in its context
   capabilities.voxi:24:3: handler for Log does not define flush
   capabilities.voxi:30:15: expected (), found Int
+  capabilities.voxi:4:19: note: write declares this result type
   capabilities.voxi:40:8: with needs a handler, found Int
   capabilities.voxi:49:18: Console.print needs capability Console, which is not in scope
+  capabilities.voxi:46:1: note: loud does not list Console in its context
   capabilities.voxi:61:5: duplicate declaration of write
+  capabilities.voxi:59:5: note: first declared here
   [1]
 
 Classes are resolved by type: instances, defaults, constraints in the
@@ -139,8 +150,10 @@ known.
 innermost function.
 
   $ voxi check try.voxi
-  try.voxi:15:7: try on Result Int Text needs the function to return Result a Text, found Result Int Int
+  try.voxi:15:7: try cannot pass on error type Text: the function returns Result Int Int
+  try.voxi:13:23: note: wrong_error declares this result type
   try.voxi:20:7: try on Maybe Int needs the function to return Maybe a, found Result Int Text
+  try.voxi:18:27: note: maybe_in_result declares this result type
   try.voxi:24:21: try needs a Result or a Maybe, found Int
   try.voxi:32:7: try outside a function
   [1]
@@ -240,6 +253,7 @@ An instance that defines a method twice is a duplicate declaration.
 
   $ voxi check duplicate_method.voxi
   duplicate_method.voxi:10:3: duplicate declaration of sz
+  duplicate_method.voxi:8:3: note: first declared here
   [1]
 
 `try` and `with` on a local whose type is not known yet wait until the end of
@@ -261,6 +275,7 @@ is used.
   recovery.voxi:19:5: expected Maybe Int, found Result a b
   recovery.voxi:25:12: unknown name bogus
   recovery.voxi:41:19: expected a Int, found Result Int Text
+  recovery.voxi:37:18: note: twice declares this parameter type
   recovery.voxi:45:3: expected (), found Int
   [1]
 

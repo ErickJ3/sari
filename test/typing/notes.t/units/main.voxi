@@ -1,0 +1,4 @@
+use Units
+
+timeout : Int
+timeout = Units.seconds "5"

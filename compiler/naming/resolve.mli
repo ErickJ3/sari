@@ -13,7 +13,7 @@ type member =
   | Member of string
   | Operation of { capability : string; operation : string }
 
-val report : env -> Span.t -> string -> unit
+val report : ?related:Diagnostic.related list -> env -> Span.t -> string -> unit
 val lookup_type : env -> string list -> Interface.type_level found
 
 val owner_of :

@@ -104,7 +104,8 @@ let declare_names g env names type_id definition =
         fields
   | _ -> ()
 
-let no_scope = { locals = []; capabilities = []; return = None }
+let no_scope =
+  { locals = []; capabilities = []; return = None; returns = []; owner = None }
 
 let check_module g (env : Resolve.env) : Typed.module_ =
   let here = env.module_.name in
@@ -143,8 +144,10 @@ let check_module g (env : Resolve.env) : Typed.module_ =
                             no_scope with
                             capabilities =
                               List.map (fun id -> T.Con id) capabilities;
+                            owner = Some signature;
                           }
-                          equations scheme.type_ name)
+                          ~signature:(qualify env name) equations scheme.type_
+                          name)
                 in
                 keep
                   (Typed.Function
@@ -178,8 +181,9 @@ let check_module g (env : Resolve.env) : Typed.module_ =
                           checked g env
                             [ (class_, parameter.value) ]
                             (fun st ->
-                              clauses st no_scope equations scheme.type_ method_)
-                        )
+                              clauses st no_scope
+                                ~signature:(qualify env method_) equations
+                                scheme.type_ method_) )
                   | _ -> None)
                 methods
             in
@@ -220,7 +224,9 @@ let check_module g (env : Resolve.env) : Typed.module_ =
                           in
                           ( method_,
                             checked g env [] (fun st ->
-                                clauses st no_scope equations
+                                clauses st no_scope
+                                  ~signature:(module_of class_ ^ "." ^ method_)
+                                  equations
                                   (T.substitute mapping scheme.type_)
                                   method_) ))
                         (List.assoc_opt method_ info.methods))
@@ -340,6 +346,7 @@ let program ?std ?packages ?buffer root_path root_source =
       instances = Hashtbl.create 16;
       heads = Hashtbl.create 16;
       no_eq = Hashtbl.create 16;
+      signatures = Hashtbl.create 64;
     }
   in
   List.iter (register_types g) envs;

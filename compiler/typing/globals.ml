@@ -61,6 +61,10 @@ type globals = {
   (* The types whose definition keeps them from having Eq whatever their
      type arguments are, with the reason. *)
   no_eq : (string, eq_failure) Hashtbl.t;
+  (* The signature of each function, method and operation, by id, with the
+     path of its module. An operation's id is its capability's, then its
+     name. *)
+  signatures : (string, string * Ast.signature) Hashtbl.t;
 }
 
 let module_of id =
@@ -72,6 +76,30 @@ let plural count word =
   sprintf "%d %s%s" count word (if count = 1 then "" else "s")
 
 let report = Resolve.report
+
+(* What is left of a signature's type after [count] parameters: its result
+   type when [count] is the number of parameters. *)
+let rec nth_type (type_ : Ast.type_) count =
+  match type_.value with
+  | _ when count = 0 -> Some type_
+  | Function_type (_, result) -> nth_type result (count - 1)
+  | _ -> None
+
+let parameter_type type_ index =
+  match nth_type type_ index with
+  | Some { value = Function_type (parameter, _); _ } -> Some parameter
+  | _ -> None
+
+(* A note that points into the signature of [id] at the part [find]
+   returns. *)
+let signature_note g id find message =
+  match Hashtbl.find_opt g.signatures id with
+  | Some (path, (signature : Ast.signature)) -> (
+      match find signature.value.signature_type with
+      | Some (part : Ast.type_) ->
+          [ { Diagnostic.path; span = part.span; message } ]
+      | None -> [])
+  | None -> []
 
 let rec rigids found type_ =
   match T.repr type_ with

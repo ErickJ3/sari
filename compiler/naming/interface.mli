@@ -1,5 +1,11 @@
 type kind = Type_kind | Capability_kind | Class_kind
-type type_level = { kind : kind; members : string list; id : string }
+
+type type_level = {
+  kind : kind;
+  members : string list;
+  id : string;
+  span : Span.t;  (** The name in the declaration. *)
+}
 
 type interface = {
   owner : string;
@@ -21,7 +27,12 @@ type module_ = {
   mutable imports : (Ast.import * module_ option) list;
 }
 
-val error : module_ -> Span.t -> string -> unit
+val error :
+  ?related:Diagnostic.related list -> module_ -> Span.t -> string -> unit
+
+val duplicate : module_ -> Span.t -> string -> first:Span.t -> unit
+(** Reports a second declaration of a name, pointing to the [first]. *)
+
 val last : 'a list -> 'a
 val init : 'a list -> 'a list
 val distinct : module_ -> Ast.name list -> unit

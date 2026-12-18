@@ -76,10 +76,31 @@ let diagnostic ~location source ({ span; message; related } : Diagnostic.t) =
      ]
     @ related_information)
 
+(* A standard module has no file an editor can open, so a note into one goes
+   into the message instead of a related location. *)
+let fold_std_notes (envs : Resolve.env list) (error : Diagnostic.t) =
+  let std_module (related : Diagnostic.related) =
+    List.find_opt
+      (fun (env : Resolve.env) ->
+        env.module_.std && env.module_.path = related.path)
+      envs
+  in
+  let std, related =
+    List.partition (fun note -> Option.is_some (std_module note)) error.related
+  in
+  let message =
+    List.fold_left
+      (fun message (note : Diagnostic.related) ->
+        Printf.sprintf "%s (%s in the standard module %s)" message note.message
+          (Option.get (std_module note)).module_.name)
+      error.message std
+  in
+  { error with message; related }
+
 let publish state document =
   let diagnostics =
     match analysis state document with
-    | Ok { files = (_, _, errors) :: _ as files; _ } ->
+    | Ok { files = (_, _, errors) :: _ as files; envs; _ } ->
         let location (related : Diagnostic.related) =
           let source =
             match
@@ -94,7 +115,10 @@ let publish state document =
               ("range", range source related.span);
             ]
         in
-        List.map (diagnostic ~location document.source) errors
+        List.map
+          (fun error ->
+            diagnostic ~location document.source (fold_std_notes envs error))
+          errors
     | Ok { files = []; _ } -> []
     | Error message ->
         [

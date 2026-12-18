@@ -1,0 +1,2 @@
+seconds : Int -> Int
+seconds count = count * 1000

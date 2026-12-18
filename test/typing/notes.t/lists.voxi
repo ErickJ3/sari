@@ -1,0 +1,5 @@
+first : List Int -> Int
+first items =
+  when items is
+    [] -> 0
+    [x] -> x

@@ -24,7 +24,7 @@ type env = {
 type 'a found = Found of 'a | Missing | Ambiguous | Unchecked
 type position = In_type | In_context | Instance_head | Handler_head
 
-let report env span message = error env.module_ span message
+let report ?related env span message = error ?related env.module_ span message
 
 let import_named env name =
   List.find_opt (fun entry -> entry.import_name = name) env.imports
@@ -84,7 +84,8 @@ type member =
 
 let operation_of name kind_name interface =
   match Hashtbl.find_opt interface.types kind_name with
-  | Some { kind = Capability_kind; members; id } when List.mem name members ->
+  | Some { kind = Capability_kind; members; id; _ } when List.mem name members
+    ->
       Some (Operation { capability = id; operation = name })
   | _ -> None
 
@@ -230,11 +231,12 @@ let field env name span =
 let rec bind env (pattern : pattern) bound =
   match pattern.value with
   | Wildcard | Int_pattern _ | Text_pattern _ | Unit_pattern -> bound
-  | Variable_pattern name ->
-      if List.exists (fun binding -> binding.name = name) bound then (
-        report env pattern.span ("duplicate declaration of " ^ name);
-        bound)
-      else { name; span = pattern.span; used = false } :: bound
+  | Variable_pattern name -> (
+      match List.find_opt (fun binding -> binding.name = name) bound with
+      | Some first ->
+          duplicate env.module_ pattern.span name ~first:first.span;
+          bound
+      | None -> { name; span = pattern.span; used = false } :: bound)
   | Constructor_pattern (names, arguments) ->
       constructor env names.value names.span;
       bind_all env arguments bound
@@ -419,21 +421,29 @@ let resolve ~prelude ~all_fields module_ =
           | Some alias -> (alias.value, alias.span)
           | None -> (dotted module_name.value, module_name.span)
         in
-        if
-          List.exists (fun entry -> entry.import_name = import_name) entries
-          || Hashtbl.mem module_.interface.types import_name
-        then (
-          error module_ span ("duplicate declaration of " ^ import_name);
-          entries)
-        else
-          {
-            import_name;
-            module_last = last module_name.value;
-            target = Option.map (fun target -> target.interface) target;
-            span;
-            used = false;
-          }
-          :: entries)
+        let first =
+          match
+            List.find_opt (fun entry -> entry.import_name = import_name) entries
+          with
+          | Some entry -> Some entry.span
+          | None ->
+              Option.map
+                (fun (level : type_level) -> level.span)
+                (Hashtbl.find_opt module_.interface.types import_name)
+        in
+        match first with
+        | Some first ->
+            duplicate module_ span import_name ~first;
+            entries
+        | None ->
+            {
+              import_name;
+              module_last = last module_name.value;
+              target = Option.map (fun target -> target.interface) target;
+              span;
+              used = false;
+            }
+            :: entries)
       [] module_.imports
   in
   let prelude = if module_ == prelude then None else Some prelude.interface in
