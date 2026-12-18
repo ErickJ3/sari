@@ -17,6 +17,7 @@ let capabilities =
               Object [ ("openClose", Bool true); ("change", Int 1) ] );
             ("hoverProvider", Bool true);
             ("definitionProvider", Bool true);
+            ("referencesProvider", Bool true);
             ("documentFormattingProvider", Bool true);
           ] );
       ("serverInfo", Object [ ("name", String "voxi") ]);
@@ -33,7 +34,8 @@ let request state method_ params =
       state.shut_down <- true;
       Null
   | "textDocument/hover" -> hover state params
-  | "textDocument/definition" -> definition state params
+  | "textDocument/definition" -> Navigation.definition state params
+  | "textDocument/references" -> Navigation.references state params
   | "textDocument/formatting" -> formatting state params
   | _ -> raise Method_not_found
 
