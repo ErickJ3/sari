@@ -1,5 +1,99 @@
 [
   {
+    "type": "arm",
+    "named": true,
+    "fields": {
+      "pattern": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": ".",
+            "named": false
+          },
+          {
+            "type": "bracketed",
+            "named": true
+          },
+          {
+            "type": "constructor",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "integer",
+            "named": true
+          },
+          {
+            "type": "parenthesized",
+            "named": true
+          },
+          {
+            "type": "string",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "bracketed",
+          "named": true
+        },
+        {
+          "type": "constructor",
+          "named": true
+        },
+        {
+          "type": "float",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "integer",
+          "named": true
+        },
+        {
+          "type": "keyword",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        },
+        {
+          "type": "parenthesized",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        },
+        {
+          "type": "unit",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "bracketed",
     "named": true,
     "fields": {},
@@ -41,6 +135,10 @@
         },
         {
           "type": "string",
+          "named": true
+        },
+        {
+          "type": "unit",
           "named": true
         }
       ]
@@ -100,6 +198,10 @@
         {
           "type": "string",
           "named": true
+        },
+        {
+          "type": "unit",
+          "named": true
         }
       ]
     }
@@ -123,10 +225,6 @@
         "required": false,
         "types": [
           {
-            "type": ".",
-            "named": false
-          },
-          {
             "type": "bracketed",
             "named": true
           },
@@ -147,19 +245,15 @@
             "named": true
           },
           {
-            "type": "keyword",
-            "named": true
-          },
-          {
-            "type": "operator",
-            "named": true
-          },
-          {
             "type": "parenthesized",
             "named": true
           },
           {
             "type": "string",
+            "named": true
+          },
+          {
+            "type": "unit",
             "named": true
           }
         ]
@@ -203,6 +297,10 @@
         },
         {
           "type": "string",
+          "named": true
+        },
+        {
+          "type": "unit",
           "named": true
         }
       ]
@@ -251,6 +349,10 @@
         {
           "type": "string",
           "named": true
+        },
+        {
+          "type": "unit",
+          "named": true
         }
       ]
     }
@@ -259,6 +361,106 @@
     "type": "keyword",
     "named": true,
     "fields": {}
+  },
+  {
+    "type": "local_definition",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "parameter": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "bracketed",
+            "named": true
+          },
+          {
+            "type": "constructor",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "integer",
+            "named": true
+          },
+          {
+            "type": "parenthesized",
+            "named": true
+          },
+          {
+            "type": "string",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "bracketed",
+          "named": true
+        },
+        {
+          "type": "constructor",
+          "named": true
+        },
+        {
+          "type": "float",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "integer",
+          "named": true
+        },
+        {
+          "type": "keyword",
+          "named": true
+        },
+        {
+          "type": "operator",
+          "named": true
+        },
+        {
+          "type": "parenthesized",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        },
+        {
+          "type": "unit",
+          "named": true
+        }
+      ]
+    }
   },
   {
     "type": "member_signature",
@@ -334,6 +536,10 @@
         {
           "type": "string",
           "named": true
+        },
+        {
+          "type": "unit",
+          "named": true
         }
       ]
     }
@@ -374,6 +580,10 @@
       "required": false,
       "types": [
         {
+          "type": "arm",
+          "named": true
+        },
+        {
           "type": "bracketed",
           "named": true
         },
@@ -406,6 +616,10 @@
           "named": true
         },
         {
+          "type": "local_definition",
+          "named": true
+        },
+        {
           "type": "member_signature",
           "named": true
         },
@@ -423,6 +637,10 @@
         },
         {
           "type": "string",
+          "named": true
+        },
+        {
+          "type": "unit",
           "named": true
         },
         {
@@ -498,6 +716,10 @@
         {
           "type": "string",
           "named": true
+        },
+        {
+          "type": "unit",
+          "named": true
         }
       ]
     }
@@ -555,6 +777,10 @@
         },
         {
           "type": "string",
+          "named": true
+        },
+        {
+          "type": "unit",
           "named": true
         }
       ]
@@ -748,6 +974,10 @@
   {
     "type": "type",
     "named": false
+  },
+  {
+    "type": "unit",
+    "named": true
   },
   {
     "type": "use",
