@@ -18,7 +18,9 @@ let path (v, indexes) =
 let test ~int64s (where, test) =
   let at = path where in
   match (where, test) with
-  | _, Tag tag -> Printf.sprintf "vx_tag(%s) == %d" at tag
+  | _, Tag (tag, Immediate) -> Printf.sprintf "%s == VX_ENUM(%d)" at tag
+  | _, Tag (_, Sole_cell) -> Printf.sprintf "vx_is_ptr(%s)" at
+  | _, Tag (tag, Cell) -> Printf.sprintf "vx_tag(%s) == %d" at tag
   | (v, []), Int n when List.mem v int64s ->
       Printf.sprintf "%s == %s" at (Lower_state.int64_literal n)
   | _, Int n ->

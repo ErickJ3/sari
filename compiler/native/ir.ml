@@ -12,7 +12,11 @@ type atom = Var of var | Static of string
 (* Where a pattern looks: field indexes from a variable, a list cell being
    (head, tail). *)
 type path = var * int list
-type test = Tag of int | Int of Int64.t | Text of string | Cons | Nil
+
+(* How a constructor's values look among the other values of its type: an
+   immediate, the only cell of the type, or one of its several cells. *)
+type shape = Immediate | Sole_cell | Cell
+type test = Tag of int * shape | Int of Int64.t | Text of string | Cons | Nil
 type form = Direct | Code
 type scalar = Double | Int64
 

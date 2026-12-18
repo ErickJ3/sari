@@ -26,6 +26,7 @@ type program = {
   capabilities : (string, string list) Hashtbl.t;
   records : (string, int * string list) Hashtbl.t;
   tags : (string, int) Hashtbl.t;
+  shapes : (string, shape) Hashtbl.t;
   statics : Buffer.t;
   static_names : (string, string) Hashtbl.t;
   (* The class and type of each static dictionary, by its atom. *)
@@ -234,6 +235,7 @@ let short name =
   | None -> name
 
 let enum tag = Printf.sprintf "VX_ENUM(%d)" tag
+let tag_test p name = Tag (Hashtbl.find p.tags name, Hashtbl.find p.shapes name)
 let true_tag p = Hashtbl.find p.tags "Prelude.True"
 let false_tag p = Hashtbl.find p.tags "Prelude.False"
 let unsupported what = failwith ("native backend: " ^ what)

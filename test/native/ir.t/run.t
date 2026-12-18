@@ -128,7 +128,7 @@ In C the doubles are `double` parameters, locals and result.
     v8 = vx_double_mul(v6, v6);
     v9 = vx_double_add(v7, v8);
     v11 = vx_double_gt(v9, 0x1p+0);
-    if (vx_tag(v11) == 1) {
+    if (v11 == VX_ENUM(1)) {
     vx_drop(v11);
     v14 = vx_double_mul(v5, v5);
     return v14;
