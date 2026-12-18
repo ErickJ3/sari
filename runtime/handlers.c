@@ -139,6 +139,136 @@ static V vx_files_write(V path, V text) {
   return vx_unary(VX_TAG_OK, VX_UNIT);
 }
 
+/* A name that is not UTF-8, as a Text: printable ASCII stays, a backslash
+   doubles and every other byte is \xHH. */
+static V vx_unrepresentable(const char *name) {
+  static const char prefix[] = "name is not valid UTF-8: ";
+  size_t len = strlen(name), used = sizeof prefix - 1;
+  char *out = malloc(used + 4 * len + 1);
+  if (!out) vx_abort("voxi: out of memory\n");
+  memcpy(out, prefix, used);
+  for (const unsigned char *b = (const unsigned char *)name; *b; b++) {
+    if (*b == '\\') {
+      out[used++] = '\\';
+      out[used++] = '\\';
+    } else if (*b >= ' ' && *b <= '~') {
+      out[used++] = (char)*b;
+    } else {
+      used += (size_t)snprintf(out + used, 5, "\\x%02x", *b);
+    }
+  }
+  V failed = vx_unary(VX_TAG_FAILED, vx_text_of(out, used));
+  free(out);
+  return vx_unary(VX_TAG_ERR, failed);
+}
+
+static V vx_named(const char *name) {
+  size_t len = strlen(name);
+  if (!vx_valid_utf8((const unsigned char *)name, len))
+    return vx_unrepresentable(name);
+  return vx_unary(VX_TAG_OK, vx_text_of(name, len));
+}
+
+static V vx_dirs_current(V unit) {
+  (void)unit;
+  char *path = getcwd(NULL, 0);
+  if (!path) return vx_files_error(errno);
+  V result = vx_named(path);
+  free(path);
+  return result;
+}
+
+static int vx_name_order(const void *a, const void *b) {
+  return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static V vx_dirs_entries(V path) {
+  if (!vx_c_path(path)) return vx_files_error(ENOENT);
+  DIR *directory = opendir(vx_txt(path)->bytes);
+  if (!directory) return vx_files_error(errno);
+  size_t count = 0, cap = 16;
+  char **names = malloc(cap * sizeof *names);
+  if (!names) vx_abort("voxi: out of memory\n");
+  int error;
+  for (;;) {
+    errno = 0;
+    struct dirent *entry = readdir(directory);
+    if (!entry) {
+      error = errno;
+      break;
+    }
+    if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+    if (count == cap) {
+      cap *= 2;
+      names = realloc(names, cap * sizeof *names);
+      if (!names) vx_abort("voxi: out of memory\n");
+    }
+    names[count] = strdup(entry->d_name);
+    if (!names[count++]) vx_abort("voxi: out of memory\n");
+  }
+  closedir(directory);
+  qsort(names, count, sizeof *names, vx_name_order);
+  V result = error ? vx_files_error(error) : 0;
+  V list = VX_NIL, *end = &list;
+  for (size_t i = 0; i < count && !result; i++) {
+    size_t len = strlen(names[i]);
+    if (!vx_valid_utf8((const unsigned char *)names[i], len)) {
+      result = vx_unrepresentable(names[i]);
+      break;
+    }
+    V cell = vx_con(0, 0, 2);
+    VX_F(cell, 0) = vx_text_of(names[i], len);
+    VX_F(cell, 1) = VX_NIL;
+    *end = cell;
+    end = &VX_F(cell, 1);
+  }
+  for (size_t i = 0; i < count; i++) free(names[i]);
+  free(names);
+  if (result) {
+    vx_drop(list);
+    return result;
+  }
+  return vx_unary(VX_TAG_OK, list);
+}
+
+static V vx_dirs_kind(V path) {
+  if (!vx_c_path(path)) return vx_files_error(ENOENT);
+  struct stat info;
+  if (lstat(vx_txt(path)->bytes, &info) != 0) return vx_files_error(errno);
+  int tag = S_ISREG(info.st_mode)   ? VX_TAG_FILE
+            : S_ISDIR(info.st_mode) ? VX_TAG_DIRECTORY
+            : S_ISLNK(info.st_mode) ? VX_TAG_LINK
+                                    : VX_TAG_OTHER;
+  return vx_unary(VX_TAG_OK, VX_ENUM(tag));
+}
+
+/* 0, or the error of mkdir when the path is not a directory afterwards. */
+static int vx_make_directory(const char *path) {
+  if (mkdir(path, 0777) == 0) return 0;
+  int error = errno;
+  struct stat info;
+  return stat(path, &info) == 0 && S_ISDIR(info.st_mode) ? 0 : error;
+}
+
+/* Each prefix that ends before a slash first, as `mkdir -p` does. */
+static V vx_dirs_create(V path) {
+  if (!vx_c_path(path)) return vx_files_error(ENOENT);
+  size_t len = (size_t)vx_txt(path)->len;
+  char *prefix = malloc(len + 1);
+  if (!prefix) vx_abort("voxi: out of memory\n");
+  memcpy(prefix, vx_txt(path)->bytes, len + 1);
+  int error = 0;
+  for (size_t i = 1; i < len && !error; i++)
+    if (prefix[i] == '/') {
+      prefix[i] = 0;
+      error = vx_make_directory(prefix);
+      prefix[i] = '/';
+    }
+  if (!error) error = vx_make_directory(prefix);
+  free(prefix);
+  return error ? vx_files_error(error) : vx_unary(VX_TAG_OK, VX_UNIT);
+}
+
 static V vx_stdin_failed(const char *reason) {
   return vx_unary(VX_TAG_ERR, vx_unary(VX_TAG_STDIN_FAILED,
                                        vx_text_of(reason, strlen(reason))));

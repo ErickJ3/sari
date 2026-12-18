@@ -1,0 +1,51 @@
+-- The path b inside the directory a: join "src" "main.voxi" is
+-- "src/main.voxi". An absolute b is b, an empty part gives the other one,
+-- and a slash that ends a is not doubled.
+join : Text -> Text -> Text
+join a b =
+  if a == "" or Text.byte_at 0 b == Just 47 then b
+  else if b == "" or Text.byte_at (Text.byte_length a - 1) a == Just 47 then
+    a ++ b
+  else a ++ "/" ++ b
+
+-- The part after the last slash: file_name "src/main.voxi" is "main.voxi"
+-- and file_name "src/" is "".
+file_name : Text -> Text
+file_name path =
+  when last_byte 47 path is
+    Just at -> bytes_from (at + 1) path
+    Nothing -> path
+
+-- The part before the last slash, "/" for a path in the root, and "" for a
+-- path without a slash: parent "src/main.voxi" is "src".
+parent : Text -> Text
+parent path =
+  when last_byte 47 path is
+    Just 0 -> "/"
+    Just at -> Maybe.with_default "" (Text.byte_slice 0 at path)
+    Nothing -> ""
+
+-- The part of the file name after its last dot, or Nothing when no dot
+-- follows the leading dots. extension "a.tar.gz" == Just "gz", and
+-- extension ".bashrc" and extension "dir.d/file" are Nothing.
+extension : Text -> Maybe Text
+extension path =
+  name = file_name path
+  dots at = if Text.byte_at at name == Just 46 then dots (at + 1) else at
+  when last_byte 46 name is
+    Just at -> if at < dots 0 then Nothing else Just (bytes_from (at + 1) name)
+    Nothing -> Nothing
+
+-- The offset of the last byte with this value, or Nothing.
+last_byte : Int -> Text -> Maybe Int
+last_byte byte text =
+  scan at =
+    if at < 0 then Nothing
+    else if Text.byte_at at text == Just byte then Just at else scan (at - 1)
+  scan (Text.byte_length text - 1)
+
+-- The bytes from the offset to the end, or "" when the offset falls inside a
+-- scalar or past the end.
+bytes_from : Int -> Text -> Text
+bytes_from at text =
+  Maybe.with_default "" (Text.byte_slice at (Text.byte_length text) text)

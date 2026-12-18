@@ -1,0 +1,13 @@
+shown : Result a Files.Problem -> Text
+shown result =
+  when result is
+    Ok _ -> "Ok"
+    Err Files.Missing -> "Missing"
+    Err Files.Denied -> "Denied"
+    Err (Files.Failed reason) -> "Failed {reason}"
+
+main : Dirs, Console => List Text -> ()
+main _ =
+  here = "."
+  Console.print "entries: {shown (Dirs.entries here)}"
+  Console.print "current: {shown (Dirs.current ())}"

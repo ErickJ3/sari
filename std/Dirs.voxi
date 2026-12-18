@@ -1,0 +1,16 @@
+-- What a path names. A symbolic link is a Link, whatever it points to.
+type Kind = File | Directory | Link | Other
+
+-- Directories and the kinds of paths, relative to the working directory. A
+-- name that is not valid UTF-8 cannot be a Text, so an operation that meets
+-- one fails with Failed "name is not valid UTF-8: " and the name, each byte
+-- outside printable ASCII written \xHH.
+capability Dirs
+  -- The absolute path of the working directory.
+  current : () -> Result Text Files.Problem
+  -- The names in the directory, sorted by bytes, without . and ..
+  entries : Text -> Result (List Text) Files.Problem
+  -- What the path names, without following a link.
+  kind : Text -> Result Kind Files.Problem
+  -- Creates the directory and its missing parents; Ok when it exists.
+  create : Text -> Result () Files.Problem

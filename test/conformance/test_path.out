@@ -1,0 +1,13 @@
+ok join puts one slash between the parts
+ok join keeps a slash that ends the directory
+ok join gives an absolute second part unchanged
+ok join with an empty part gives the other one
+ok join leaves a doubled slash inside a part
+ok join works on scalars of every width
+ok join keeps a zero byte
+ok file_name is the part after the last slash
+ok parent is the part before the last slash
+ok extension is the part after the last dot
+ok extension ignores the leading dots of the name
+ok extension looks only at the file name
+12 passed, 0 failed

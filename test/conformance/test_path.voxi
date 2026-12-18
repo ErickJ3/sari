@@ -1,0 +1,61 @@
+nul : Text
+nul = Maybe.with_default "" (Text.from_scalar 0)
+
+test "join puts one slash between the parts" =
+  Path.join "src" "main.voxi" == "src/main.voxi"
+
+test "join keeps a slash that ends the directory" =
+  Path.join "src/" "main.voxi" == "src/main.voxi"
+
+test "join gives an absolute second part unchanged" =
+  Path.join "src" "/etc/hosts" == "/etc/hosts"
+
+test "join with an empty part gives the other one" =
+  Path.join "" "a" == "a" and Path.join "a" "" == "a" and Path.join "" "" == ""
+
+test "join leaves a doubled slash inside a part" =
+  Path.join "a//" "b//c" == "a//b//c"
+
+test "join works on scalars of every width" =
+  Path.join "é" "€/😀" == "é/€/😀"
+
+test "join keeps a zero byte" =
+  Path.join ("a" ++ nul) "b" == "a" ++ nul ++ "/b"
+
+test "file_name is the part after the last slash" =
+  Path.file_name "src/main.voxi" == "main.voxi"
+    and Path.file_name "main.voxi" == "main.voxi"
+    and Path.file_name "/" == ""
+    and Path.file_name "src/" == ""
+    and Path.file_name "" == ""
+    and Path.file_name "a/é€😀" == "é€😀"
+
+test "parent is the part before the last slash" =
+  Path.parent "src/main.voxi" == "src"
+    and Path.parent "a/b/c" == "a/b"
+    and Path.parent "/etc" == "/"
+    and Path.parent "/" == "/"
+    and Path.parent "main.voxi" == ""
+    and Path.parent "" == ""
+    and Path.parent "😀/€" == "😀"
+
+test "extension is the part after the last dot" =
+  Path.extension "a.tar.gz" == Just "gz"
+    and Path.extension "dir/main.voxi" == Just "voxi"
+    and Path.extension "a." == Just ""
+    and Path.extension "é.€" == Just "€"
+    and Path.extension "😀.😀" == Just "😀"
+
+test "extension ignores the leading dots of the name" =
+  Path.extension ".bashrc" == Nothing
+    and Path.extension "..bashrc" == Nothing
+    and Path.extension "." == Nothing
+    and Path.extension ".." == Nothing
+    and Path.extension ".config.json" == Just "json"
+    and Path.extension "dir/.bashrc" == Nothing
+
+test "extension looks only at the file name" =
+  Path.extension "dir.d/file" == Nothing
+    and Path.extension "dir.d/" == Nothing
+    and Path.extension "" == Nothing
+    and Path.extension "noext" == Nothing

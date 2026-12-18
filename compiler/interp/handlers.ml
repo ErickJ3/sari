@@ -4,11 +4,20 @@ open Primitives
 (* What [Files.read] and [Files.write] return on failure. *)
 type file_problems = { system : Unix.error -> value; failed : string -> value }
 
+(* A path with a zero byte names no file. runtime/handlers.c rejects it before
+   any system call, so no prefix of it gets created here either. *)
+let c_path path =
+  if String.contains path '\000' then
+    raise (Unix.Unix_error (Unix.ENOENT, "open", path));
+  path
+
 (* OCaml refuses to make a channel for a directory, with EINVAL, so a
    directory is caught first. *)
 let read_file problems path =
   match
-    let descriptor = Unix.openfile path [ Unix.O_RDONLY; Unix.O_CLOEXEC ] 0 in
+    let descriptor =
+      Unix.openfile (c_path path) [ Unix.O_RDONLY; Unix.O_CLOEXEC ] 0
+    in
     if (Unix.fstat descriptor).st_kind = Unix.S_DIR then (
       Unix.close descriptor;
       raise (Unix.Unix_error (Unix.EISDIR, "read", path)));
@@ -26,7 +35,7 @@ let write_file problems path contents =
   match
     let channel =
       Unix.out_channel_of_descr
-        (Unix.openfile path
+        (Unix.openfile (c_path path)
            [ Unix.O_WRONLY; Unix.O_CREAT; Unix.O_TRUNC; Unix.O_CLOEXEC ]
            0o666)
     in
@@ -40,7 +49,7 @@ let write_file problems path contents =
   | exception Unix.Unix_error (error, _, _) -> !err (problems.system error)
   | exception Sys_error reason -> !err (problems.failed reason)
 
-let files () =
+let file_problems () =
   let missing = constant "Files.Missing" in
   let denied = constant "Files.Denied" in
   let failed =
@@ -53,12 +62,96 @@ let files () =
     | Unix.EISDIR -> failed "is a directory"
     | error -> failed (Unix.error_message error)
   in
-  let problems = { system; failed } in
+  { system; failed }
+
+let files () =
+  let problems = file_problems () in
   [
     ("read", function1 (fun path -> read_file problems (text path)));
     ( "write",
       function2 (fun path contents ->
           write_file problems (text path) (text contents)) );
+  ]
+
+(* A name that is not UTF-8, as a Text: printable ASCII stays, a backslash
+   doubles and every other byte is \xHH, as runtime/handlers.c writes it. *)
+exception Unrepresentable of string
+
+let unrepresentable name =
+  let escaped = Buffer.create (String.length name) in
+  String.iter
+    (function
+      | '\\' -> Buffer.add_string escaped "\\\\"
+      | ' ' .. '~' as c -> Buffer.add_char escaped c
+      | c -> Printf.bprintf escaped "\\x%02x" (Char.code c))
+    name;
+  "name is not valid UTF-8: " ^ Buffer.contents escaped
+
+let sorted_entries path =
+  let directory = Unix.opendir (c_path path) in
+  let rec read names =
+    match Unix.readdir directory with
+    | "." | ".." -> read names
+    | name -> read (name :: names)
+    | exception End_of_file -> names
+  in
+  Fun.protect
+    ~finally:(fun () -> Unix.closedir directory)
+    (fun () -> List.sort String.compare (read []))
+
+let is_directory path =
+  match Unix.stat path with
+  | { st_kind = Unix.S_DIR; _ } -> true
+  | _ -> false
+  | exception Unix.Unix_error _ -> false
+
+let make_directory path =
+  try Unix.mkdir path 0o777
+  with Unix.Unix_error _ when is_directory path -> ()
+
+(* Each prefix that ends before a slash first, as `mkdir -p` does. *)
+let create_directories path =
+  let path = c_path path in
+  String.iteri
+    (fun index c ->
+      if c = '/' && index > 0 then make_directory (String.sub path 0 index))
+    path;
+  make_directory path
+
+let dirs () =
+  let { system; failed } = file_problems () in
+  let file = constant "Dirs.File" and directory = constant "Dirs.Directory" in
+  let link = constant "Dirs.Link" and other = constant "Dirs.Other" in
+  let named name =
+    if String.is_valid_utf_8 name then Text name
+    else raise (Unrepresentable (unrepresentable name))
+  in
+  let attempt f =
+    match f () with
+    | value -> !ok value
+    | exception Unix.Unix_error (error, _, _) -> !err (system error)
+    | exception Unrepresentable reason -> !err (failed reason)
+  in
+  [
+    ("current", function1 (fun _ -> attempt (fun () -> named (Unix.getcwd ()))));
+    ( "entries",
+      function1 (fun path ->
+          attempt (fun () -> List (List.map named (sorted_entries (text path)))))
+    );
+    ( "kind",
+      function1 (fun path ->
+          attempt (fun () ->
+              match (Unix.lstat (c_path (text path))).st_kind with
+              | Unix.S_REG -> file
+              | Unix.S_DIR -> directory
+              | Unix.S_LNK -> link
+              | Unix.S_CHR | Unix.S_BLK | Unix.S_FIFO | Unix.S_SOCK -> other))
+    );
+    ( "create",
+      function1 (fun path ->
+          attempt (fun () ->
+              create_directories (text path);
+              Unit)) );
   ]
 
 (* A line without its LF, and without a CR right before that LF, as
@@ -221,6 +314,7 @@ let handlers =
     ("Timer.Timer", timer);
     ("Net.Net", net);
     ("Files.Files", files);
+    ("Dirs.Dirs", dirs);
     ("Stdin.Stdin", standard_input);
     ("Stdout.Stdout", standard_output);
     ("Stderr.Stderr", standard_error);

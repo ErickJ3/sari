@@ -317,6 +317,10 @@ let standard_tags =
     ("MISSING", "Files.Missing");
     ("DENIED", "Files.Denied");
     ("FAILED", "Files.Failed");
+    ("FILE", "Dirs.File");
+    ("DIRECTORY", "Dirs.Directory");
+    ("LINK", "Dirs.Link");
+    ("OTHER", "Dirs.Other");
     ("STDIN_FAILED", "Stdin.Failed");
     ("STDOUT_CLOSED", "Stdout.Closed");
     ("STDOUT_FAILED", "Stdout.Failed");

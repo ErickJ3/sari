@@ -1,0 +1,8 @@
+mkdir -p tree/sub empty readonly
+printf 'x' > tree/b.txt
+printf 'x' > tree/A.txt
+printf 'x' > 'tree/é.txt'
+ln -s b.txt tree/link
+ln -s missing tree/dangling
+mkfifo tree/pipe
+chmod 555 readonly
