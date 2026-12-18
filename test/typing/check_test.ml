@@ -99,7 +99,7 @@ let () =
   expect_typed "a function value receives the handlers in scope"
     "../../examples/links.voxi" (function
     | { kind = Global { name = "links.check"; evidence }; _ } ->
-        List.map ( ! ) evidence = [ Implicit "Net.Net"; Implicit "Clock.Clock" ]
+        List.map ( ! ) evidence = [ Implicit "Net.Net"; Implicit "Timer.Timer" ]
     | _ -> false);
 
   if !failures > 0 then exit 1

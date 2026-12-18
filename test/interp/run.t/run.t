@@ -86,7 +86,8 @@ Every example with tests passes them.
   ok a malformed port is reported
   7 passed, 0 failed
   ok a timeout is reported as dead
-  1 passed, 0 failed
+  ok any response is alive, with the time it took
+  2 passed, 0 failed
   ok blank lines and comments are skipped
   ok keys and values are trimmed and keep every = after the first
   ok the first line with the key wins
@@ -99,8 +100,9 @@ Every example with tests passes them.
 `links.voxi` runs; nothing listens on port 1, so the link is dead.
 
   $ voxi run ../../../examples/links.voxi http://127.0.0.1:1/
-  http://127.0.0.1:1/  DEAD  connection refused
+  http://127.0.0.1:1/	DEAD	connection refused
   0 alive, 1 dead
+  [1]
 
 `config.voxi` reads `key=value` lines from the file named by its first
 argument and prints the host and port, or the first problem.
