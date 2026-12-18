@@ -1,0 +1,31 @@
+use Console, List, Text.Parse as Parse
+
+safe : Int -> Int -> List Int -> Bool
+safe _ _ [] = True
+safe queen diag [q | qs] =
+  queen != q
+    and queen != q + diag
+    and queen != q - diag
+    and safe queen (diag + 1) qs
+
+append_safe : Int -> List Int -> List (List Int) -> List (List Int)
+append_safe queen xs xss =
+  if queen <= 0 then xss
+  else
+    kept = if safe queen 1 xs then [[queen | xs] | xss] else xss
+    append_safe (queen - 1) xs kept
+
+extend : Int -> List (List Int) -> List (List Int) -> List (List Int)
+extend _ acc [] = acc
+extend n acc [xs | rest] = extend n (append_safe n xs acc) rest
+
+find_solutions : Int -> Int -> List (List Int)
+find_solutions _ 0 = [[]]
+find_solutions n queen = extend n [] (find_solutions n (queen - 1))
+
+main : Console => List Text -> ()
+main [argument] =
+  when Parse.int argument is
+    Just n -> Console.print "{List.length (find_solutions n n)}"
+    Nothing -> Console.print "usage: nqueens_list SIZE"
+main _ = Console.print "usage: nqueens_list SIZE"
