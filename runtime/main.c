@@ -19,12 +19,22 @@ static V (*vx_entry)(V arguments);
 static V vx_arguments;
 
 static size_t vx_stack_size;
+static int vx_status;
+
+/* main returns () or an Int, and () is never the shape of an Int. */
+static int vx_exit_status(V result) {
+  if (result == VX_UNIT) return 0;
+  int64_t n = vx_int(result);
+  return n >= 0 && n <= 255 ? (int)n : 1;
+}
 
 static void *vx_thread(void *unused) {
   (void)unused;
   vx_stack_limit =
       (uintptr_t)__builtin_frame_address(0) - vx_stack_size + VX_STACK_MARGIN;
-  vx_drop(vx_run(vx_entry(vx_arguments)));
+  V result = vx_run(vx_entry(vx_arguments));
+  vx_status = vx_exit_status(result);
+  vx_drop(result);
   return NULL;
 }
 
@@ -62,5 +72,5 @@ static int vx_main(int argc, char **argv, V (*entry)(V)) {
     return 3;
   }
 #endif
-  return 0;
+  return vx_status;
 }

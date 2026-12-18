@@ -1,0 +1,6 @@
+use Console, List
+
+main : Console => List Text -> Int
+main arguments =
+  Console.print "exiting"
+  List.fold (\count _ -> count + 1) 2 arguments
