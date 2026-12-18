@@ -14,6 +14,11 @@ import time
 
 LIMIT = 8 << 20
 
+STOCK = (
+    '{"store": "Café Ópera", "items": [{"name": "espresso", "count": 12},'
+    ' {"name": "croissant", "count": 0}, {"name": "água 😀", "count": 30}]}'
+)
+
 ROUTES = {
     "/ok": (200, [], "hello é € 😀".encode()),
     "/empty": (200, [], b""),
@@ -26,6 +31,8 @@ ROUTES = {
     "/nul": (200, [], b"a\x00b"),
     "/gzip": (200, [("Content-Encoding", "gzip")], gzip.compress(b"hello")),
     "/header": (200, [("X-Large", "x" * 200_000)], b"header"),
+    "/stock": (200, [], STOCK.encode()),
+    "/stock-mistyped": (200, [], STOCK.replace('"count": 0', '"count": "0"').encode()),
 }
 
 

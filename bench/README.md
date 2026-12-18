@@ -52,4 +52,12 @@ The options are:
 | `tailcalls`   | Tail calls        | Sum of three loops of `N` tail calls each: a function calling itself, two functions calling each other, and a call through a function value              |
 | `textbuild`   | Text building     | Sum of the numbers parsed back from 100 short texts per round, plus 1 per round where a line built with `++` equals the same line built by interpolation |
 
+`jsonencode` is not part of the suite: it has no C version and no `size`, so `run.sh` and `bench.t` skip it. It is a package that requires `packages/json` and prints how long `Json.encode` takes on a string of `LENGTH` bytes and on the same string inside 512 nested arrays, which should be about the same:
+
+```sh
+_build/default/bin/main.exe build bench/jsonencode/main.voxi -o jsonencode
+./jsonencode 4000000
+_build/default/bin/main.exe run bench/jsonencode/main.voxi 100000
+```
+
 `textbuild` cannot check the length of what it builds, since `Text` has no length function yet.

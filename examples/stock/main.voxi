@@ -1,0 +1,77 @@
+use Json
+use Json.Parse
+use Json.Read as Read
+
+type Item =
+  name : Text
+  count : Int
+
+type Stock =
+  store : Text
+  items : List Item
+
+type Problem
+  = Usage
+  | Fetch Net.Problem
+  | Status Int
+  | Syntax Json.Parse.Problem
+  | Shape Read.Error
+
+item : Json.Value -> Result Item Read.Error
+item value =
+  name = try Read.field "name" Read.text value
+  count = try Read.field "count" Read.int value
+  Ok (Item name count)
+
+stock : Json.Value -> Result Stock Read.Error
+stock value =
+  store = try Read.field "store" Read.text value
+  items = try Read.field "items" (Read.list item) value
+  Ok (Stock store items)
+
+load : Net => Text -> Result Stock Problem
+load url =
+  response = try (Net.get url |> Result.map_error Fetch)
+  if response.code != 200 then Err (Status response.code)
+  else
+    value = try (Json.Parse.parse response.body |> Result.map_error Syntax)
+    stock value |> Result.map_error Shape
+
+summary : Stock -> Json.Value
+summary stock =
+  units = List.fold (\total item -> total + item.count) 0 stock.items
+  sold_out =
+    stock.items
+      |> List.filter (\item -> item.count == 0)
+      |> List.map (\item -> Json.String item.name)
+  Json.Object [
+    ("store", Json.String stock.store),
+    ("items", Json.Number "{List.length stock.items}"),
+    ("units", Json.Number "{units}"),
+    ("sold_out", Json.Array sold_out)
+  ]
+
+describe : Problem -> Text
+describe problem =
+  when problem is
+    Usage -> "usage: stock URL"
+    Fetch reason -> Net.describe reason
+    Status code -> "the server answered {code}"
+    Syntax syntax -> "invalid JSON at byte {syntax.offset}: {syntax.reason}"
+    Shape error -> Read.describe error
+
+report : Net => List Text -> Result Stock Problem
+report arguments =
+  when arguments is
+    [url] -> load url
+    _ -> Err Usage
+
+main : Net, Console, Stderr => List Text -> Int
+main arguments =
+  when report arguments is
+    Ok stock ->
+      Console.print (Json.encode (summary stock))
+      0
+    Err problem ->
+      _ = Stderr.write "stock: {describe problem}\n"
+      1

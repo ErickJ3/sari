@@ -1,6 +1,6 @@
 # Json
 
-A JSON parser written in Voxi, following RFC 8259. A program requires it as a path package:
+A JSON parser, encoder and typed readers written in Voxi, following RFC 8259. A program requires it as a path package:
 
 ```text
 package Shop
@@ -9,8 +9,9 @@ require Json path "../voxi/packages/json"
 
 ## Modules
 
-- `Json` holds the value type and its accessors.
+- `Json` holds the value type, its accessors and the encoder.
 - `Json.Parse` holds the parser.
+- `Json.Read` holds the typed readers.
 - `Tests.voxi` holds the tests. It is private to the package.
 
 ## Values
@@ -54,3 +55,54 @@ What the parser accepts:
 - `\uXXXX` takes upper or lower case hex digits. A high surrogate followed by a low one gives one scalar. A lone surrogate or a reversed pair gives `unpaired surrogate`. `\u0000` is allowed and gives U+0000.
 - The input is a `Text`, so it is already valid UTF-8. Malformed UTF-8 is rejected wherever the text came from, such as `Files.read`.
 - `Json.Parse.max_depth` is 512. Arrays and objects count toward the same depth.
+
+## Encoding
+
+`Json.encode : Json.Value -> Text` writes a value as compact JSON: no whitespace, members in their stored order, duplicates included, and each number by its kept spelling, so `12345678901234567890` and `1.50E+2` come out as they went in. A string escapes `"` and `\` with a backslash, writes backspace, form feed, LF, CR and tab as `\b`, `\f`, `\n`, `\r` and `\t`, and every other byte below 0x20 as `\u00XX` with lower-case hex digits. Nothing else is escaped: `/`, DEL and every non-ASCII scalar are written as their UTF-8 bytes. Encoding takes time linear in the length of the output, whatever the nesting.
+
+For every value `v` that `Json.Parse.parse` gives, `parse (encode v) == Ok v`. `encode` of a parsed text is its canonical form: the same text without whitespace and with each string escaped as above. Numbers are not normalized, so `1.0` and `1` stay distinct. The encoder trusts the spelling of a `Number`: one built by hand must hold a JSON number, or the output is not JSON.
+
+## Reading
+
+`Json.Read` turns a value into typed data. A reader is a function `Json.Value -> Result a Json.Read.Error`:
+
+| reader | reads |
+|---|---|
+| `text`, `bool` | a string, a boolean |
+| `int`, `float` | a number, as `Json.to_int` and `Json.to_float` read it |
+| `list read` | an array, each element with `read` |
+| `field key read` | the member `key` of an object, with `read`; the first one when the key repeats |
+| `optional key read` | the same, as a `Maybe`: `Nothing` when the member is absent or `null` |
+| `index n read` | the element `n` of an array, counting from 0 |
+
+A failure is an `Error` with the `path` to the value that failed, a list of `Key` and `Index` steps from the root, the type it `expected` and what it `found`. `Json.Read.describe` prints it:
+
+```text
+expected Int at $.items[1].count, found String
+expected a value at $.items[2].count, found nothing
+expected Int at $.price, found Number 1.5
+```
+
+`found` is the kind of the value (`Null`, `Boolean`, `Number` with its spelling, `String`, `Array`, `Object`), or `nothing` for a missing member or an index past the end. A key that is not a letter or `_` followed by letters, digits and `_` is printed as a JSON string in brackets: `$["unit price"]`.
+
+A record reads one field per line with `try`, and a list of records with `list`:
+
+```voxi
+use Json
+use Json.Read as Read
+
+type Item =
+  name : Text
+  count : Int
+
+item : Json.Value -> Result Item Read.Error
+item value =
+  name = try Read.field "name" Read.text value
+  count = try Read.field "count" Read.int value
+  Ok (Item name count)
+
+items : Json.Value -> Result (List Item) Read.Error
+items value = Read.field "items" (Read.list item) value
+```
+
+A program with an error type of its own takes these failures with `Result.map_error`, as `examples/stock` does: `stock value |> Result.map_error Shape`.

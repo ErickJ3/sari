@@ -77,6 +77,37 @@ they are shown as N and PORT.
   0 alive, 2 dead
   $ sed -n 1,8p both > interpreted; sed -n 9,16p both | diff interpreted - && echo same
   same
+`examples/stock` reads the stock of a store as JSON from the server, reads
+its fields with `Json.Read` and prints a summary as one line of JSON. A
+count sent as a text is reported on the standard error with its path, and
+so are a body that is not JSON, a status other than 200 and a request that
+fails, to a closed port or with a scheme other than HTTP; each exits 1.
+The built program reports the same. The example requires the Json package
+by a relative path, so both are copied with the same layout.
+
+  $ mkdir -p tree/examples tree/packages
+  $ cp -RL ../../examples/stock tree/examples && cp -RL ../../packages/json tree/packages
+  $ voxi build --debug tree/examples/stock/main.voxi -o stock
+  $ for stock in "voxi run tree/examples/stock/main.voxi" ./stock; do
+  >   for url in $base/stock $base/stock-mistyped $base/ok $base/missing \
+  >     http://127.0.0.1:1/stock ftp://127.0.0.1/stock; do
+  >     $stock $url 2>&1; echo "exit $?"
+  >   done
+  > done > both; sed -n 1,12p both
+  {"store":"Café Ópera","items":3,"units":42,"sold_out":["croissant"]}
+  exit 0
+  stock: expected Int at $.items[1].count, found String
+  exit 1
+  stock: invalid JSON at byte 0: expected a value
+  exit 1
+  stock: the server answered 404
+  exit 1
+  stock: connection refused
+  exit 1
+  stock: unsupported scheme
+  exit 1
+  $ sed -n 1,12p both > interpreted; sed -n 13,24p both | diff interpreted - && echo same
+  same
   $ kill $server; wait $server 2>/dev/null
   [143]
 
