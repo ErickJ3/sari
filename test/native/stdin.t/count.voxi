@@ -1,0 +1,13 @@
+use Console, Stdin, Text
+
+count : Stdin => Int -> Int -> (Int, Int)
+count lines bytes =
+  when Stdin.line () is
+    Ok (Just line) -> count (lines + 1) (bytes + Text.byte_length line)
+    Ok Nothing -> (lines, bytes)
+    Err _ -> count lines bytes
+
+main : Stdin, Console => List Text -> ()
+main _ =
+  when count 0 0 is
+    (lines, bytes) -> Console.print "{show lines} lines, {show bytes} bytes"

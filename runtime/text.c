@@ -147,8 +147,8 @@ static V vx_text_byte_at(V offset, V text) {
   return vx_just(vx_mkint((unsigned char)vx_txt(text)->bytes[i]));
 }
 
-/* Invariant: every text is valid UTF-8. The lexer, the arguments of main and
-   Files.read reject malformed bytes, and no primitive builds them, so
+/* Invariant: every text is valid UTF-8. The lexer, the arguments of main,
+   Files.read and Stdin.line reject malformed bytes, and no primitive builds them, so
    vx_text_length and vx_next_scalar decode without validating. */
 static int vx_is_continuation(unsigned char byte) {
   return (byte & 0xC0) == 0x80;

@@ -1,0 +1,8 @@
+type Problem
+  = Failed Text
+
+capability Stdin
+  line : () -> Result (Maybe Text) Problem
+
+describe : Problem -> Text
+describe (Failed reason) = reason

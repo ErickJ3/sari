@@ -107,6 +107,32 @@ static V vx_files_write(V path, V text) {
   return vx_unary(VX_TAG_OK, VX_UNIT);
 }
 
+static V vx_stdin_failed(const char *reason) {
+  return vx_unary(VX_TAG_ERR, vx_unary(VX_TAG_STDIN_FAILED,
+                                       vx_text_of(reason, strlen(reason))));
+}
+
+/* A line without its LF, and without a CR right before that LF, as
+   vx_text_lines splits. */
+static V vx_stdin_line(V unit) {
+  (void)unit;
+  static char *line;
+  static size_t cap;
+  ssize_t len = getline(&line, &cap, stdin);
+  if (len < 0) {
+    if (feof(stdin)) return vx_unary(VX_TAG_OK, VX_ENUM(VX_TAG_NOTHING));
+    if (errno == ENOMEM) vx_abort("voxi: out of memory\n");
+    V failed = vx_stdin_failed(strerror(errno));
+    clearerr(stdin);
+    return failed;
+  }
+  if (len > 0 && line[len - 1] == '\n' && --len > 0 && line[len - 1] == '\r')
+    len--;
+  if (!vx_valid_utf8((const unsigned char *)line, (size_t)len))
+    return vx_stdin_failed("not valid UTF-8");
+  return vx_unary(VX_TAG_OK, vx_just(vx_text_of(line, (size_t)len)));
+}
+
 static V vx_equal_code(V self, V *args) {
   (void)self;
   V r = vx_equal(args[0], args[1]);

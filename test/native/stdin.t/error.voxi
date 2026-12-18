@@ -1,0 +1,7 @@
+use Console, Stdin
+
+main : Stdin, Console => List Text -> ()
+main _ =
+  when Stdin.line () is
+    Err problem -> Console.print (Stdin.describe problem)
+    _ -> Console.print "read"

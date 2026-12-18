@@ -61,6 +61,40 @@ let files () =
           write_file problems (text path) (text contents)) );
   ]
 
+(* A line without its LF, and without a CR right before that LF, as
+   Text.lines splits; [None] at the end of the input. *)
+let read_line () =
+  let line = Buffer.create 128 in
+  let rec next () =
+    match In_channel.input_char stdin with
+    | None ->
+        if Buffer.length line = 0 then None else Some (Buffer.contents line)
+    | Some '\n' ->
+        let length = Buffer.length line in
+        if length > 0 && Buffer.nth line (length - 1) = '\r' then
+          Buffer.truncate line (length - 1);
+        Some (Buffer.contents line)
+    | Some c ->
+        Buffer.add_char line c;
+        next ()
+  in
+  next ()
+
+let standard_input () =
+  let failed =
+    let make = unary "Stdin.Failed" in
+    fun reason -> !err (make (Text reason))
+  in
+  [
+    ( "line",
+      function1 (fun _ ->
+          match read_line () with
+          | None -> !ok !nothing
+          | Some line when String.is_valid_utf_8 line -> !ok (!just (Text line))
+          | Some _ -> failed "not valid UTF-8"
+          | exception Sys_error reason -> failed reason) );
+  ]
+
 let console () =
   [
     ( "print",
@@ -90,4 +124,5 @@ let handlers =
     ("Clock.Clock", clock);
     ("Net.Net", net);
     ("Files.Files", files);
+    ("Stdin.Stdin", standard_input);
   ]

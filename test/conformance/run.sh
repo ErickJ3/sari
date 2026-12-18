@@ -5,6 +5,8 @@
 # NAME.voxi as `VOXI [WORD...] run NAME.voxi ARGS`, and test_NAME.voxi as
 # `VOXI [WORD...] test test_NAME.voxi`. ARGS come from NAME.args, read with
 # shell quoting. NAME.setup, when present, runs first with sh in the copy.
+# The standard input is NAME.in, or /dev/null without that file, so that no
+# program waits on a terminal.
 # A program passes when its standard output equals NAME.out, its standard
 # error equals NAME.err (empty without that file), and its exit status
 # equals NAME.exit (0 without that file). Prints each program that fails
@@ -25,6 +27,8 @@ for program in "$suite"/*.voxi; do
   [ -f "$suite/$name.err" ] && expected_errors="$suite/$name.err"
   arguments=
   [ -f "$suite/$name.args" ] && arguments=$(cat "$suite/$name.args")
+  input=/dev/null
+  [ -f "$suite/$name.in" ] && input="$suite/$name.in"
   work=$(mktemp -d)
   results=$(mktemp -d)
   cp -RL "$suite/." "$work"
@@ -32,7 +36,7 @@ for program in "$suite"/*.voxi; do
     cd "$work" || exit 125
     if [ -f "$name.setup" ]; then sh "$name.setup" || exit 125; fi
     eval "\"\$@\" $command \"$name.voxi\" $arguments"
-  ) >"$results/out" 2>"$results/err"
+  ) <"$input" >"$results/out" 2>"$results/err"
   status=$?
   if [ "$status" = "$expected" ] &&
     cmp -s "$results/out" "$suite/$name.out" &&
