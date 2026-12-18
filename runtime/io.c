@@ -45,7 +45,11 @@ static void vx_abort(const char *message) {
   exit(2);
 }
 
-static void vx_stack_overflow(void) { vx_abort("voxi: stack overflow\n"); }
+/* Kept out of line: every generated function checks the stack, and an inlined
+   copy at each check made clang -O2 about 10% slower on large programs. */
+__attribute__((noinline, cold)) static void vx_stack_overflow(void) {
+  vx_abort("voxi: stack overflow\n");
+}
 
 static V vx_unreachable(void) {
   vx_flush();
