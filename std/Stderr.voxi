@@ -1,10 +1,14 @@
+-- Why a write failed: a closed pipe, or the system's message.
 type Problem
   = Closed
   | Failed Text
 
+-- The unbuffered standard error.
 capability Stderr
+  -- Writes the bytes of the text before it returns, with no line feed.
   write : Text -> Result () Problem
 
+-- The problem as a short text.
 describe : Problem -> Text
 describe Closed = "closed"
 describe (Failed reason) = reason

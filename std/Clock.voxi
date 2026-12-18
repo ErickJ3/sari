@@ -1,9 +1,13 @@
+-- A time or a span of time in milliseconds.
 type Duration =
   millis : Int
 
+-- The wall-clock time.
 capability Clock
+  -- The milliseconds since the Unix epoch.
   now : () -> Duration
 
+-- A handler whose clock always reads the same time, for tests.
 fixed : Int -> Clock
 fixed millis =
   Clock where

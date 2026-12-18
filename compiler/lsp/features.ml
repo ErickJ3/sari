@@ -300,6 +300,69 @@ let signature_text (result : Program.result) (module_name, member) =
           Some (String.sub env.module_.source start (stop - start))
       | _ -> None)
 
+let documentation (result : Program.result) (module_name, member) =
+  Option.bind (module_named result module_name) (fun (env : Resolve.env) ->
+      Docs.describe env.module_ member)
+
+(* Whether the type at a use is the declared one with its variables renamed,
+   each to a distinct variable. *)
+let as_declared (declared : Ast.type_) type_ =
+  let renamed = ref [] in
+  let same_variable (left : Types.t) (right : Types.t) =
+    match (left, right) with
+    | Var left, Var right -> left == right
+    | Rigid left, Rigid right -> left = right
+    | _ -> false
+  in
+  let rec same (declared : Ast.type_) type_ =
+    match (declared.value, Types.repr type_) with
+    | Type_variable name, ((Var _ | Rigid _) as found) -> (
+        match List.assoc_opt name !renamed with
+        | Some earlier -> same_variable earlier found
+        | None ->
+            let taken =
+              List.exists (fun (_, other) -> same_variable other found) !renamed
+            in
+            (not taken)
+            &&
+            (renamed := (name, found) :: !renamed;
+             true))
+    | Type_variable _, _ -> false
+    | Type_application (head, arguments), found ->
+        let found_head, found_arguments = Types.spine found in
+        same head found_head
+        && List.length arguments = List.length found_arguments
+        && List.for_all2 same arguments found_arguments
+    | Function_type (argument, result), Arrow (found_argument, found_result) ->
+        same argument found_argument && same result found_result
+    | Tuple_type items, Tuple found ->
+        List.length items = List.length found && List.for_all2 same items found
+    | (Type_name _ | Unit_type), _ -> true
+    | (Function_type _ | Tuple_type _), _ -> false
+  in
+  same declared type_
+
+(* The documentation of a name at a use, and below it the type at this use when
+   it is not the declared one: [fold] on a list of Int adds
+   [-- here: (Int -> Int -> Int) -> Int -> List Int -> Int]. *)
+let use_documentation result (module_name, member) type_ =
+  let declared =
+    Option.bind (module_named result module_name) (fun (env : Resolve.env) ->
+        declaration_of env.module_.file member)
+  in
+  let here =
+    match declared with
+    | Some (_, Some (signature : Ast.signature))
+      when not
+             (Types.erroneous type_
+             || as_declared signature.value.signature_type type_) ->
+        "\n-- here: " ^ Types.show type_
+    | _ -> ""
+  in
+  Option.map
+    (fun text -> text ^ here)
+    (documentation result (module_name, member))
+
 let text_document_position state params =
   let uri = string_field "uri" (field "textDocument" params) in
   let position = field "position" params in
@@ -322,19 +385,28 @@ let typed name type_ = name ^ " : " ^ Types.show type_
 
 (* An expression that only holds others, such as a block, has no hover, since
    its type belongs to the whole expression. The caller handles a caret just
-   after a name. *)
-let expression_hover module_ offset =
+   after a name. A global, method or operation shows its documentation, any
+   other name its type at this use. *)
+let expression_hover result module_ offset =
   Option.bind (innermost module_ offset) (fun (expression : Typed.expression) ->
       let answer text = Some (text, Some expression.span) in
-      match (name_of expression, expression.kind) with
-      | Some name, _ -> answer (typed name expression.type_)
-      | None, Field (target, name) when offset >= target.span.stop ->
+      let documented =
+        match expression.kind with
+        | Global _ | Method _ | Operation _ ->
+            Option.bind (target expression) (fun found ->
+                use_documentation result found expression.type_)
+        | _ -> None
+      in
+      match (documented, name_of expression, expression.kind) with
+      | Some text, _, _ -> answer text
+      | None, Some name, _ -> answer (typed name expression.type_)
+      | None, None, Field (target, name) when offset >= target.span.stop ->
           answer (typed name expression.type_)
-      | None, Field_function name ->
+      | None, None, Field_function name ->
           answer (typed ("." ^ name) expression.type_)
-      | None, (Int _ | Float _ | Text _ | Unit) ->
+      | None, None, (Int _ | Float _ | Text _ | Unit) ->
           answer (Types.show expression.type_)
-      | None, _ -> None)
+      | None, None, _ -> None)
 
 let name_hover (module_ : Typed.module_) offset =
   List.find_map
@@ -342,28 +414,33 @@ let name_hover (module_ : Typed.module_) offset =
       if contains span offset then Some (typed name type_, Some span) else None)
     module_.names
 
-(* Where the head of a declaration ends, and where its hover text ends: a type
-   shows its whole definition, a class or capability its first line. *)
+(* The name a declaration head declares, if any, and where the head ends. *)
 let head (declaration : Ast.declaration) =
   match declaration.value with
-  | Type { name; _ } -> Some (Some name, name.span.stop, declaration.span.stop)
-  | Class { name; parameter; _ } ->
-      Some (Some name, parameter.span.stop, parameter.span.stop)
-  | Capability { name; _ } -> Some (Some name, name.span.stop, name.span.stop)
-  | Instance { instance_type; _ } ->
-      Some (None, instance_type.span.stop, instance_type.span.stop)
+  | Type { name; _ } | Capability { name; _ } -> Some (Some name, name.span.stop)
+  | Class { name; parameter; _ } -> Some (Some name, parameter.span.stop)
+  | Instance { instance_type; _ } -> Some (None, instance_type.span.stop)
   | Signature _ | Equation _ | Test _ -> None
 
 let slice (env : Resolve.env) start stop =
   String.sub env.module_.source start (stop - start)
 
+(* A named head shows the documentation of its name, an instance its head. *)
 let declaration_head (env : Resolve.env) offset =
   List.find_map
     (fun (declaration : Ast.declaration) ->
       match head declaration with
-      | Some (_, head_stop, text_stop)
-        when declaration.span.start <= offset && offset < head_stop ->
-          Some (slice env declaration.span.start text_stop, None)
+      | Some (name, head_stop)
+        when declaration.span.start <= offset && offset < head_stop -> (
+          match name with
+          | Some name ->
+              Option.map
+                (fun text -> (text, None))
+                (Docs.describe env.module_ name.value)
+          | None ->
+              let start = declaration.span.start in
+              Some
+                (String.sub env.module_.source start (head_stop - start), None))
       | _ -> None)
     env.module_.file.declarations
 
@@ -399,16 +476,7 @@ let written_types (declaration : Ast.declaration) =
 
 let type_hover (result : Program.result) (root : Resolve.env) offset =
   let declared id =
-    Option.bind
-      (module_named result (Program.module_of id))
-      (fun (env : Resolve.env) ->
-        List.find_map
-          (fun (declaration : Ast.declaration) ->
-            match head declaration with
-            | Some (Some name, _, text_stop) when name.value = Types.short id ->
-                Some (slice env declaration.span.start text_stop)
-            | _ -> None)
-          env.module_.file.declarations)
+    documentation result (Program.module_of id, Types.short id)
   in
   Option.bind
     (List.find_map (type_name_at offset)
@@ -439,7 +507,7 @@ let signature_hover result (root : Resolve.env) offset =
   Option.bind (declared_at root.module_.file offset) (fun member ->
       Option.map
         (fun text -> (text, None))
-        (signature_text result (root.module_.name, member)))
+        (documentation result (root.module_.name, member)))
 
 let hover state params =
   match text_document_position state params with
@@ -449,7 +517,7 @@ let hover state params =
         List.find_map
           (fun find -> find offset)
           [
-            expression_hover typed;
+            expression_hover result typed;
             signature_hover result root;
             name_hover typed;
             type_hover result root;

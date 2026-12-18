@@ -148,6 +148,24 @@ let current_package () =
     (Package.enclosing Filename.current_dir_name)
     ~default:Filename.current_dir_name
 
+(* Outside a package, only the standard modules and the files of the current
+   directory are modules. *)
+let doc name =
+  let root = current_package () in
+  let packages =
+    if Package.has_manifest root then Package.packages root
+    else Ok (fun _ -> [])
+  in
+  match
+    Result.bind packages (fun packages -> Docs.load ~packages ~root name)
+  with
+  | Ok module_ ->
+      print_endline (Docs.show module_);
+      0
+  | Error message ->
+      prerr_endline ("voxi: " ^ message);
+      1
+
 let package_command = function
   | Ok () -> 0
   | Error message ->
@@ -430,6 +448,7 @@ let help =
   test [FLAGS] FILE            run the tests of FILE
   test [FLAGS] DIR             run the tests of the package of DIR
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
+  doc MODULE                   print the exports of MODULE with their doc comments
   fmt FILE                     print FILE in the canonical layout
   fmt --check FILE|DIR         list FILE or the package sources not formatted
   fmt --write FILE|DIR         format FILE or every package source in place
@@ -492,6 +511,7 @@ let () =
   | [ "update"; name; directory ] ->
       exit (package_command (Package.update directory name))
   | [ "init"; name ] -> exit (init name)
+  | [ "doc"; name ] -> exit (doc name)
   | [ "fmt"; "--check"; path ] -> exit (format_in_place Check path)
   | [ "fmt"; "--write"; path ] -> exit (format_in_place Write path)
   | [ "fmt"; path ] -> run format path
@@ -525,5 +545,5 @@ let () =
          --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build \
          [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi \
          fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | \
-         voxi lsp";
+         voxi doc MODULE | voxi lsp";
       exit 2

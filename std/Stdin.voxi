@@ -1,8 +1,12 @@
+-- Why a read failed, with the system's message.
 type Problem
   = Failed Text
 
+-- Reading the standard input line by line.
 capability Stdin
+  -- The next line without its LF or CRLF, or Nothing at the end of the input.
   line : () -> Result (Maybe Text) Problem
 
+-- The problem as a short text.
 describe : Problem -> Text
 describe (Failed reason) = reason

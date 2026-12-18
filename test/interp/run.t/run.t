@@ -9,7 +9,7 @@ A file with errors does not run: they print as with `voxi check`, exit 1.
 
   $ voxi run broken.voxi
   broken.voxi:2:24: expected Text, found Int
-  <std>/Console.voxi:2:11: note: Console.print declares this parameter type
+  <std>/Console.voxi:4:11: note: Console.print declares this parameter type
   [1]
 
 A file without `main` can be tested, not run.
@@ -56,7 +56,7 @@ A run that exhausts the stack is aborted with exit 2, after what it printed.
 
   $ voxi test broken.voxi
   broken.voxi:2:24: expected Text, found Int
-  <std>/Console.voxi:2:11: note: Console.print declares this parameter type
+  <std>/Console.voxi:4:11: note: Console.print declares this parameter type
   [1]
 
 A test that exhausts the stack fails, and the others still run.

@@ -1,12 +1,17 @@
+-- Why a file operation failed.
 type Problem
   = Missing
   | Denied
   | Failed Text
 
+-- Reading and writing files by path, relative to the working directory.
 capability Files
+  -- The contents of the file, or Failed "not valid UTF-8".
   read : Text -> Result Text Problem
+  -- Writes the text to the path, creating or truncating the file.
   write : Text -> Text -> Result () Problem
 
+-- The problem as a short text.
 describe : Problem -> Text
 describe Missing = "missing"
 describe Denied = "denied"

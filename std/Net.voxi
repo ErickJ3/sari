@@ -1,19 +1,25 @@
+-- An HTTP response: its status code and body.
 type Response =
   code : Int
   body : Text
 
+-- Why a request got no response.
 type Problem
   = Timeout
   | Refused Text
 
+-- HTTP requests.
 capability Net
+  -- One HTTP GET of the URL; any status is Ok, and a redirect is not followed.
   get : Text -> Result Response Problem
 
+-- A handler whose get always fails, for tests that must not touch the network.
 offline : Net
 offline =
   Net where
     get _ = Err (Refused "network access is not available")
 
+-- The problem as a short text.
 describe : Problem -> Text
 describe Timeout = "timeout"
 describe (Refused reason) = reason

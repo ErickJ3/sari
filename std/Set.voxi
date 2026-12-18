@@ -1,17 +1,22 @@
+-- A set ordered by element, built on Dict.
 type Set a
   = Set (Dict a ())
 
+-- The set with no element.
 empty : Set a
 empty = Set Dict.empty
 
+-- Whether the set holds the element, in O(log n).
 member : Ord a => a -> Set a -> Bool
 member item (Set items) =
   when Dict.get item items is
     Just _ -> True
     Nothing -> False
 
+-- A set that also holds the element, in O(log n).
 insert : Ord a => a -> Set a -> Set a
 insert item (Set items) = Set (Dict.insert item () items)
 
+-- The elements in ascending order.
 to_list : Set a -> List a
 to_list (Set items) = List.map (\(item, _) -> item) (Dict.to_list items)

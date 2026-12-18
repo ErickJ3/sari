@@ -1,7 +1,10 @@
+-- Applies the function to the value of a Just; Nothing stays Nothing.
 map : (a -> b) -> Maybe a -> Maybe b
 map f (Just x) = Just (f x)
 map _ Nothing = Nothing
 
+-- The value of a Just, or the default for Nothing.
+-- with_default 0 (Text.Parse.int "x") == 0
 with_default : a -> Maybe a -> a
 with_default _ (Just x) = x
 with_default fallback Nothing = fallback

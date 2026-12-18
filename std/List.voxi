@@ -1,27 +1,36 @@
+-- Applies the function to each element, first to last.
 map : (a -> b) -> List a -> List b
 
+-- Like map, but the calls may run concurrently.
 map_together : (a -> b) -> List a -> List b
 
+-- Calls the function on each element, first to last.
 each : (a -> ()) -> List a -> ()
 
+-- A left fold: fold f z [a, b] == f (f z a) b
 fold : (b -> a -> b) -> b -> List a -> b
 
+-- The first element the function holds for.
 find : (a -> Bool) -> List a -> Maybe a
 
+-- The list without its first n elements.
 drop : Int -> List a -> List a
 
+-- The number of elements.
 length : List a -> Int
 length items =
   count total [] = total
   count total [_ | rest] = count (total + 1) rest
   count 0 items
 
+-- The elements from last to first.
 reverse : List a -> List a
 reverse items =
   onto done [] = done
   onto done [x | rest] = onto [x | done] rest
   onto [] items
 
+-- The first n elements, or the whole list when it is shorter.
 take : Int -> List a -> List a
 take n items =
   onto kept left [x | rest] =
@@ -30,12 +39,15 @@ take n items =
   onto kept _ [] = kept
   reverse (onto [] n items)
 
+-- The elements the function holds for, in their order.
 filter : (a -> Bool) -> List a -> List a
 filter keep items =
   onto kept [] = kept
   onto kept [x | rest] = onto (if keep x then [x | kept] else kept) rest
   reverse (onto [] items)
 
+-- The elements ordered by the key the function gives each; stable.
+-- sort_by .age people
 sort_by : Ord k => (a -> k) -> List a -> List a
 sort_by key items =
   ordered (ka, _) (kb, _) = compare ka kb <= 0
@@ -61,6 +73,7 @@ sort_by key items =
   settle runs = settle (pass [] runs)
   settle (climb [] [] (map (\x -> (key x, x)) items)) |> map (\(_, x) -> x)
 
+-- Ok of the results in order, or the first Err, calling no further.
 traverse : (a -> Result b e) -> List a -> Result (List b) e
 traverse visit items =
   onto done [] = Ok (reverse done)

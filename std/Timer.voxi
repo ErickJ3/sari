@@ -1,6 +1,9 @@
+-- A monotonic clock, to measure how long a step takes.
 capability Timer
+  -- The milliseconds since a fixed point the system chooses; never decreases.
   elapsed : () -> Clock.Duration
 
+-- A handler whose elapsed always gives the same duration, for tests.
 fixed : Int -> Timer
 fixed millis =
   Timer where

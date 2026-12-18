@@ -19,7 +19,7 @@ the standard Console module rules out.
   links.voxi:37:1: duplicate declaration of line
   links.voxi:27:1: note: first declared here
   links.voxi:48:17: expected Text, found Int
-  <std>/Console.voxi:2:11: note: Console.print declares this parameter type
+  <std>/Console.voxi:4:11: note: Console.print declares this parameter type
   [1]
 
 A `when` on a list that misses the longer lists points to the list matched.
