@@ -1,0 +1,61 @@
+use Console
+
+type Tree = Leaf Int | Node Tree Tree
+type Pair = Pair Tree Tree
+type Other = Other Tree Tree
+type Choice = First Tree Tree | Second Tree Tree
+
+value : Tree -> Int
+value (Leaf n) = n
+value (Node a b) = 10 * value a + value b
+
+swap : Tree -> Tree
+swap (Node a b) = Node b a
+swap t = t
+same : Tree -> Tree
+same (Node a b) = Node a b
+same t = t
+replace : Pair -> Pair -> Pair
+replace (Pair _ b) (Pair c _) = Pair c b
+cross : Choice -> Choice
+cross (First a b) = Second a b
+cross x = x
+crossType : Pair -> Other
+crossType (Pair a b) = Other b a
+nested : Tree -> Tree
+nested t =
+  when t is
+    Node a b ->
+      when t is
+        Node _ _ -> Node b a
+        _ -> t
+    _ -> t
+small : Tree -> Tree
+small (Node a b) = Node a b
+small t = t
+apply : (Tree -> Tree) -> Tree -> Tree
+apply f x = f x
+caller : Tree -> Tree
+caller (Node a b) = Node (apply small a) b
+caller t = t
+joiner : Bool -> Tree -> Tree
+joiner flag t =
+  result = if flag then same t else swap t
+  when result is
+    Node a b -> Node a b
+    _ -> result
+joinToken : Bool -> Tree -> Tree
+joinToken flag (Node a b) =
+  n = if flag then value a else value b
+  Node a (Leaf n)
+joinToken _ t = t
+pairValue : Pair -> Int
+pairValue (Pair a b) = value a * 10 + value b
+otherValue : Other -> Int
+otherValue (Other a b) = value a * 10 + value b
+choiceValue : Choice -> Int
+choiceValue (First a b) = value a * 10 + value b
+choiceValue (Second a b) = 100 + value a * 10 + value b
+main : Console => List Text -> ()
+main _ =
+  Console.print "{value (swap (Node (Leaf 1) (Leaf 2)))} {value (same (Node (Leaf 1) (Leaf 2)))} {pairValue (replace (Pair (Leaf 1) (Leaf 2)) (Pair (Leaf 3) (Leaf 4)))} {choiceValue (cross (First (Leaf 1) (Leaf 2)))} {otherValue (crossType (Pair (Leaf 1) (Leaf 2)))} {value (nested (Node (Leaf 1) (Leaf 2)))} {value (caller (Node (Node (Leaf 1) (Leaf 2)) (Leaf 3)))} {value (caller (Node (Leaf 1) (Leaf 2)))} {value (joiner True (Node (Leaf 1) (Leaf 2)))} {value (joiner False (Node (Leaf 1) (Leaf 2)))} {value (joinToken True (Node (Leaf 1) (Leaf 2)))} {value (joinToken False (Node (Leaf 1) (Leaf 2)))}"

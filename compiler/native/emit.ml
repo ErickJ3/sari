@@ -74,13 +74,33 @@ let rhs ~settled ~returns out x = function
   | Prim { name; args; array = true; _ } ->
       Printf.bprintf out "  %s = %s(%d, %s);\n" x name (List.length args)
         (array args)
-  | Alloc { tag; args; token } ->
-      Printf.bprintf out "  %s = vx_con(%s, %d, %d);\n" x
-        (match token with Some t -> var t | None -> "0")
-        tag (List.length args);
-      List.iteri
-        (fun i a -> Printf.bprintf out "  VX_F(%s, %d) = %s;\n" x i (atom a))
-        args
+  | Alloc { tag; args; token } -> (
+      let fill ~kept =
+        List.iteri
+          (fun i a ->
+            if not (List.mem i kept) then
+              Printf.bprintf out "  VX_F(%s, %d) = %s;\n" x i (atom a))
+          args
+      in
+      let con token =
+        Printf.bprintf out "  %s = vx_con(%s, %d, %d);\n" x token tag
+          (List.length args)
+      in
+      match token with
+      | None ->
+          con "0";
+          fill ~kept:[]
+      | Some { var = t; kept = None } ->
+          con (var t);
+          fill ~kept:[]
+      | Some { var = t; kept = Some kept } ->
+          Printf.bprintf out "  if (%s) {\n  %s = vx_reuse_in_place(%s);\n"
+            (var t) x (var t);
+          fill ~kept;
+          Buffer.add_string out "  } else {\n";
+          con "0";
+          fill ~kept:[];
+          Buffer.add_string out "  }\n")
   | Field { path = p; borrowed = true; _ } ->
       Printf.bprintf out "  %s = %s;\n" x (path p)
   | Field { path = p; borrowed = false; _ } ->

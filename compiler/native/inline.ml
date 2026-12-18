@@ -180,7 +180,12 @@ let instantiate st (f : fn) ~captures args mode =
     | Prim p -> Prim { p with args = atoms p.args }
     | Unboxed u -> Unboxed { u with args = atoms u.args }
     | Alloc a ->
-        Alloc { a with args = atoms a.args; token = Option.map var a.token }
+        Alloc
+          {
+            a with
+            args = atoms a.args;
+            token = Option.map (fun t -> { t with var = var t.var }) a.token;
+          }
     | Field f -> Field { f with path = path f.path }
     | Captured (v, i) -> Captured (var v, i)
     | Member (v, i) -> Member (var v, i)

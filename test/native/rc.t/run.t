@@ -115,7 +115,7 @@ it.
       drop v1
       let v4 = unboxed vx_int64_add(v3, (int64_t)1ULL)
       let v5 = prim vx_mkint(v4) borrows
-      let v6 = alloc #0(v5) reusing v2
+      let v6 = alloc #0(v5) reusing v2 in place
       return v6
     else
       if v0 is #1
@@ -125,7 +125,7 @@ it.
         drop v7
         let v10 = unboxed vx_int64_add(v9, (int64_t)1ULL)
         let v11 = prim vx_mkint(v10) borrows
-        let v12 = alloc #1(v11) reusing v8
+        let v12 = alloc #1(v11) reusing v8 in place
         return v12
       else
         drop v0
@@ -136,6 +136,41 @@ it.
   
   fn vx_program(v0)
     tail g2_reuse_main(v0)
+
+When a test showed the reused cell to be of the constructor allocated, the
+cell keeps its header and the fields that already hold the new values: a
+field read back from it, or the constructor without fields the test found
+there. Only the key changes.
+
+  $ voxi build --emit-rc bump.voxi | sed -n '/^fn g1_bump_bump/,/^$/p'
+  fn g1_bump_bump(v0)
+    if v0 is #1 && v0.0 is #0
+      let v1 = field v0.1 of 4 borrowed
+      let v2 = field v0.2 of 4 borrowed
+      let v3 = field v0.3 of 4 borrowed
+      let v4 = reuse v0 taking 1 2 3 of 4
+      let v5 = unboxed vx_int(v2)
+      drop v2
+      let v6 = unboxed vx_int64_add(v5, (int64_t)1ULL)
+      let v7 = prim vx_mkint(v6) borrows
+      let v8 = alloc #1(VX_ENUM(0), v1, v7, v3) reusing v4 in place keeping 0 1 3
+      return v8
+    else
+      return v0
+  
+  $ voxi build --emit-c bump.voxi -o bump
+  $ sed -n '/^  if (v[0-9]*) {$/,/^  }$/p' bump.c
+    if (v19) {
+    v10 = vx_reuse_in_place(v19);
+    VX_F(v10, 2) = v18;
+    } else {
+    v10 = vx_con(0, 1, 4);
+    VX_F(v10, 0) = VX_ENUM(0);
+    VX_F(v10, 1) = v6;
+    VX_F(v10, 2) = v18;
+    VX_F(v10, 3) = v8;
+    }
+  $ rm bump bump.c
 
 A closure owns what it captures; its code drops the closure once it has read
 the captured values.
@@ -166,7 +201,7 @@ have used.
       let v2 = field v1.0 of 1 borrowed
       let v3 = reuse v1 taking 0 of 1
       let v4 = alloc #0(v0, v2)
-      let v5 = alloc #1(v4) reusing v3
+      let v5 = alloc #1(v4) reusing v3 in place
       return v5
     else
       drop v0
@@ -191,7 +226,7 @@ untouched.
         return v1
       else
         let v4 = reuse v1 taking 0 1 of 2
-        let v5 = alloc #0(v3, v2) reusing v4
+        let v5 = alloc #0(v3, v2) reusing v4 in place
         return v5
     else
       drop v1
@@ -207,6 +242,7 @@ Nothing is written next to the files.
 
   $ ls
   borrow.voxi
+  bump.voxi
   capture.voxi
   early.voxi
   fuse.voxi
