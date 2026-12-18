@@ -322,6 +322,14 @@ let standard_tags =
     ("LINK", "Dirs.Link");
     ("OTHER", "Dirs.Other");
     ("STOP", "Blobs.Stop");
+    ("INHERIT", "Process.Inherit");
+    ("FINISHED", "Process.Finished");
+    ("EXITED", "Process.Exited");
+    ("SIGNALED", "Process.Signaled");
+    ("PROCESS_MISSING", "Process.Missing");
+    ("PROCESS_DENIED", "Process.Denied");
+    ("PROCESS_DIRECTORY", "Process.Directory");
+    ("PROCESS_FAILED", "Process.Failed");
     ("STDIN_FAILED", "Stdin.Failed");
     ("STDOUT_CLOSED", "Stdout.Closed");
     ("STDOUT_FAILED", "Stdout.Failed");

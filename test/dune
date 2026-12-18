@@ -60,3 +60,7 @@
 (cram
  (applies_to blobs)
  (deps %{bin:voxi} %{project_root}/examples/copy.voxi))
+
+(cram
+ (applies_to process)
+ (deps %{bin:voxi}))

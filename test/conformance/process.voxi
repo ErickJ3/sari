@@ -1,0 +1,181 @@
+ending : Process.Ending -> Text
+ending end =
+  when end is
+    Process.Exited code -> "exited {code}"
+    Process.Signaled signal -> "signaled {signal}"
+
+shown : Bytes -> Text
+shown bytes =
+  when Bytes.to_text bytes is
+    Ok text -> text
+    Err _ -> "[{show bytes}]"
+
+problem : Process.Problem -> Text
+problem reason =
+  when reason is
+    Process.Missing -> "Missing"
+    Process.Denied -> "Denied"
+    Process.Directory Files.Missing -> "Directory Missing"
+    Process.Directory Files.Denied -> "Directory Denied"
+    Process.Directory (Files.Failed why) -> "Directory Failed {why}"
+    Process.Failed why -> "Failed {why}"
+
+flags : Process.Finished -> Text
+flags finished =
+  truncated = if finished.truncated then " truncated" else ""
+  timed_out = if finished.timed_out then " timed out" else ""
+  truncated ++ timed_out
+
+outcome : Result Process.Finished Process.Problem -> Text
+outcome result =
+  when result is
+    Ok finished ->
+      out = shown finished.stdout
+      err = shown finished.stderr
+      "{ending finished.ending}{flags finished} [{out}] [{err}]"
+    Err reason -> problem reason
+
+sizes : Result Process.Finished Process.Problem -> Text
+sizes result =
+  when result is
+    Ok finished ->
+      out = Bytes.length finished.stdout
+      err = Bytes.length finished.stderr
+      "{ending finished.ending}{flags finished} {out} {err}"
+    Err reason -> problem reason
+
+nul : Text
+nul = Maybe.with_default "" (Text.from_scalar 0)
+
+run : Process => Process.Command -> Text
+run command = outcome (Process.run command)
+
+size : Process => Process.Command -> Text
+size command = sizes (Process.run command)
+
+program : Text -> Process.Command
+program name = Process.command name []
+
+inside : Text -> Process.Command -> Process.Command
+inside directory command = command with directory = Just directory
+
+inherit : List (Text, Text) -> Process.Command -> Process.Command
+inherit pairs command = command with environment = Process.Inherit pairs
+
+only : List (Text, Text) -> Process.Command -> Process.Command
+only pairs command = command with environment = Process.Only pairs
+
+limited : Int -> Process.Command -> Process.Command
+limited bytes command = command with limit = bytes
+
+fed : Bytes -> Process.Command -> Process.Command
+fed bytes command = command with input = bytes
+
+printf : List Text -> Process.Command
+printf arguments = Process.command "printf" ["[%s]" | arguments]
+
+sh : Text -> Process.Command
+sh script = Process.command "sh" ["-c", script]
+
+after : Int -> Process.Command -> Process.Command
+after millis command = command with deadline = Just (Clock.Duration millis)
+
+mib : Int
+mib = 1048576
+
+-- Every byte value, then 1 MiB, so the input outgrows a pipe buffer.
+input : Bytes
+input =
+  every = Bytes.from_list (range 0 256)
+  sixteen = Bytes.from_text "0123456789abcdef"
+  Maybe.with_default sixteen every
+    ++ Bytes.concat (List.map (\_ -> sixteen) (range 0 65536))
+
+echoed : Result Process.Finished Process.Problem -> Text
+echoed result =
+  when result is
+    Ok finished -> show (finished.stdout == input)
+    Err reason -> problem reason
+
+range : Int -> Int -> List Int
+range from to = if from >= to then [] else [from | range (from + 1) to]
+
+-- The pid the child printed is no process at all afterwards, not even a
+-- zombie: ps finds nothing and exits 1.
+gone : Process => Result Process.Finished Process.Problem -> Text
+gone result =
+  when result is
+    Ok finished ->
+      pid = Text.trim (shown finished.stdout)
+      outcome (Process.run (Process.command "ps" ["-o", "stat=", "-p", pid]))
+    Err reason -> problem reason
+
+main : Process, Timer, Console => List Text -> ()
+main _ =
+  each label text = Console.print "{label}: {text}"
+  each "literal" (run
+    (printf ["a b", "'q'", "\"d\"", ";", "$HOME", "*", "|", "\\", "`x`"]))
+  each "utf-8" (run (printf ["", "a", "é", "€", "😀"]))
+  each "no arguments" (run (Process.command "printf" ["x"]))
+  each "exit 7" (run (sh "exit 7"))
+  each "missing" (run (program "voxi-no-such-program"))
+  each "missing path" (run (program "./voxi-no-such-program"))
+  each "empty program" (run (program ""))
+  each "not executable" (run (program "./plain.sh"))
+  each "directory as program" (run (program "./sub"))
+  each "signal" (run (sh "kill -9 $$"))
+  each "terminated" (run (sh "kill -15 $$"))
+  each "stderr" (run (sh "echo out; echo err >&2; exit 1"))
+  each "helper" (run
+    (inside "sub" (Process.command "./helper.sh" ["a b", "c"])))
+  each "directory" (run (inside "sub" (Process.command "cat" ["marker.txt"])))
+  each "missing directory" (run (inside "nowhere" (program "true")))
+  each "file as directory" (run (inside "plain.sh" (program "true")))
+  each "empty directory" (run (inside "" (program "true")))
+  pairs = [("VOXI_A", "1 2"), ("VOXI_B", ""), ("VOXI_A", "é")]
+  each "inherit" (run
+    (inherit pairs (sh "echo $\{VOXI_A-unset}, $\{VOXI_B-unset}.")))
+  each "inherit keeps" (run
+    (inherit [] (sh "test -n \"$PATH\" && echo has PATH")))
+  each "only" (run (only [("B", "2"), ("A", "1")] (program "/usr/bin/env")))
+  each "only empty" (run (only [] (program "/usr/bin/env")))
+  each "only default path" (run (only [] (sh "echo found")))
+  each "empty name" (run (inherit [("", "x")] (program "true")))
+  each "name with =" (run (only [("A=B", "x")] (program "true")))
+  each "NUL in value" (run (inherit [("A", "x{nul}y")] (program "true")))
+  each "NUL in argument" (run (printf ["a{nul}b"]))
+  each "NUL in program" (run (program "printf{nul}"))
+  each "NUL in directory" (run (inside "sub{nul}" (program "true")))
+  each "no input" (run (program "cat"))
+  each "input" (run (fed (Bytes.from_text "é€😀{nul}.") (program "cat")))
+  each "large input echoed" (size (fed input (program "cat")))
+  each "same bytes back" (echoed (Process.run (fed input (program "cat"))))
+  each "input after closed outputs" (run
+    (fed input (sh "exec >&- 2>&-; wc -c | tr -d ' ' > count.txt")))
+  each "input counted" (run (Process.command "cat" ["count.txt"]))
+  each "large input ignored" (size (fed input (program "true")))
+  each "both streams 1 MiB" (size
+    (sh "head -c {mib} /dev/zero & head -c {mib} /dev/zero >&2; wait"))
+  each "limit exact" (run (limited 5 (printf ["abc"])))
+  each "limit forever" (run (limited 10 (program "yes")))
+  each "limit stderr" (run (limited 4 (sh "echo ok; yes >&2")))
+  each "limit 0 silent" (run (limited 0 (program "true")))
+  each "limit 0" (run (limited 0 (program "yes")))
+  each "limit negative" (run (limited (0 - 1) (printf ["x"])))
+  each "limit far below 0" (run
+    (limited (0 - 9223372036854775807) (printf ["x"])))
+  each "limit far above 0" (run (limited 9223372036854775807 (printf ["x"])))
+  each "deadline met" (run (after 5000 (printf ["quick"])))
+  each "deadline far" (run (after 9223372036854775807 (printf ["far"])))
+  started = Timer.elapsed ()
+  each "deadline passed" (run (after 300 (sh "echo before; exec sleep 10")))
+  waited = (Timer.elapsed () - started).millis
+  each "returned near the deadline" (show (waited >= 300 and waited < 3000))
+  each "child gone" (gone
+    (Process.run (after 300 (sh "echo $$; exec sleep 10"))))
+  each "closed outputs" (run (after 300 (sh "exec >&- 2>&-; sleep 10")))
+  each "deadline 0" (run (after 0 (Process.command "sleep" ["10"])))
+  each "deadline negative" (run
+    (after (0 - 5) (Process.command "sleep" ["10"])))
+  each "deadline ignores missing" (run
+    (after 0 (program "voxi-no-such-program")))

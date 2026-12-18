@@ -1,0 +1,20 @@
+-- How the child ended and what it printed.
+report : Process => Text -> Text
+report label =
+  when Process.run (Process.command "./sigchld" []) is
+    Ok finished ->
+      ending =
+        when finished.ending is
+          Process.Exited code -> "exited {code}"
+          Process.Signaled signal -> "signaled {signal}"
+      printed =
+        when Bytes.to_text finished.stdout is
+          Ok text -> Text.trim text
+          Err _ -> "not text"
+      "{label}: {ending}, {printed}"
+    Err problem -> "{label}: {Process.describe problem}"
+
+main : Process, Console => List Text -> ()
+main _ =
+  Console.print (report "first")
+  Console.print (report "second")
