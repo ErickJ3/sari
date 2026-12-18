@@ -3,7 +3,7 @@ body of `double` for `Box` calls `size` of `Box` without `member`. `total`
 takes its dictionary as a parameter and reads its methods from it; `main`
 passes it the dictionary of `Box`, so it calls a copy of `total` for `Box`.
 
-  $ voxi build --emit-ir dispatch.voxi
+  $ sari build --emit-ir dispatch.sari
   fn m1_dispatch_Size_dispatch_Box_size(v0)
     if v0 is #0
       let v1 = field v0.0 of 1
@@ -13,9 +13,9 @@ passes it the dictionary of `Box`, so it calls a copy of `total` for `Box`.
   
   fn m2_dispatch_Size_dispatch_Box_double(v0)
     let v1 = m1_dispatch_Size_dispatch_Box_size(v0)
-    let v2 = unboxed vx_int(v1)
-    let v3 = unboxed vx_int64_mul((int64_t)2ULL, v2)
-    let v4 = prim vx_mkint(v3) borrows
+    let v2 = unboxed sr_int(v1)
+    let v3 = unboxed sr_int64_mul((int64_t)2ULL, v2)
+    let v4 = prim sr_mkint(v3) borrows
     return v4
   
   fn g3_dispatch_total(v0, v1) -> int64
@@ -23,35 +23,35 @@ passes it the dictionary of `Box`, so it calls a copy of `total` for `Box`.
     let v3 = call v2(v1)
     let v4 = member v0.1
     let v5 = call v4(v1)
-    let v6 = unboxed vx_int(v3)
-    let v7 = unboxed vx_int(v5)
-    let v8 = unboxed vx_int64_add(v6, v7)
+    let v6 = unboxed sr_int(v3)
+    let v7 = unboxed sr_int(v5)
+    let v8 = unboxed sr_int64_add(v6, v7)
     return v8
   
   fn s31_dispatch_total_dispatch_Box(v0) -> int64
     let v1 = m1_dispatch_Size_dispatch_Box_size(v0)
     let v2 = m2_dispatch_Size_dispatch_Box_double(v0)
-    let v3 = unboxed vx_int(v1)
-    let v4 = unboxed vx_int(v2)
-    let v5 = unboxed vx_int64_add(v3, v4)
+    let v3 = unboxed sr_int(v1)
+    let v4 = unboxed sr_int(v2)
+    let v5 = unboxed sr_int64_add(v3, v4)
     return v5
   
   fn g4_dispatch_main(v0, v1)
     let v2 = member v0.0
-    let v3 = alloc #0(VX_INT_IMM((int64_t)3ULL))
+    let v3 = alloc #0(SR_INT_IMM((int64_t)3ULL))
     let v4 = m1_dispatch_Size_dispatch_Box_size(v3)
-    let v5 = prim vx_show_int(v4) borrows
-    let v6 = alloc #0(VX_INT_IMM((int64_t)4ULL))
+    let v5 = prim sr_show_int(v4) borrows
+    let v6 = alloc #0(SR_INT_IMM((int64_t)4ULL))
     let v7 = m2_dispatch_Size_dispatch_Box_double(v6)
-    let v8 = prim vx_show_int(v7) borrows
-    let v9 = alloc #0(VX_INT_IMM((int64_t)5ULL))
+    let v8 = prim sr_show_int(v7) borrows
+    let v9 = alloc #0(SR_INT_IMM((int64_t)5ULL))
     let v10 = s31_dispatch_total_dispatch_Box(v9)
-    let v11 = prim vx_mkint(v10) borrows
-    let v12 = prim vx_show_int(v11) borrows
-    let v13 = prim vx_concat(v5, (V)&text26_, v8, (V)&text26_, v12) borrows array
+    let v11 = prim sr_mkint(v10) borrows
+    let v12 = prim sr_show_int(v11) borrows
+    let v13 = prim sr_concat(v5, (V)&text26_, v8, (V)&text26_, v12) borrows array
     tail call v2(v13)
   
-  fn vx_program(v0)
+  fn sr_program(v0)
     tail g4_dispatch_main((V)&object45_handler_Console_Console, v0)
-  $ voxi build dispatch.voxi -o dispatch && ./dispatch
+  $ sari build dispatch.sari -o dispatch && ./dispatch
   3 8 15

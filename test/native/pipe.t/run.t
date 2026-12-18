@@ -1,27 +1,27 @@
-`voxi run` and a native executable ignore SIGPIPE. A write to a closed pipe
+`sari run` and a native executable ignore SIGPIPE. A write to a closed pipe
 fails with EPIPE, which `Stdout.write` and `Stderr.write` return as
 `Err Closed`.
 
-  $ (voxi run writer.voxi; echo "exit $?" >&2) | true
+  $ (sari run writer.sari; echo "exit $?" >&2) | true
   stdout: closed
   exit 0
-  $ { voxi run shouter.voxi 2>&1 >&3 | true; } 3>&1
+  $ { sari run shouter.sari 2>&1 >&3 | true; } 3>&1
   stderr: closed
 
 `Console.print` cannot return the error, so the process dies of SIGPIPE, as
 it would have without ignoring it, and the shell sees 141.
 
-  $ (voxi run printer.voxi; echo "exit $?" >&2) | true
+  $ (sari run printer.sari; echo "exit $?" >&2) | true
   exit 141
-  $ voxi run printer.voxi | head -n 2
+  $ sari run printer.sari | head -n 2
   line 0
   line 1
 
 The native executable behaves the same.
 
-  $ voxi build --debug writer.voxi -o writer
-  $ voxi build --debug shouter.voxi -o shouter
-  $ voxi build --debug printer.voxi -o printer
+  $ sari build --debug writer.sari -o writer
+  $ sari build --debug shouter.sari -o shouter
+  $ sari build --debug printer.sari -o printer
   $ (./writer; echo "exit $?" >&2) | true
   stdout: closed
   exit 0
@@ -39,7 +39,7 @@ error is not buffered, so each mark below shows how many bytes of `a` had
 reached the file before it.
 
   $ count () { tr '[]' '\n\n' | awk '/a/ { print length " bytes out" } !/a/ && NF'; }
-  $ voxi run boundary.voxi 2>&1 | count
+  $ sari run boundary.sari 2>&1 | count
   wrote 65535
   65536 bytes out
   wrote 1
@@ -49,7 +49,7 @@ reached the file before it.
   wrote 65536
   1 bytes out
   flushed
-  $ voxi build --debug boundary.voxi -o boundary
+  $ sari build --debug boundary.sari -o boundary
   $ ./boundary 2>&1 | count
   wrote 65535
   65536 bytes out

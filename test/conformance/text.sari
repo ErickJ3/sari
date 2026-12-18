@@ -1,6 +1,6 @@
 main : Console => List Text -> ()
 main _ =
-  name = "Voxi"
+  name = "Sari"
   Console.print "hello, {name}!"
   Console.print "quote \" backslash \\ brace \{ close } tab[\t]"
   Console.print "line one\nline two"

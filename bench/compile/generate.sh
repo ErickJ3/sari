@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes a generated package to DIR/package and a single file to
-# DIR/single.voxi, for measuring the compiler.
+# DIR/single.sari, for measuring the compiler.
 #
 #   sh bench/compile/generate.sh DIR [MODULES [LINES]]
 #
@@ -8,7 +8,7 @@
 # a module Shared of the same size that every one of them uses, and a main
 # that uses them all. Lib/Mi also uses its parent Lib/M(i/2), so the modules
 # form a binary tree and those above N/2, such as Lib/MN, are leaves: only
-# main uses them. single.voxi is one file of about LINES lines with a main.
+# main uses them. single.sari is one file of about LINES lines with a main.
 set -eu
 
 [ $# -ge 1 ] && [ $# -le 3 ] || {
@@ -88,8 +88,8 @@ EOF
 
 rm -rf "$dir/package"
 mkdir -p "$dir/package/Lib"
-echo "package Generated" >"$dir/package/voxi.pkg"
-{ shared; units "" scale; } >"$dir/package/Shared.voxi"
+echo "package Generated" >"$dir/package/sari.pkg"
+{ shared; units "" scale; } >"$dir/package/Shared.sari"
 i=1
 while [ $i -le "$modules" ]; do
   {
@@ -102,7 +102,7 @@ while [ $i -le "$modules" ]; do
       echo
       units Shared. Shared.entry
     fi
-  } >"$dir/package/Lib/M$i.voxi"
+  } >"$dir/package/Lib/M$i.sari"
   i=$((i + 1))
 done
 {
@@ -121,7 +121,7 @@ done
     i=$((i + 1))
   done
   echo "  Console.print \"{sum$modules}\""
-} >"$dir/package/main.voxi"
+} >"$dir/package/main.sari"
 
 {
   shared
@@ -129,4 +129,4 @@ done
   echo
   echo "main : Console => List Text -> ()"
   echo 'main _ = Console.print "{entry 1}"'
-} >"$dir/single.voxi"
+} >"$dir/single.sari"

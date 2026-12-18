@@ -64,15 +64,15 @@ let expect_typed name path test =
 let () =
   Sys.readdir "../../examples"
   |> Array.iter (fun name ->
-      if Filename.check_suffix name ".voxi" then
+      if Filename.check_suffix name ".sari" then
         let path = Filename.concat "../../examples" name in
         expect_no_errors ("examples/" ^ name) path
           (In_channel.with_open_bin path In_channel.input_all));
 
-  (* The user's Helper.voxi would be "a standard module" error, and broken,
+  (* The user's Helper.sari would be "a standard module" error, and broken,
      if the standard Lib could see it. *)
-  let directory = Filename.temp_dir "voxi" "" in
-  Out_channel.with_open_bin (Filename.concat directory "Helper.voxi")
+  let directory = Filename.temp_dir "sari" "" in
+  Out_channel.with_open_bin (Filename.concat directory "Helper.sari")
     (fun channel -> output_string channel "broken\n");
   let std =
     [
@@ -82,22 +82,22 @@ let () =
     ]
   in
   expect_no_errors "a use in a standard module finds standard modules only" ~std
-    (Filename.concat directory "main.voxi")
+    (Filename.concat directory "main.sari")
     "use Lib\n\nanswer : Int\nanswer = Lib.value\n";
 
   expect_typed "a method call on a known type names its instance"
-    "../../examples/shapes.voxi" (function
+    "../../examples/shapes.sari" (function
     | { kind = Method { name = "label"; evidence; _ }; _ } ->
         !evidence
         = Instance { class_ = "shapes.Describe"; type_ = "shapes.Shape" }
     | _ -> false);
   expect_typed "a constraint of the signature is an implicit argument"
-    "../../examples/shapes.voxi" (function
+    "../../examples/shapes.sari" (function
     | { kind = Method { name = "compare"; evidence; _ }; _ } ->
         !evidence = Implicit "Prelude.Ord a"
     | _ -> false);
   expect_typed "a function value receives the handlers in scope"
-    "../../examples/links.voxi" (function
+    "../../examples/links.sari" (function
     | { kind = Global { name = "links.check"; evidence }; _ } ->
         List.map ( ! ) evidence = [ Implicit "Net.Net"; Implicit "Timer.Timer" ]
     | _ -> false);

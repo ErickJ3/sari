@@ -1,5 +1,5 @@
 (cram
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))
 
 (test
  (name loaded_test)

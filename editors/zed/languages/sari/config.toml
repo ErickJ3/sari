@@ -1,6 +1,6 @@
-name = "Voxi"
-grammar = "voxi"
-path_suffixes = ["voxi"]
+name = "Sari"
+grammar = "sari"
+path_suffixes = ["sari"]
 line_comments = ["-- "]
 tab_size = 2
 hard_tabs = false

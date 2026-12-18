@@ -1,5 +1,5 @@
--- The path b inside the directory a: join "src" "main.voxi" is
--- "src/main.voxi". An absolute b is b, an empty part gives the other one,
+-- The path b inside the directory a: join "src" "main.sari" is
+-- "src/main.sari". An absolute b is b, an empty part gives the other one,
 -- and a slash that ends a is not doubled.
 join : Text -> Text -> Text
 join a b =
@@ -8,7 +8,7 @@ join a b =
     a ++ b
   else a ++ "/" ++ b
 
--- The part after the last slash: file_name "src/main.voxi" is "main.voxi"
+-- The part after the last slash: file_name "src/main.sari" is "main.sari"
 -- and file_name "src/" is "".
 file_name : Text -> Text
 file_name path =
@@ -17,7 +17,7 @@ file_name path =
     Nothing -> path
 
 -- The part before the last slash, "/" for a path in the root, and "" for a
--- path without a slash: parent "src/main.voxi" is "src".
+-- path without a slash: parent "src/main.sari" is "src".
 parent : Text -> Text
 parent path =
   when last_byte 47 path is

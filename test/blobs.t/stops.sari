@@ -15,6 +15,6 @@ stops times total =
 main : Blobs, Console => List Text -> ()
 main _ =
   Console.print "{stops 200 0} early stops"
-  when Blobs.read "stops.voxi" is
+  when Blobs.read "stops.sari" is
     Ok bytes -> Console.print "then read {Bytes.length bytes} bytes"
     Err problem -> Console.print "then failed: {Files.describe problem}"

@@ -6,7 +6,7 @@ package as `editors/check-nvim.sh`, a copy of `examples/stock` and
 
 ## Before you start
 
-From the repository root, build `voxi`, check the grammar, and copy the sample
+From the repository root, build `sari`, check the grammar, and copy the sample
 into a temporary directory:
 
 ```sh
@@ -21,18 +21,18 @@ PATH="$PWD/_build/install/default/bin:$PATH" zed "$work/examples/stock"
 ```
 
 `check-grammar.sh` fails if the grammar at the `rev` in `extension.toml`
-differs from `editors/tree-sitter-voxi`, or if a Neovim query differs from the
+differs from `editors/tree-sitter-sari`, or if a Neovim query differs from the
 Zed query of the same name, so both editors highlight with the same grammar.
 The `.zed/settings.json` turns on format on save for the copy only.
 
 ## Install
 
 1. Run `zed: install dev extension` and pick `editors/zed` in this
-   repository. If an older Voxi dev extension is installed, run
+   repository. If an older Sari dev extension is installed, run
    `zed: rebuild dev extension` instead.
-2. Open `main.voxi`. The status bar shows `Voxi` as the language and keywords,
+2. Open `main.sari`. The status bar shows `Sari` as the language and keywords,
    types and strings are coloured.
-3. Run `debug: open language server logs` and pick `voxi`. The server is
+3. Run `debug: open language server logs` and pick `sari`. The server is
    running and the binary is the one under `_build/install/default/bin`.
 
 ## The four actions
@@ -40,7 +40,7 @@ The `.zed/settings.json` turns on format on save for the copy only.
 | Action          | Do                                                                                                   | Expect                                                                                         |
 | --------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Completion      | In `item`, delete `field` from `Read.field` on the `name = ...` line, leaving the cursor after `Read.` | The menu opens on its own and lists `field`, `list`, `text` and `int`. Undo the edit.         |
-| Definition      | Put the cursor on `field` in `Read.field` and press F12 (`editor: go to definition`)                  | `packages/json/Json/Read.voxi` opens at `field : Text -> ...`                                   |
+| Definition      | Put the cursor on `field` in `Read.field` and press F12 (`editor: go to definition`)                  | `packages/json/Json/Read.sari` opens at `field : Text -> ...`                                   |
 | References      | Put the cursor on `item` in `item value =` and run `editor: find all references`                        | The signature of `item` and `Read.list item` in `stock`. No line from the lambdas in `summary`. |
 | Format on save  | Change `Ok (Item name count)` to `Ok    (Item   name count)` and save                                 | The line is back to `Ok (Item name count)` after the save.                                      |
 

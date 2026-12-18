@@ -15,13 +15,13 @@ the first 65531: the others are immediates.
   >   }'
   >   printf '\nmain : List Text -> ()\nmain _ =\n  when C0 1 is\n    C0 _ -> ()\n    _ -> ()\n'
   > }
-  $ constructors 65531 " Int" > fits.voxi
-  $ voxi build --emit-ir fits.voxi > /dev/null
-  $ constructors 65532 "" > nullary.voxi
-  $ voxi build --emit-ir nullary.voxi > /dev/null
-  $ constructors 65532 " Int" > big.voxi
-  $ voxi build big.voxi
-  voxi: the native backend cannot build big.voxi: type big.Big has 65532 constructors; one with fields must be among the first 65531
+  $ constructors 65531 " Int" > fits.sari
+  $ sari build --emit-ir fits.sari > /dev/null
+  $ constructors 65532 "" > nullary.sari
+  $ sari build --emit-ir nullary.sari > /dev/null
+  $ constructors 65532 " Int" > big.sari
+  $ sari build big.sari
+  sari: the native backend cannot build big.sari: type big.Big has 65532 constructors; one with fields must be among the first 65531
   [1]
   $ test -e big || test -e big.c || echo "nothing written"
   nothing written
@@ -35,17 +35,17 @@ A constructor, tuple, handler or closure holds at most 65535 values.
   >   awk -v n=$1 'BEGIN { for (i = 0; i < n; i++) printf " 0" }'
   >   printf ' is\n    _ -> ()\n'
   > }
-  $ fields 65535 > fits.voxi
-  $ voxi build --emit-ir fits.voxi > /dev/null
-  $ fields 65536 > wide.voxi
-  $ voxi build --emit-c wide.voxi
-  voxi: the native backend cannot build wide.voxi: constructor wide.Wide has 65536 fields; a cell holds at most 65535
+  $ fields 65535 > fits.sari
+  $ sari build --emit-ir fits.sari > /dev/null
+  $ fields 65536 > wide.sari
+  $ sari build --emit-c wide.sari
+  sari: the native backend cannot build wide.sari: constructor wide.Wide has 65536 fields; a cell holds at most 65535
   [1]
   $ test -e wide.c || echo "no C file"
   no C file
   $ { printf 'main : List Text -> ()\nmain _ =\n  when (0'
   >   awk 'BEGIN { for (i = 1; i < 65536; i++) printf ", 0" }'
-  >   printf ') is\n    _ -> ()\n'; } > tuple.voxi
-  $ voxi build --emit-rc tuple.voxi
-  voxi: the native backend cannot build tuple.voxi: g1_tuple_main builds a cell of 65536 values; a cell holds at most 65535
+  >   printf ') is\n    _ -> ()\n'; } > tuple.sari
+  $ sari build --emit-rc tuple.sari
+  sari: the native backend cannot build tuple.sari: g1_tuple_main builds a cell of 65536 values; a cell holds at most 65535
   [1]

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Measures how long the compiler takes on a generated package and a single
 # file, and records it in RESULTS/<short commit hash>.txt.
-# VOXI names the compiler and LSP_FRAME the LSP session driver; both default
+# SARI names the compiler and LSP_FRAME the LSP session driver; both default
 # to the dune build of this checkout.
 set -eu
 
@@ -19,7 +19,7 @@ fail() {
 }
 
 here=$(cd "$(dirname "$0")" && pwd)
-VOXI=${VOXI:-$here/../../_build/default/bin/main.exe}
+SARI=${SARI:-$here/../../_build/default/bin/main.exe}
 LSP_FRAME=${LSP_FRAME:-$here/../../_build/default/test/lsp/lsp_frame.exe}
 results=$here/../results/compile
 modules=50
@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ "$modules" -ge 2 ] || fail "--modules needs at least 2 modules"
-case $VOXI in /*) ;; *) VOXI=$PWD/$VOXI ;; esac
+case $SARI in /*) ;; *) SARI=$PWD/$SARI ;; esac
 case $LSP_FRAME in /*) ;; *) LSP_FRAME=$PWD/$LSP_FRAME ;; esac
 [ -x "$LSP_FRAME" ] || fail "no LSP driver at $LSP_FRAME; run dune build"
 
@@ -43,8 +43,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 sh "$here/generate.sh" "$work" "$modules" "$lines"
 package=$work/package
-leaf=Lib/M$modules.voxi
-other_leaf=Lib/M$((modules - 1)).voxi
+leaf=Lib/M$modules.sari
+other_leaf=Lib/M$((modules - 1)).sari
 
 if /usr/bin/time -l true >/dev/null 2>&1; then
   time_flag=-l
@@ -54,19 +54,19 @@ else
   time_flag=
 fi
 
-timed_voxi() {
-  set -- "$VOXI" "$@"
+timed_sari() {
+  set -- "$SARI" "$@"
   if [ -n "$time_flag" ]; then set -- /usr/bin/time "$time_flag" "$@"; fi
-  LC_ALL=C VOXI_TIMINGS=1 "$@"
+  LC_ALL=C SARI_TIMINGS=1 "$@"
 }
 
 measure() {
   name=$1
   shift
-  (cd "$package" && timed_voxi "$@") \
+  (cd "$package" && timed_sari "$@") \
     >"$work/out" 2>"$work/err" || {
     cat "$work/err" >&2
-    fail "$name: voxi $* failed"
+    fail "$name: sari $* failed"
   }
   c_bytes=-
   used_jobs=-
@@ -120,22 +120,22 @@ cases() {
   done
   fastest
   for run in 1 2 3; do
-    edit Shared.voxi "$run"
+    edit Shared.sari "$run"
     measure check-shared check . >>"$work/runs"
   done
   fastest
   sh "$here/generate.sh" "$work" "$modules" "$lines"
   for run in 1 2 3; do
-    measure build build main.voxi --jobs "$jobs" --emit-c -o "$work/emitted" \
+    measure build build main.sari --jobs "$jobs" --emit-c -o "$work/emitted" \
       >>"$work/runs"
   done
   fastest
   for run in 1 2 3; do
-    measure single-check check ../single.voxi >>"$work/runs"
+    measure single-check check ../single.sari >>"$work/runs"
   done
   fastest
   for run in 1 2 3; do
-    measure single-build build ../single.voxi --jobs "$jobs" --emit-c \
+    measure single-build build ../single.sari --jobs "$jobs" --emit-c \
       -o "$work/emitted" \
       >>"$work/runs"
   done
@@ -148,7 +148,7 @@ json_text() {
 }
 
 open_document() {
-  printf '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://%s/%s","languageId":"voxi","version":1,"text":"%s"}}}\n' \
+  printf '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://%s/%s","languageId":"sari","version":1,"text":"%s"}}}\n' \
     "$package" "$1" "$(json_text "$package/$1")"
 }
 
@@ -166,17 +166,17 @@ lsp_session() {
   {
     echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}'
     echo '{"jsonrpc":"2.0","method":"initialized","params":{}}'
-    open_document main.voxi
-    open_document Shared.voxi
-    open_document Lib/M1.voxi
+    open_document main.sari
+    open_document Shared.sari
+    open_document Lib/M1.sari
     open_document "$other_leaf"
     open_document "$leaf"
     change_document "$leaf"
-    change_document Shared.voxi
+    change_document Shared.sari
     echo '{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}'
     echo '{"jsonrpc":"2.0","method":"exit","params":null}'
   } >"$work/script"
-  VOXI_TIMINGS=1 "$LSP_FRAME" "$VOXI" lsp <"$work/script" >"$work/lsp" ||
+  SARI_TIMINGS=1 "$LSP_FRAME" "$SARI" lsp <"$work/script" >"$work/lsp" ||
     fail "the LSP session exited with status $?"
   awk '
     BEGIN {
@@ -201,12 +201,12 @@ echo "package of $modules modules" >&2
   echo "machine  ${machine:+$machine, }$(uname -m)"
   echo "os       $(uname -sr)"
   echo "cc       $(${CC:-cc} --version | head -n 1)"
-  echo "package  $modules modules of $lines lines, $(cat "$package"/*.voxi "$package"/Lib/*.voxi | wc -l | tr -d ' ') lines in all"
+  echo "package  $modules modules of $lines lines, $(cat "$package"/*.sari "$package"/Lib/*.sari | wc -l | tr -d ' ') lines in all"
   echo
-  echo "Seconds are the total that VOXI_TIMINGS reports, the best of 3 runs except"
+  echo "Seconds are the total that SARI_TIMINGS reports, the best of 3 runs except"
   echo "check-cold. kib is peak RSS from /usr/bin/time when available. heap is"
-  echo "voxi's peak heap in MiB. Phase times are in seconds. cc includes linking."
-  echo "loads counts programs loaded and jobs is voxi build --jobs. c_bytes and"
+  echo "sari's peak heap in MiB. Phase times are in seconds. cc includes linking."
+  echo "loads counts programs loaded and jobs is sari build --jobs. c_bytes and"
   echo "exe_bytes measure emitted C (one file) and executable size. checksum is"
   echo "cksum of stdout."
   echo

@@ -1,80 +1,80 @@
 /* Cached top-level constants, released at exit in debug builds so that the
    live count must come back to zero. */
-static V *vx_constants[VX_CONSTANTS + 1];
-static int vx_constant_count;
+static V *sr_constants[SR_CONSTANTS + 1];
+static int sr_constant_count;
 
-VX_DEF void vx_keep_constant(V *slot) {
-  vx_constants[vx_constant_count++] = slot;
+SR_DEF void sr_keep_constant(V *slot) {
+  sr_constants[sr_constant_count++] = slot;
 }
 
-VX_DEF void vx_constant_cycle(const char *name) {
+SR_DEF void sr_constant_cycle(const char *name) {
   char message[512];
-  snprintf(message, sizeof message, "voxi: constant %s depends on itself\n",
+  snprintf(message, sizeof message, "sari: constant %s depends on itself\n",
            name);
-  vx_abort(message);
+  sr_abort(message);
 }
 
-#define VX_STACK_SIZE ((size_t)64 << 20)
-#define VX_STACK_MARGIN ((size_t)1 << 20)
+#define SR_STACK_SIZE ((size_t)64 << 20)
+#define SR_STACK_MARGIN ((size_t)1 << 20)
 
-VX_DEF uintptr_t vx_stack_limit = 0;
-static V (*vx_entry)(V arguments);
-static V vx_arguments;
+SR_DEF uintptr_t sr_stack_limit = 0;
+static V (*sr_entry)(V arguments);
+static V sr_arguments;
 
-static size_t vx_stack_size;
-static int vx_status;
+static size_t sr_stack_size;
+static int sr_status;
 
 /* main returns () or an Int, and () is never the shape of an Int. */
-static int vx_exit_status(V result) {
-  if (result == VX_UNIT) return 0;
-  int64_t n = vx_int(result);
+static int sr_exit_status(V result) {
+  if (result == SR_UNIT) return 0;
+  int64_t n = sr_int(result);
   return n >= 0 && n <= 255 ? (int)n : 1;
 }
 
-static void *vx_thread(void *unused) {
+static void *sr_thread(void *unused) {
   (void)unused;
-  vx_stack_limit =
-      (uintptr_t)__builtin_frame_address(0) - vx_stack_size + VX_STACK_MARGIN;
-  V result = vx_run(vx_entry(vx_arguments));
-  vx_status = vx_exit_status(result);
-  vx_drop(result);
+  sr_stack_limit =
+      (uintptr_t)__builtin_frame_address(0) - sr_stack_size + SR_STACK_MARGIN;
+  V result = sr_run(sr_entry(sr_arguments));
+  sr_status = sr_exit_status(result);
+  sr_drop(result);
   return NULL;
 }
 
-VX_DEF int vx_main(int argc, char **argv, V (*entry)(V)) {
+SR_DEF int sr_main(int argc, char **argv, V (*entry)(V)) {
   for (int i = 1; i < argc; i++)
-    if (!vx_valid_utf8((const unsigned char *)argv[i], strlen(argv[i]))) {
-      fprintf(stderr, "voxi: argument %d is not valid UTF-8\n", i);
+    if (!sr_valid_utf8((const unsigned char *)argv[i], strlen(argv[i]))) {
+      fprintf(stderr, "sari: argument %d is not valid UTF-8\n", i);
       return 1;
     }
   signal(SIGPIPE, SIG_IGN);
-  V arguments = VX_NIL;
+  V arguments = SR_NIL;
   for (int i = argc - 1; i >= 1; i--)
-    arguments = vx_cons(0, vx_text_of(argv[i], strlen(argv[i])), arguments);
-  vx_entry = entry;
-  vx_arguments = arguments;
+    arguments = sr_cons(0, sr_text_of(argv[i], strlen(argv[i])), arguments);
+  sr_entry = entry;
+  sr_arguments = arguments;
   pthread_attr_t attributes;
   pthread_attr_init(&attributes);
-  pthread_attr_setstacksize(&attributes, VX_STACK_SIZE);
-  if (pthread_attr_getstacksize(&attributes, &vx_stack_size) != 0 ||
-      vx_stack_size <= 2 * VX_STACK_MARGIN)
-    vx_abort("voxi: out of memory\n");
+  pthread_attr_setstacksize(&attributes, SR_STACK_SIZE);
+  if (pthread_attr_getstacksize(&attributes, &sr_stack_size) != 0 ||
+      sr_stack_size <= 2 * SR_STACK_MARGIN)
+    sr_abort("sari: out of memory\n");
   pthread_t thread;
-  if (pthread_create(&thread, &attributes, vx_thread, NULL) != 0)
-    vx_abort("voxi: out of memory\n");
+  if (pthread_create(&thread, &attributes, sr_thread, NULL) != 0)
+    sr_abort("sari: out of memory\n");
   pthread_join(thread, NULL);
-  vx_flush();
-#ifdef VX_DEBUG
-  for (int i = 0; i < vx_constant_count; i++) vx_drop(*vx_constants[i]);
-  if (getenv("VOXI_RC_STATS"))
+  sr_flush();
+#ifdef SR_DEBUG
+  for (int i = 0; i < sr_constant_count; i++) sr_drop(*sr_constants[i]);
+  if (getenv("SARI_RC_STATS"))
     fprintf(stderr,
-            "voxi: %lld allocated, %lld reused, %lld dups, %lld drops\n",
-            (long long)vx_allocated, (long long)vx_reused, (long long)vx_dups,
-            (long long)vx_drops);
-  if (vx_live != 0) {
-    fprintf(stderr, "voxi: %lld objects leaked\n", (long long)vx_live);
+            "sari: %lld allocated, %lld reused, %lld dups, %lld drops\n",
+            (long long)sr_allocated, (long long)sr_reused, (long long)sr_dups,
+            (long long)sr_drops);
+  if (sr_live != 0) {
+    fprintf(stderr, "sari: %lld objects leaked\n", (long long)sr_live);
     return 3;
   }
 #endif
-  return vx_status;
+  return sr_status;
 }

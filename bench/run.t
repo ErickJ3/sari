@@ -11,7 +11,7 @@ of two commits.
   > esac
   > SH
   $ chmod +x bin/git
-  $ export PATH=$PWD/bin:$PATH VOXI=$(command -v voxi)
+  $ export PATH=$PWD/bin:$PATH SARI=$(command -v sari)
 
 With no earlier results there is nothing to compare.
 

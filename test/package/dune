@@ -1,2 +1,2 @@
 (cram
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))

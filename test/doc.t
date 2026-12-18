@@ -1,7 +1,7 @@
-`voxi doc MODULE` prints the exports of a module in declaration order, each
+`sari doc MODULE` prints the exports of a module in declaration order, each
 with the doc comment above it. A standard module needs no package.
 
-  $ voxi doc Text
+  $ sari doc Text
   -- The number of bytes of the UTF-8 encoding: byte_length "é" is 2.
   byte_length : Text -> Int
   
@@ -41,7 +41,7 @@ with the doc comment above it. A standard module needs no package.
   
   -- The texts with the separator between them: join ", " ["a", "b"] is "a, b".
   join : Text -> List Text -> Text
-  $ voxi doc Text.Parse
+  $ sari doc Text.Parse
   -- The integer an optional - and ASCII digits spell, or Nothing for anything
   -- else or a value outside 64 bits. int "-12" == Just -12
   int : Text -> Maybe Int
@@ -56,12 +56,12 @@ ends the run, and a comment above a `use`, an instance or a test, between a
 signature and its equations or at the end of a line documents nothing. A
 type shows its definition as written, comments inside it included.
 
-  $ mkdir -p shop/Geometry && printf 'package Shop\n' > shop/voxi.pkg
-  $ cat > shop/Units.voxi <<'VOXI'
+  $ mkdir -p shop/Geometry && printf 'package Shop\n' > shop/sari.pkg
+  $ cat > shop/Units.sari <<'SARI'
   > scale : Int
   > scale = 2
-  > VOXI
-  $ cat > shop/Geometry/Shapes.voxi <<'VOXI'
+  > SARI
+  $ cat > shop/Geometry/Shapes.sari <<'SARI'
   > -- Above the use lines: not a doc comment.
   > use Units
   > 
@@ -92,9 +92,9 @@ type shows its definition as written, comments inside it included.
   > 
   > -- Above a test: ignored.
   > test "a square" = area (Square 2) == 8
-  > VOXI
-  $ voxi check shop
-  $ (cd shop/Geometry && voxi doc Geometry.Shapes)
+  > SARI
+  $ sari check shop
+  $ (cd shop/Geometry && sari doc Geometry.Shapes)
   -- A shape with integer sides.
   type Shape
     = Circle Int
@@ -112,24 +112,24 @@ type shows its definition as written, comments inside it included.
     -- Draws one shape.
     draw : Shape -> ()
     clear : () -> ()
-  $ (cd shop && voxi doc Units)
+  $ (cd shop && sari doc Units)
   scale : Int
 
 A comment line indented with a tab is a comment line as the lexer reads it, so
 it documents the declaration below it too. Outside any package, the files of
 the current directory are modules.
 
-  $ printf '\t-- Indented with a tab.\nx : Int\nx = 1\n' > Tabbed.voxi
-  $ voxi check Tabbed.voxi
-  $ voxi doc Tabbed
+  $ printf '\t-- Indented with a tab.\nx : Int\nx = 1\n' > Tabbed.sari
+  $ sari check Tabbed.sari
+  $ sari doc Tabbed
   -- Indented with a tab.
   x : Int
 
 A required package's modules are found the way a `use` finds them.
 
   $ cp -RL ../packages/json json
-  $ mkdir probe && printf 'package Probe\nrequire Json path "../json"\n' > probe/voxi.pkg
-  $ (cd probe && voxi doc Json.Read | sed -n '/^-- The member of an Object under the key, read/,/^$/p')
+  $ mkdir probe && printf 'package Probe\nrequire Json path "../json"\n' > probe/sari.pkg
+  $ (cd probe && sari doc Json.Read | sed -n '/^-- The member of an Object under the key, read/,/^$/p')
   -- The member of an Object under the key, read with the function; it must
   -- be there. field "id" Read.int value
   field : Text -> (Json.Value -> Result a Error) -> Json.Value -> Result a Error
@@ -138,12 +138,12 @@ A required package's modules are found the way a `use` finds them.
 An unknown module, a name that is not a module name and a module of a package
 asked for outside it are errors.
 
-  $ voxi doc Nope
-  voxi: unknown module Nope
+  $ sari doc Nope
+  sari: unknown module Nope
   [1]
-  $ voxi doc text
-  voxi: expected a module name, found 'text'
+  $ sari doc text
+  sari: expected a module name, found 'text'
   [1]
-  $ voxi doc Units
-  voxi: unknown module Units
+  $ sari doc Units
+  sari: unknown module Units
   [1]

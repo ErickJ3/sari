@@ -2,7 +2,7 @@ let failures = ref 0
 
 let check name source (start, stop) expected =
   let actual =
-    Report.rich ~path:"f.voxi" (Report.index source) { Span.start; stop } "bad"
+    Report.rich ~path:"f.sari" (Report.index source) { Span.start; stop } "bad"
   in
   if actual <> expected then (
     incr failures;
@@ -21,7 +21,7 @@ let () =
   let source = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n  port = try field\n" in
   check "the gutter is as wide as the line number" source
     (find source "try field")
-    "f.voxi:12:10: bad\n\
+    "f.sari:12:10: bad\n\
     \   |\n\
      12 |   port = try field\n\
     \   |          ^^^^^^^^^\n";
@@ -29,16 +29,16 @@ let () =
   let source = "x = \"é€😀\" ++ nope\n" in
   check "wide and multi-byte scalars before the span" source
     (find source "nope")
-    "f.voxi:1:20: bad\n  |\n1 | x = \"é€😀\" ++ nope\n  |               ^^^^\n";
+    "f.sari:1:20: bad\n  |\n1 | x = \"é€😀\" ++ nope\n  |               ^^^^\n";
 
   check "a span over an emoji is two columns wide" source (find source "😀")
-    "f.voxi:1:11: bad\n  |\n1 | x = \"é€😀\" ++ nope\n  |        ^^\n";
+    "f.sari:1:11: bad\n  |\n1 | x = \"é€😀\" ++ nope\n  |        ^^\n";
 
   let caret_under name text column =
     let source = text ^ " ++ nope\n" in
     let start, stop = find source "nope" in
     check name source (start, stop)
-      (Printf.sprintf "f.voxi:1:%d: bad\n  |\n1 | %s\n  | %s^^^^\n" (start + 1)
+      (Printf.sprintf "f.sari:1:%d: bad\n  |\n1 | %s\n  | %s^^^^\n" (start + 1)
          (String.sub source 0 stop) (String.make column ' '))
   in
   caret_under "a combining accent takes no column" "x = \"e\u{0301}\"" 11;
@@ -57,31 +57,31 @@ let () =
 
   let source = "f =\n\tx\tnope\n" in
   check "tabs expand to the next multiple of four" source (find source "nope")
-    "f.voxi:2:4: bad\n  |\n2 |     x   nope\n  |         ^^^^\n";
+    "f.sari:2:4: bad\n  |\n2 |     x   nope\n  |         ^^^^\n";
 
   let source = "f = (1 +\n  2)\n" in
   check "a span across lines stops at the end of its first line" source
     (find source "(1 +\n  2)")
-    "f.voxi:1:5: bad\n  |\n1 | f = (1 +\n  |     ^^^^ continues to line 2\n";
+    "f.sari:1:5: bad\n  |\n1 | f = (1 +\n  |     ^^^^ continues to line 2\n";
 
   check "an empty span gets one caret" "f = \n" (4, 4)
-    "f.voxi:1:5: bad\n  |\n1 | f = \n  |     ^\n";
+    "f.sari:1:5: bad\n  |\n1 | f = \n  |     ^\n";
 
   check "a span on the line break points after the text" "f =\r\ng\n" (3, 5)
-    "f.voxi:1:4: bad\n  |\n1 | f =\n  |    ^\n";
+    "f.sari:1:4: bad\n  |\n1 | f =\n  |    ^\n";
 
   check "a span past the end points at the end" "f =" (10, 12)
-    "f.voxi:1:4: bad\n  |\n1 | f =\n  |    ^\n";
+    "f.sari:1:4: bad\n  |\n1 | f =\n  |    ^\n";
 
-  check "an empty source" "" (0, 0) "f.voxi:1:1: bad\n  |\n1 | \n  | ^\n";
+  check "an empty source" "" (0, 0) "f.sari:1:1: bad\n  |\n1 | \n  | ^\n";
 
   let source = "a\n😀 é\n\n" in
   let index = Report.index source in
   for offset = 0 to String.length source do
     let line, column = Span.line_and_column source offset in
-    let expected = Printf.sprintf "f.voxi:%d:%d: bad\n" line column in
+    let expected = Printf.sprintf "f.sari:%d:%d: bad\n" line column in
     let actual =
-      Report.short ~path:"f.voxi" index { start = offset; stop = offset } "bad"
+      Report.short ~path:"f.sari" index { start = offset; stop = offset } "bad"
     in
     if actual <> expected then (
       incr failures;
@@ -90,8 +90,8 @@ let () =
 
   let main = "use Lib\nx = Lib.shout 1\n" and lib = "shout : Text -> Text\n" in
   let sources = function
-    | "main.voxi" -> Some (Report.index main)
-    | "Lib.voxi" -> Some (Report.index lib)
+    | "main.sari" -> Some (Report.index main)
+    | "Lib.sari" -> Some (Report.index lib)
     | _ -> None
   in
   let diagnostic : Diagnostic.t =
@@ -101,12 +101,12 @@ let () =
       related =
         [
           {
-            path = "Lib.voxi";
+            path = "Lib.sari";
             span = { start = 8; stop = 20 };
             message = "the parameter is declared here";
           };
           {
-            path = "gone.voxi";
+            path = "gone.sari";
             span = { start = 0; stop = 1 };
             message = "lost";
           };
@@ -120,21 +120,21 @@ let () =
         actual)
   in
   expect "a related location in another file, short"
-    (Report.diagnostic ~render:Report.short ~sources ~path:"main.voxi"
+    (Report.diagnostic ~render:Report.short ~sources ~path:"main.sari"
        diagnostic)
-    "main.voxi:2:15: expected Text, found Int\n\
-     Lib.voxi:1:9: note: the parameter is declared here\n\
-     gone.voxi: note: lost\n";
+    "main.sari:2:15: expected Text, found Int\n\
+     Lib.sari:1:9: note: the parameter is declared here\n\
+     gone.sari: note: lost\n";
   expect "a related location in another file, rich"
-    (Report.diagnostic ~render:Report.rich ~sources ~path:"main.voxi" diagnostic)
-    "main.voxi:2:15: expected Text, found Int\n\
+    (Report.diagnostic ~render:Report.rich ~sources ~path:"main.sari" diagnostic)
+    "main.sari:2:15: expected Text, found Int\n\
     \  |\n\
      2 | x = Lib.shout 1\n\
     \  |               ^\n\
-     Lib.voxi:1:9: note: the parameter is declared here\n\
+     Lib.sari:1:9: note: the parameter is declared here\n\
     \  |\n\
      1 | shout : Text -> Text\n\
     \  |         ^^^^^^^^^^^^\n\
-     gone.voxi: note: lost\n";
+     gone.sari: note: lost\n";
 
   if !failures > 0 then exit 1

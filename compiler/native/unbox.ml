@@ -11,8 +11,8 @@ module IMap = Map.Make (Int)
 let operations scalar names =
   let prefix, unboxed =
     match scalar with
-    | Double -> ("vx_float_", "vx_double_")
-    | Int64 -> ("vx_int_", "vx_int64_")
+    | Double -> ("sr_float_", "sr_double_")
+    | Int64 -> ("sr_int_", "sr_int64_")
   in
   List.map (fun op -> (prefix ^ op, (unboxed ^ op, scalar))) names
 
@@ -25,8 +25,8 @@ let comparisons =
   operations Double [ "lt"; "le"; "gt"; "ge"; "compare"; "equal"; "not_equal" ]
   @ operations Int64 [ "lt"; "le"; "gt"; "ge"; "compare"; "equal"; "not_equal" ]
 
-let reader = function Double -> "vx_double" | Int64 -> "vx_int"
-let boxer = function Double -> "vx_mkfloat" | Int64 -> "vx_mkint"
+let reader = function Double -> "sr_double" | Int64 -> "sr_int"
+let boxer = function Double -> "sr_mkfloat" | Int64 -> "sr_mkint"
 
 (* [unboxed]: a boxed variable to the scalar read from it; [boxed]: a scalar
    to its box. *)

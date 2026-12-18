@@ -1,1 +1,0 @@
-../../../zed/languages/voxi/highlights.scm

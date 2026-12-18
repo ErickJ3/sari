@@ -23,7 +23,7 @@ let placeholder text =
     in
     if taken 0 then free (name ^ "_") else name
   in
-  free "voxi_completion"
+  free "sari_completion"
 
 let is_word c =
   match c with 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' -> true | _ -> false

@@ -1,4 +1,4 @@
-`examples/copy.voxi` copies a file through `Blobs.fold` and `Blobs.replace`
+`examples/copy.sari` copies a file through `Blobs.fold` and `Blobs.replace`
 and prints the sum of its chunk lengths. A fixture with a NUL, invalid UTF-8
 and more than one chunk comes out byte for byte in both backends, and the sum
 is the file's size.
@@ -6,8 +6,8 @@ is the file's size.
   $ { printf 'a\000b\377c'; head -c 10000 /dev/zero; printf '\300\200'; } > fixture.bin
   $ wc -c < fixture.bin | tr -d ' '
   10007
-  $ voxi build --debug ../../examples/copy.voxi -o copy
-  $ voxi run ../../examples/copy.voxi fixture.bin interpreted.bin
+  $ sari build --debug ../../examples/copy.sari -o copy
+  $ sari run ../../examples/copy.sari fixture.bin interpreted.bin
   10007
   $ ./copy fixture.bin native.bin
   10007
@@ -24,7 +24,7 @@ permissions.
   -rw-r--r--
   $ chmod 640 native.bin
   $ printf 'new' > small.bin
-  $ voxi run ../../examples/copy.voxi small.bin native.bin
+  $ sari run ../../examples/copy.sari small.bin native.bin
   3
   $ ./copy small.bin interpreted.bin
   3
@@ -38,7 +38,7 @@ permissions.
 The mode is set after the bytes are written, since a write by an owner
 other than root clears setuid, so a setuid file stays setuid.
 
-  $ for copy in "voxi run ../../examples/copy.voxi" ./copy; do
+  $ for copy in "sari run ../../examples/copy.sari" ./copy; do
   >   printf 'old' > setuid.bin && chmod 4755 setuid.bin
   >   $copy small.bin setuid.bin && ls -l setuid.bin | cut -c1-10 && cat setuid.bin && echo
   > done
@@ -55,7 +55,7 @@ limit (`ulimit -f`, with SIGXFSZ ignored), where the first write stops short
 at 512 bytes and the next fails with EFBIG.
 
   $ mkdir locked && printf 'old' > locked/target.bin && chmod 555 locked
-  $ for copy in "voxi run ../../examples/copy.voxi" ./copy; do
+  $ for copy in "sari run ../../examples/copy.sari" ./copy; do
   >   $copy fixture.bin locked/target.bin || echo "exit $?"
   >   cat locked/target.bin && echo && ls -A locked
   > done
@@ -68,7 +68,7 @@ at 512 bytes and the next fails with EFBIG.
   old
   target.bin
   $ chmod 755 locked
-  $ for copy in "voxi run ../../examples/copy.voxi" ./copy; do
+  $ for copy in "sari run ../../examples/copy.sari" ./copy; do
   >   (ulimit -f 1; trap '' XFSZ; $copy fixture.bin small.bin) || echo "exit $?"
   >   cat small.bin && echo && ls -A | grep '^\.' || echo no hidden file
   > done
@@ -93,8 +93,8 @@ Each fold closes its file however it ends, so 200 early stops and 200
 failures on a directory, under a limit of 12 descriptors, leave the program
 able to open another file.
 
-  $ voxi build --debug stops.voxi -o stops
-  $ (ulimit -n 12; voxi run stops.voxi)
+  $ sari build --debug stops.sari -o stops
+  $ (ulimit -n 12; sari run stops.sari)
   200 early stops
   then read 754 bytes
   $ (ulimit -n 12; ./stops)

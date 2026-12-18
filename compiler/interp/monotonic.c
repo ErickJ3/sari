@@ -2,7 +2,7 @@
 
 #include <caml/mlvalues.h>
 
-value voxi_monotonic_millis(value unit) {
+value sari_monotonic_millis(value unit) {
   (void)unit;
   struct timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);

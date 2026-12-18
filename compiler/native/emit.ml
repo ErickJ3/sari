@@ -1,4 +1,4 @@
-(* `voxi build`: the checked program as one C file, the runtime included.
+(* `sari build`: the checked program as one C file, the runtime included.
 
      typed tree --Lower--> Ir --Perceus--> Ir with dup/drop --> C *)
 
@@ -13,23 +13,23 @@ let array = function
   | list -> Printf.sprintf "(V[]){%s}" (atoms list)
 
 let path (v, indexes) =
-  List.fold_left (fun e i -> Printf.sprintf "VX_F(%s, %d)" e i) (var v) indexes
+  List.fold_left (fun e i -> Printf.sprintf "SR_F(%s, %d)" e i) (var v) indexes
 
 let test ~int64s (where, test) =
   let at = path where in
   match (where, test) with
-  | _, Tag (tag, Immediate) -> Printf.sprintf "%s == VX_ENUM(%d)" at tag
-  | _, Tag (_, Sole_cell) -> Printf.sprintf "vx_is_ptr(%s)" at
-  | _, Tag (tag, Cell) -> Printf.sprintf "vx_tag(%s) == %d" at tag
+  | _, Tag (tag, Immediate) -> Printf.sprintf "%s == SR_ENUM(%d)" at tag
+  | _, Tag (_, Sole_cell) -> Printf.sprintf "sr_is_ptr(%s)" at
+  | _, Tag (tag, Cell) -> Printf.sprintf "sr_tag(%s) == %d" at tag
   | (v, []), Int n when List.mem v int64s ->
       Printf.sprintf "%s == %s" at (Lower_state.int64_literal n)
   | _, Int n ->
-      Printf.sprintf "vx_int(%s) == %s" at (Lower_state.int64_literal n)
+      Printf.sprintf "sr_int(%s) == %s" at (Lower_state.int64_literal n)
   | _, Text s ->
-      Printf.sprintf "vx_text_is(%s, %s, %d)" at (Lower_state.c_string s)
+      Printf.sprintf "sr_text_is(%s, %s, %d)" at (Lower_state.c_string s)
         (String.length s)
-  | _, Cons -> at ^ " != VX_NIL"
-  | _, Nil -> at ^ " == VX_NIL"
+  | _, Cons -> at ^ " != SR_NIL"
+  | _, Nil -> at ^ " == SR_NIL"
 
 let known name form args =
   match (form, args) with
@@ -44,30 +44,30 @@ let c_type = function
   | Some Int64 -> "int64_t"
 
 let run ~settled name call =
-  if settled name then call else "vx_run(" ^ call ^ ")"
+  if settled name then call else "sr_run(" ^ call ^ ")"
 
 let give_away out c { count; fields } ~unique ~shared =
-  Printf.bprintf out "  if (vx_unique(%s)) {\n" c;
+  Printf.bprintf out "  if (sr_unique(%s)) {\n" c;
   for i = 0 to count - 1 do
     if not (List.mem i fields) then
-      Printf.bprintf out "  vx_drop(VX_F(%s, %d));\n" c i
+      Printf.bprintf out "  sr_drop(SR_F(%s, %d));\n" c i
   done;
   Buffer.add_string out unique;
   Buffer.add_string out "  } else {\n";
-  List.iter (Printf.bprintf out "  vx_dup(VX_F(%s, %d));\n" c) fields;
-  Printf.bprintf out "  vx_decref(%s);\n%s  }\n" c shared
+  List.iter (Printf.bprintf out "  sr_dup(SR_F(%s, %d));\n" c) fields;
+  Printf.bprintf out "  sr_decref(%s);\n%s  }\n" c shared
 
 let rhs ~settled ~returns out x = function
   | Atom a -> Printf.bprintf out "  %s = %s;\n" x (atom a)
   | Call (f, args) ->
-      Printf.bprintf out "  %s = vx_run(vx_apply(%s, %d, %s));\n" x (atom f)
+      Printf.bprintf out "  %s = sr_run(sr_apply(%s, %d, %s));\n" x (atom f)
         (List.length args) (array args)
   | Known (name, form, args) -> (
       Printf.bprintf out "  %s = %s;\n" x
         (run ~settled name (known name form args));
       match returns name with
-      | Some Int64 -> Printf.bprintf out "  VX_OPAQUE_INT64(%s);\n" x
-      | Some Double -> Printf.bprintf out "  VX_OPAQUE_DOUBLE(%s);\n" x
+      | Some Int64 -> Printf.bprintf out "  SR_OPAQUE_INT64(%s);\n" x
+      | Some Double -> Printf.bprintf out "  SR_OPAQUE_DOUBLE(%s);\n" x
       | None -> ())
   | Prim { name; args; array = false; _ } | Unboxed { name; args; _ } ->
       Printf.bprintf out "  %s = %s(%s);\n" x name (atoms args)
@@ -79,11 +79,11 @@ let rhs ~settled ~returns out x = function
         List.iteri
           (fun i a ->
             if not (List.mem i kept) then
-              Printf.bprintf out "  VX_F(%s, %d) = %s;\n" x i (atom a))
+              Printf.bprintf out "  SR_F(%s, %d) = %s;\n" x i (atom a))
           args
       in
       let con token =
-        Printf.bprintf out "  %s = vx_con(%s, %d, %d);\n" x token tag
+        Printf.bprintf out "  %s = sr_con(%s, %d, %d);\n" x token tag
           (List.length args)
       in
       match token with
@@ -94,7 +94,7 @@ let rhs ~settled ~returns out x = function
           con (var t);
           fill ~kept:[]
       | Some { var = t; kept = Some kept } ->
-          Printf.bprintf out "  if (%s) {\n  %s = vx_reuse_in_place(%s);\n"
+          Printf.bprintf out "  if (%s) {\n  %s = sr_reuse_in_place(%s);\n"
             (var t) x (var t);
           fill ~kept;
           Buffer.add_string out "  } else {\n";
@@ -104,20 +104,20 @@ let rhs ~settled ~returns out x = function
   | Field { path = p; borrowed = true; _ } ->
       Printf.bprintf out "  %s = %s;\n" x (path p)
   | Field { path = p; borrowed = false; _ } ->
-      Printf.bprintf out "  %s = %s;\n  vx_dup(%s);\n" x (path p) x
+      Printf.bprintf out "  %s = %s;\n  sr_dup(%s);\n" x (path p) x
   | Captured (v, i) ->
-      Printf.bprintf out "  %s = VX_FREE(%s, %d);\n  vx_dup(%s);\n" x (var v) i
+      Printf.bprintf out "  %s = SR_FREE(%s, %d);\n  sr_dup(%s);\n" x (var v) i
         x
   | Member (v, i) ->
-      Printf.bprintf out "  %s = vx_member(%s, %d);\n" x (var v) i
+      Printf.bprintf out "  %s = sr_member(%s, %d);\n" x (var v) i
   | Closure { code; arity; captures } ->
-      Printf.bprintf out "  %s = vx_closure_new(%s, %d, %d);\n" x code arity
+      Printf.bprintf out "  %s = sr_closure_new(%s, %d, %d);\n" x code arity
         (List.length captures);
       List.iteri
-        (fun i a -> Printf.bprintf out "  VX_FREE(%s, %d) = %s;\n" x i (atom a))
+        (fun i a -> Printf.bprintf out "  SR_FREE(%s, %d) = %s;\n" x i (atom a))
         captures
   | Reuse (v, { fields = []; _ }) ->
-      Printf.bprintf out "  %s = vx_reuse_token(%s);\n" x (var v)
+      Printf.bprintf out "  %s = sr_reuse_token(%s);\n" x (var v)
   | Reuse (v, taken) ->
       let c = var v in
       give_away out c taken
@@ -133,11 +133,11 @@ let return_owned out ~result call lent =
   if lent = [] then Printf.bprintf out "  return %s;\n" call
   else (
     Printf.bprintf out "  {\n  %s r = %s;\n" (c_type result) call;
-    List.iter (Printf.bprintf out "  vx_drop(%s);\n") lent;
+    List.iter (Printf.bprintf out "  sr_drop(%s);\n") lent;
     Buffer.add_string out "  return r;\n  }\n")
 
 let tail out f args =
-  Printf.bprintf out "  return vx_tail(%s, %d, %s);\n" (atom f)
+  Printf.bprintf out "  return sr_tail(%s, %d, %s);\n" (atom f)
     (List.length args) (array args)
 
 let rec expr out ~settled ~lent ~returns ~int64s ~params ~join e =
@@ -185,21 +185,21 @@ let rec expr out ~settled ~lent ~returns ~int64s ~params ~join e =
         (fun i (p, _) -> Printf.bprintf out "  %s = t%d;\n" (var p) i)
         params;
       Buffer.add_string out "  goto top;\n  }\n"
-  | Unreachable -> Buffer.add_string out "  return vx_unreachable();\n"
+  | Unreachable -> Buffer.add_string out "  return sr_unreachable();\n"
   | Dup (v, e) ->
-      Printf.bprintf out "  vx_dup(%s);\n" (var v);
+      Printf.bprintf out "  sr_dup(%s);\n" (var v);
       continue e
   | Drop (v, e) ->
-      Printf.bprintf out "  vx_drop(%s);\n" (var v);
+      Printf.bprintf out "  sr_drop(%s);\n" (var v);
       continue e
   | Drop_taken (v, taken, e) ->
       let c = var v in
       give_away out c taken
-        ~unique:(Printf.sprintf "  vx_free_cell(%s);\n" c)
+        ~unique:(Printf.sprintf "  sr_free_cell(%s);\n" c)
         ~shared:"";
       continue e
   | Free_token (v, e) ->
-      Printf.bprintf out "  vx_free_token(%s);\n" (var v);
+      Printf.bprintf out "  sr_free_token(%s);\n" (var v);
       continue e
 
 let rec locals acc = function
@@ -254,7 +254,7 @@ let fn ~settled ~lent ~returns ~linkage out (f : fn) =
   declare "double" (of_scalar Double scalars);
   declare "int64_t" (of_scalar Int64 scalars);
   let int64s = of_scalar Int64 (f.unboxed @ scalars) in
-  Buffer.add_string out "  VX_CHECK_STACK();\ntop:\n";
+  Buffer.add_string out "  SR_CHECK_STACK();\ntop:\n";
   expr out ~settled ~lent ~returns ~int64s ~params:(kinds f) ~join:None f.body;
   Buffer.add_string out "}\n\n"
 
@@ -288,7 +288,7 @@ let code_wrapper out (f : fn) =
       (fun i (_, kind) ->
         match kind with
         | Some s ->
-            Printf.bprintf out "  %s u%d = %s(a[%d]);\n  vx_drop(a[%d]);\n"
+            Printf.bprintf out "  %s u%d = %s(a[%d]);\n  sr_drop(a[%d]);\n"
               (c_type kind) i (Unbox.reader s) i i;
             Printf.sprintf "u%d" i
         | None -> Printf.sprintf "a[%d]" i)
@@ -349,29 +349,29 @@ let configuration out ~debug ~net (lowered : Lower.output) fns =
     Printf.bprintf out "/* Uses libcurl for Net: link with %s. */\n"
       (String.concat " " net_flags);
   Buffer.add_string out "#define _POSIX_C_SOURCE 200809L\n";
-  if net then Buffer.add_string out "#define VX_NET 1\n";
-  if debug then Buffer.add_string out "#define VX_DEBUG 1\n";
+  if net then Buffer.add_string out "#define SR_NET 1\n";
+  if debug then Buffer.add_string out "#define SR_DEBUG 1\n";
   let most =
     List.fold_left
       (fun acc (f : fn) ->
         max_arguments (max acc (List.length f.params)) f.body)
       (max 4 lowered.widest) fns
   in
-  Printf.bprintf out "#define VX_MAX_ARGS %d\n" most;
-  Printf.bprintf out "#define VX_CONSTANTS %d\n" (List.length lowered.constants);
+  Printf.bprintf out "#define SR_MAX_ARGS %d\n" most;
+  Printf.bprintf out "#define SR_CONSTANTS %d\n" (List.length lowered.constants);
   List.iter
     (fun (macro, name) ->
-      Printf.bprintf out "#define VX_TAG_%s %d\n" macro
+      Printf.bprintf out "#define SR_TAG_%s %d\n" macro
         (Option.value (Hashtbl.find_opt lowered.tags name) ~default:0))
     standard_tags;
   let configured =
-    "VX_MAX_ARGS" :: "VX_CONSTANTS"
-    :: List.map (fun (macro, _) -> "VX_TAG_" ^ macro) standard_tags
+    "SR_MAX_ARGS" :: "SR_CONSTANTS"
+    :: List.map (fun (macro, _) -> "SR_TAG_" ^ macro) standard_tags
   in
-  Printf.bprintf out "#define VX_CONFIG %s\n"
+  Printf.bprintf out "#define SR_CONFIG %s\n"
     (List.fold_left
-       (fun name macro -> Printf.sprintf "VX_JOIN(%s, %s)" name macro)
-       "vx_config" configured)
+       (fun name macro -> Printf.sprintf "SR_JOIN(%s, %s)" name macro)
+       "sr_config" configured)
 
 type program = {
   settled : string -> bool;
@@ -409,7 +409,7 @@ let body program ~linkage out fns statics =
       if f.form = Direct then
         Printf.bprintf out
           "static V %s_code(V self, V *a);\n\
-           %svx_closure %s_clo = {VX_STATIC(VX_CLOSURE), %s_code, %d};\n"
+           %ssr_closure %s_clo = {SR_STATIC(SR_CLOSURE), %s_code, %d};\n"
           f.name
           (linkage (Closure_of f.name))
           f.name f.name (List.length f.params))
@@ -435,14 +435,14 @@ let body program ~linkage out fns statics =
         "static V %s_value;\n\
          static int %s_state;\n\
          %sV caf_%s(void) {\n\
-        \  if (%s_state == 1) vx_constant_cycle(%s);\n\
+        \  if (%s_state == 1) sr_constant_cycle(%s);\n\
         \  if (%s_state == 0) {\n\
         \    %s_state = 1;\n\
         \    %s_value = %s;\n\
         \    %s_state = 2;\n\
-        \    vx_keep_constant(&%s_value);\n\
+        \    sr_keep_constant(&%s_value);\n\
         \  }\n\
-        \  vx_dup(%s_value);\n\
+        \  sr_dup(%s_value);\n\
         \  return %s_value;\n\
          }\n"
         c c (linkage (Getter c)) c c
@@ -452,15 +452,15 @@ let body program ~linkage out fns statics =
         c c c c)
     constants;
   List.iter (definition program ~linkage out) fns;
-  if Hashtbl.mem defined "vx_program" then
+  if Hashtbl.mem defined "sr_program" then
     Buffer.add_string out
-      "int main(int argc, char **argv) { return vx_main(argc, argv, \
-       vx_program); }\n"
+      "int main(int argc, char **argv) { return sr_main(argc, argv, \
+       sr_program); }\n"
 
 let source ~debug ~net (lowered : Lower.output) fns =
   let out = Buffer.create 65536 in
   configuration out ~debug ~net lowered fns;
-  Buffer.add_string out "#define VX_SINGLE_UNIT 1\n";
+  Buffer.add_string out "#define SR_SINGLE_UNIT 1\n";
   Buffer.add_string out Runtime_source.header;
   Buffer.add_string out Runtime_source.owner;
   if net then (
@@ -510,7 +510,7 @@ let units ~debug ~net ~count (lowered : Lower.output) fns =
     | Partition.Function g ->
         Printf.bprintf out "%s;\n"
           (signature ~linkage:"" (Hashtbl.find fn_named g))
-    | Closure_of g -> Printf.bprintf out "extern vx_closure %s_clo;\n" g
+    | Closure_of g -> Printf.bprintf out "extern sr_closure %s_clo;\n" g
     | Getter c -> Printf.bprintf out "V caf_%s(void);\n" c
     | Object s ->
         let s = Hashtbl.find static_named s in
@@ -562,7 +562,7 @@ let c_units ~debug ~count modules ~main =
 
 let own (lowered : Lower.output) fns =
   List.filteri
-    (fun i (f : Ir.fn) -> i < lowered.own || f.name = "vx_program")
+    (fun i (f : Ir.fn) -> i < lowered.own || f.name = "sr_program")
     fns
 
 let ir_program modules ~main =

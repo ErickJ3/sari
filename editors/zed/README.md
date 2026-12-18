@@ -1,8 +1,8 @@
-# Voxi for Zed
+# Sari for Zed
 
-Syntax highlighting and the Voxi language server for `.voxi` files in
+Syntax highlighting and the Sari language server for `.sari` files in
 [Zed](https://zed.dev). The grammar lives next door in
-`editors/tree-sitter-voxi`.
+`editors/tree-sitter-sari`.
 
 ## Install
 
@@ -14,17 +14,17 @@ network. Zed needs `rustup` for the Rust part.
 Zed fetches the grammar from git, at the commit named in `extension.toml`:
 
 ```toml
-[grammars.voxi]
+[grammars.sari]
 repository = "https://github.com/ErickJ3/voxi"
-rev = "<commit that contains editors/tree-sitter-voxi>"
-path = "editors/tree-sitter-voxi"
+rev = "<commit that contains editors/tree-sitter-sari>"
+path = "editors/tree-sitter-sari"
 ```
 
 To try a grammar change before pushing it, point `repository` at your clone
 and `rev` at a local commit:
 
 ```toml
-repository = "file:///path/to/voxi"
+repository = "file:///path/to/sari"
 rev = "<local commit>"
 ```
 
@@ -32,11 +32,11 @@ Then run `zed: rebuild dev extension`, or reinstall it.
 
 ## Language server
 
-The extension starts `voxi lsp` from the `PATH` Zed sees in the project. It
+The extension starts `sari lsp` from the `PATH` Zed sees in the project. It
 gives diagnostics, hover, go to definition, completion and formatting
 (`editor: format`).
 
-Put `voxi` on `PATH` in one of two ways, from the repository root:
+Put `sari` on `PATH` in one of two ways, from the repository root:
 
 ```sh
 dune build && dune install
@@ -48,10 +48,10 @@ installs it into the current opam switch, whose `bin` is on `PATH` once
 project directory:
 
 ```sh
-export PATH="/path/to/voxi/_build/install/default/bin:$PATH"
+export PATH="/path/to/sari/_build/install/default/bin:$PATH"
 ```
 
-If `voxi` is missing, Zed shows "voxi is not on PATH" in the language server
+If `sari` is missing, Zed shows "sari is not on PATH" in the language server
 log. Restart the server with `editor: restart language server` after fixing
 `PATH`.
 
@@ -66,7 +66,7 @@ editors/check-grammar.sh
 ```
 
 It regenerates `src/`, fails if the committed `src/` is stale, and parses every
-`.voxi` file under `examples/`, `std/` and `test/conformance/`, failing on any
+`.sari` file under `examples/`, `std/` and `test/conformance/`, failing on any
 syntax error. It also fails if the grammar at the `rev` in `extension.toml` is
 not the one in the repository, or if a Neovim query differs from the Zed query
 of the same name. It needs the `tree-sitter` CLI.

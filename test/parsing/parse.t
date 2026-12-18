@@ -1,11 +1,11 @@
-`voxi parse` prints the tree of a file.
+`sari parse` prints the tree of a file.
 
-  $ cat > hello.voxi <<'EOF'
+  $ cat > hello.sari <<'EOF'
   > greet : Console => Text -> ()
   > greet name = Console.print "hello {name}\n"
   > test "greeting" = greet "x" == ()
   > EOF
-  $ voxi parse hello.voxi
+  $ sari parse hello.sari
   (file
     (signature greet (context Console) (-> Text ()))
     (= (greet name) (Console.print (text "hello " name "\n")))
@@ -14,24 +14,24 @@
 Errors go to stderr as FILE:LINE:COLUMN, every one of them, and the tree of
 what could be read is still printed.
 
-  $ cat > broken.voxi <<'EOF'
+  $ cat > broken.sari <<'EOF'
   > type T = A |
   > f x = x == 1 == 2
   > g = "{1 +}"
   > h x = x + 1
   > EOF
-  $ voxi parse broken.voxi
+  $ sari parse broken.sari
   (file (= g "") (= (h x) (+ x 1)))
-  broken.voxi:1:13: expected a variant, found end of line
-  broken.voxi:2:14: comparisons do not chain
-  broken.voxi:3:10: expected an expression, found '}'
+  broken.sari:1:13: expected a variant, found end of line
+  broken.sari:2:14: comparisons do not chain
+  broken.sari:3:10: expected an expression, found '}'
   [1]
 
 The readings that need lookahead or reinterpretation: a context before `=>`,
 qualified names, a statement turned into a pattern binding or an equation, an
 update that takes the comma, and a `.` that does not touch the token before it.
 
-  $ cat > notes.voxi <<'EOF'
+  $ cat > notes.sari <<'EOF'
   > use Http.Client as Client
   > 
   > f : Http.Session, Ord a => a -> Http.Response
@@ -44,7 +44,7 @@ update that takes the comma, and a `.` that does not touch the token before it.
   >   List.map (.status) (xs
   >     .name)
   > EOF
-  $ voxi parse notes.voxi
+  $ sari parse notes.sari
   (file
     (use Http.Client as Client)
     (signature f (context Http.Session (Ord a)) (-> a Http.Response))
@@ -61,7 +61,7 @@ than operators, `>>` and `<<` are left-associative, `++` and `->` associate to
 the right, `not` covers a whole comparison, and `with` updates the result of a
 pipeline. Wildcards in a statement head stay patterns.
 
-  $ cat > precedence.voxi <<'EOF'
+  $ cat > precedence.sari <<'EOF'
   > f : (a -> b) -> List a -> List b
   > f x =
   >   a = try parse x + try parse y
@@ -73,7 +73,7 @@ pipeline. Wildcards in a statement head stay patterns.
   >   go _ [_, y] = y
   >   a
   > EOF
-  $ voxi parse precedence.voxi
+  $ sari parse precedence.sari
   (file
     (signature f (-> (-> a b) (-> (List a) (List b))))
     (= (f x)
@@ -91,7 +91,7 @@ A class method keeps its default equations under its signature, and an
 instance takes a qualified or parenthesized type. An instance may have no
 equations.
 
-  $ cat > classes.voxi <<'EOF'
+  $ cat > classes.sari <<'EOF'
   > class Show a
   >   show : a -> Text
   >   debug : a -> Text
@@ -107,7 +107,7 @@ equations.
   > 
   > instance Show Int
   > EOF
-  $ voxi parse classes.voxi
+  $ sari parse classes.sari
   (file
     (class Show a
       (method (signature show (-> a Text)))
@@ -123,7 +123,7 @@ equations.
 The fixes for a block whose last statement is not an expression, `_` outside a
 pattern, and a `use` after a broken declaration.
 
-  $ cat > rejected.voxi <<'EOF'
+  $ cat > rejected.sari <<'EOF'
   > f =
   >   y = "{1 +}"
   >   z = 2
@@ -132,21 +132,21 @@ pattern, and a `use` after a broken declaration.
   > h = )
   > use Net
   > EOF
-  $ voxi parse rejected.voxi
+  $ sari parse rejected.sari
   (file (= f (block (let y "") (let z 2))) (= g _))
-  rejected.voxi:2:12: expected an expression, found '}'
-  rejected.voxi:3:3: a block must end with an expression
-  rejected.voxi:4:1: '_' can only be a pattern
-  rejected.voxi:5:5: '_' can only be a pattern
-  rejected.voxi:6:5: expected an expression, found ')'
-  rejected.voxi:7:1: a use must come before every declaration
+  rejected.sari:2:12: expected an expression, found '}'
+  rejected.sari:3:3: a block must end with an expression
+  rejected.sari:4:1: '_' can only be a pattern
+  rejected.sari:5:5: '_' can only be a pattern
+  rejected.sari:6:5: expected an expression, found ')'
+  rejected.sari:7:1: a use must come before every declaration
   [1]
 
 A list with a bar after its items has those items in front of the list after
 the bar, in a pattern, in an expression and in a local equation, which is
 read as an expression first.
 
-  $ cat > cons.voxi <<'EOF'
+  $ cat > cons.sari <<'EOF'
   > f [x | xs] = [x, x | xs]
   > g [a, b | [c]] = [a | g [b, c]]
   > h =
@@ -154,7 +154,7 @@ read as an expression first.
   >   [y | ys] = go [1 | []]
   >   y
   > EOF
-  $ voxi parse cons.voxi
+  $ sari parse cons.sari
   (file
     (= (f (list x | xs)) (list x x | xs))
     (= (g (list a b | (list c))) (list a | (g (list b c))))
@@ -167,26 +167,26 @@ read as an expression first.
 A type with no definition parses. The checker accepts it only in a standard
 module.
 
-  $ cat > primitive.voxi <<'EOF'
+  $ cat > primitive.sari <<'EOF'
   > type Int
   > type List a
   > EOF
-  $ voxi parse primitive.voxi
+  $ sari parse primitive.sari
   (file (type Int) (type (List a)))
 
 Source files must be UTF-8. Malformed bytes in a text literal, a comment or
 between tokens are reported where they start, and lexing goes on.
 
-  $ printf 'a = "caf\xc3\xa9 \xe2\x82\xac \xf0\x9f\x98\x80" -- \xf0\x9f\x98\x80\nb = "\xc0\xaf"\nc = 1 -- \xed\xa0\x80\nd = \xff 2\n' > bytes.voxi
-  $ voxi lex bytes.voxi > /dev/null
-  bytes.voxi:2:6: invalid UTF-8
-  bytes.voxi:3:10: invalid UTF-8
-  bytes.voxi:4:5: invalid UTF-8
+  $ printf 'a = "caf\xc3\xa9 \xe2\x82\xac \xf0\x9f\x98\x80" -- \xf0\x9f\x98\x80\nb = "\xc0\xaf"\nc = 1 -- \xed\xa0\x80\nd = \xff 2\n' > bytes.sari
+  $ sari lex bytes.sari > /dev/null
+  bytes.sari:2:6: invalid UTF-8
+  bytes.sari:3:10: invalid UTF-8
+  bytes.sari:4:5: invalid UTF-8
   [1]
 
 An invalid byte inside an interpolation is reported once.
 
-  $ printf 'a = "{\xff 1}"\n' > interpolated.voxi
-  $ voxi parse interpolated.voxi > /dev/null
-  interpolated.voxi:1:7: invalid UTF-8
+  $ printf 'a = "{\xff 1}"\n' > interpolated.sari
+  $ sari parse interpolated.sari > /dev/null
+  interpolated.sari:1:7: invalid UTF-8
   [1]

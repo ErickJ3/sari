@@ -9,7 +9,7 @@ const operators = [
 ];
 
 module.exports = grammar({
-  name: 'voxi',
+  name: 'sari',
 
   word: $ => $.identifier,
 

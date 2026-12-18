@@ -363,7 +363,7 @@ let output_text text =
   in
   copy 0
 
-(* [voxi run] ignores SIGPIPE so that [Stdout.write] sees EPIPE.
+(* [sari run] ignores SIGPIPE so that [Stdout.write] sees EPIPE.
    [Console.print] cannot return it, so it dies as the signal would have. *)
 let console () =
   [
@@ -419,7 +419,7 @@ let clock () =
           duration (Int (Int64.of_float (Unix.gettimeofday () *. 1000.)))) );
   ]
 
-external monotonic_millis : unit -> int = "voxi_monotonic_millis" [@@noalloc]
+external monotonic_millis : unit -> int = "sari_monotonic_millis" [@@noalloc]
 
 let timer () =
   let duration = unary "Clock.Duration" in
@@ -451,12 +451,12 @@ let env () =
 (* One GET through runtime/http.c, the client native programs use. *)
 type http = Response of int * string | Timeout | Refused of string
 
-external http_get : string -> http = "voxi_http_get"
+external http_get : string -> http = "sari_http_get"
 
 (* The GETs of the URLs through runtime/http.c, at most [limit] at a time;
    a negative [deadline] in milliseconds means none. *)
 external http_get_all : string array -> int -> int -> http array
-  = "voxi_http_get_all"
+  = "sari_http_get_all"
 
 (* The Net.get result of an [http]. *)
 let net_result () =
@@ -535,7 +535,7 @@ type process =
   | Not_started of start_problem
   | No_directory of start_problem
 
-external run_process : command -> process = "voxi_process_run"
+external run_process : command -> process = "sari_process_run"
 
 let process () =
   let finished = std "Process.Finished" 5 in

@@ -1,7 +1,7 @@
 (lang dune 3.16)
 
-(name voxi)
+(name sari)
 
 (package
- (name voxi)
+ (name sari)
  (allow_empty))

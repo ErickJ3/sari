@@ -10,7 +10,7 @@
 (rule
  (target std_modules.ml)
  (deps
-  (glob_files_rec *.voxi))
+  (glob_files_rec *.sari))
  (action
   (with-stdout-to
    %{target}

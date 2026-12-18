@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Voxi's Int wraps, so every product and sum that may overflow is done in
+/* Sari's Int wraps, so every product and sum that may overflow is done in
    uint64_t and read back as int64_t. */
 
 static int64_t wrap(uint64_t x) { return (int64_t)x; }

@@ -1,13 +1,13 @@
 (cram
  (applies_to conformance conformance_release conformance_split)
  (deps
-  %{bin:voxi}
+  %{bin:sari}
   (source_tree conformance)))
 
 (rule
  (alias sanitize)
  (deps
-  %{bin:voxi}
+  %{bin:sari}
   (source_tree conformance))
  (action
   (setenv
@@ -17,62 +17,62 @@
    (setenv
     ASAN_OPTIONS
     detect_leaks=0
-    (system "VOXI=\"$PWD/%{bin:voxi}\" sh conformance/run.sh sh native.sh")))))
+    (system "SARI=\"$PWD/%{bin:sari}\" sh conformance/run.sh sh native.sh")))))
 
 (cram
  (applies_to help)
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))
 
 (cram
  (applies_to http)
  (deps
-  %{bin:voxi}
-  %{project_root}/examples/links.voxi
-  %{project_root}/examples/links_batch.voxi
+  %{bin:sari}
+  %{project_root}/examples/links.sari
+  %{project_root}/examples/links_batch.sari
   (source_tree %{project_root}/examples/stock)
   (source_tree %{project_root}/packages/json)))
 
 (cram
  (applies_to init)
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))
 
 (cram
  (applies_to json)
  (deps
-  %{bin:voxi}
+  %{bin:sari}
   (source_tree %{project_root}/packages/json)))
 
 (cram
  (applies_to doc)
  (deps
-  %{bin:voxi}
+  %{bin:sari}
   (source_tree %{project_root}/packages/json)))
 
 (cram
  (applies_to guide)
  (deps
-  %{bin:voxi}
+  %{bin:sari}
   guide.sh
   %{project_root}/GUIDE.md
-  %{project_root}/examples/links.voxi))
+  %{project_root}/examples/links.sari))
 
 (cram
  (applies_to names)
  (enabled_if
   (= %{system} linux))
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))
 
 (cram
  (applies_to blobs)
- (deps %{bin:voxi} %{project_root}/examples/copy.voxi))
+ (deps %{bin:sari} %{project_root}/examples/copy.sari))
 
 (cram
  (applies_to process)
- (deps %{bin:voxi}))
+ (deps %{bin:sari}))
 
 (cram
  (applies_to check)
  (deps
-  %{bin:voxi}
-  %{project_root}/examples/check.voxi
+  %{bin:sari}
+  %{project_root}/examples/check.sari
   %{project_root}/examples/check-helper.sh))

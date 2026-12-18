@@ -33,7 +33,7 @@ type program = {
   instances : (string, string * string) Hashtbl.t;
   (* The C literal of each static Float and Int, by its atom. *)
   literals : (string, string) Hashtbl.t;
-  (* The Voxi name, implicits, type and clauses of each top-level function
+  (* The Sari name, implicits, type and clauses of each top-level function
      with a context, by its C name. *)
   generics :
     (string, string * string list * Types.t * Typed.clause list) Hashtbl.t;
@@ -48,34 +48,34 @@ type program = {
 
 let primitives =
   [
-    ("List.map", ("vx_list_map", 2, false));
-    ("List.map_together", ("vx_list_map", 2, false));
-    ("List.each", ("vx_list_each", 2, false));
-    ("List.fold", ("vx_list_fold", 3, false));
-    ("List.find", ("vx_list_find", 2, false));
-    ("List.drop", ("vx_list_drop", 2, false));
-    ("Text.Parse.int", ("vx_parse_int", 1, true));
-    ("Text.Parse.float", ("vx_parse_float", 1, true));
-    ("Float.from_int", ("vx_float_from_int", 1, true));
-    ("Text.byte_length", ("vx_text_byte_length", 1, true));
-    ("Text.byte_at", ("vx_text_byte_at", 2, true));
-    ("Text.length", ("vx_text_length", 1, true));
-    ("Text.fold", ("vx_text_fold", 3, false));
-    ("Text.from_scalar", ("vx_text_from_scalar", 1, true));
-    ("Text.slice", ("vx_text_slice", 3, true));
-    ("Text.byte_slice", ("vx_text_byte_slice", 3, true));
-    ("Text.lines", ("vx_text_lines", 1, true));
-    ("Text.split_once", ("vx_text_split_once", 2, true));
-    ("Text.trim", ("vx_text_trim", 1, true));
-    ("Text.join", ("vx_text_join", 2, true));
-    ("Bytes.length", ("vx_text_byte_length", 1, true));
-    ("Bytes.get", ("vx_text_byte_at", 2, true));
-    ("Bytes.slice", ("vx_bytes_slice", 3, true));
-    ("Bytes.from_list", ("vx_bytes_from_list", 1, true));
-    ("Bytes.to_list", ("vx_bytes_to_list", 1, true));
-    ("Bytes.from_text", ("vx_bytes_from_text", 1, true));
-    ("Bytes.concat", ("vx_bytes_concat", 1, true));
-    ("Bytes.to_text", ("vx_bytes_to_text", 1, true));
+    ("List.map", ("sr_list_map", 2, false));
+    ("List.map_together", ("sr_list_map", 2, false));
+    ("List.each", ("sr_list_each", 2, false));
+    ("List.fold", ("sr_list_fold", 3, false));
+    ("List.find", ("sr_list_find", 2, false));
+    ("List.drop", ("sr_list_drop", 2, false));
+    ("Text.Parse.int", ("sr_parse_int", 1, true));
+    ("Text.Parse.float", ("sr_parse_float", 1, true));
+    ("Float.from_int", ("sr_float_from_int", 1, true));
+    ("Text.byte_length", ("sr_text_byte_length", 1, true));
+    ("Text.byte_at", ("sr_text_byte_at", 2, true));
+    ("Text.length", ("sr_text_length", 1, true));
+    ("Text.fold", ("sr_text_fold", 3, false));
+    ("Text.from_scalar", ("sr_text_from_scalar", 1, true));
+    ("Text.slice", ("sr_text_slice", 3, true));
+    ("Text.byte_slice", ("sr_text_byte_slice", 3, true));
+    ("Text.lines", ("sr_text_lines", 1, true));
+    ("Text.split_once", ("sr_text_split_once", 2, true));
+    ("Text.trim", ("sr_text_trim", 1, true));
+    ("Text.join", ("sr_text_join", 2, true));
+    ("Bytes.length", ("sr_text_byte_length", 1, true));
+    ("Bytes.get", ("sr_text_byte_at", 2, true));
+    ("Bytes.slice", ("sr_bytes_slice", 3, true));
+    ("Bytes.from_list", ("sr_bytes_from_list", 1, true));
+    ("Bytes.to_list", ("sr_bytes_to_list", 1, true));
+    ("Bytes.from_text", ("sr_bytes_from_text", 1, true));
+    ("Bytes.concat", ("sr_bytes_concat", 1, true));
+    ("Bytes.to_text", ("sr_bytes_to_text", 1, true));
   ]
 
 let method_primitives =
@@ -90,58 +90,58 @@ let method_primitives =
         ("remainder", "rem");
       ]
   in
-  num "Prelude.Int" "vx_int_"
-  @ num "Prelude.Float" "vx_float_"
+  num "Prelude.Int" "sr_int_"
+  @ num "Prelude.Float" "sr_float_"
   @ [
-      (("Prelude.Ord", "Prelude.Int", "compare"), ("vx_int_compare", 2, true));
+      (("Prelude.Ord", "Prelude.Int", "compare"), ("sr_int_compare", 2, true));
       ( ("Prelude.Ord", "Prelude.Float", "compare"),
-        ("vx_float_compare", 2, true) );
-      (("Prelude.Ord", "Prelude.Text", "compare"), ("vx_text_compare", 2, true));
+        ("sr_float_compare", 2, true) );
+      (("Prelude.Ord", "Prelude.Text", "compare"), ("sr_text_compare", 2, true));
       ( ("Prelude.Append", "Prelude.Text", "append"),
-        ("vx_text_append", 2, false) );
-      (("Prelude.Ord", "Bytes.Bytes", "compare"), ("vx_text_compare", 2, true));
-      (("Prelude.Append", "Bytes.Bytes", "append"), ("vx_text_append", 2, false));
-      (("Prelude.Show", "Bytes.Bytes", "show"), ("vx_show_bytes", 1, true));
+        ("sr_text_append", 2, false) );
+      (("Prelude.Ord", "Bytes.Bytes", "compare"), ("sr_text_compare", 2, true));
+      (("Prelude.Append", "Bytes.Bytes", "append"), ("sr_text_append", 2, false));
+      (("Prelude.Show", "Bytes.Bytes", "show"), ("sr_show_bytes", 1, true));
       ( ("Prelude.Append", "Prelude.List", "append"),
-        ("vx_list_append", 2, false) );
-      (("Prelude.Show", "Prelude.Int", "show"), ("vx_show_int", 1, true));
-      (("Prelude.Show", "Prelude.Float", "show"), ("vx_show_float", 1, true));
+        ("sr_list_append", 2, false) );
+      (("Prelude.Show", "Prelude.Int", "show"), ("sr_show_int", 1, true));
+      (("Prelude.Show", "Prelude.Float", "show"), ("sr_show_float", 1, true));
     ]
 
 (* The real handlers, which [main] receives for the capabilities its
    context names. *)
 let handlers =
   [
-    ("Console.Console", [ ("print", ("vx_console_print", 1)) ]);
-    ("Clock.Clock", [ ("now", ("vx_clock_now", 1)) ]);
+    ("Console.Console", [ ("print", ("sr_console_print", 1)) ]);
+    ("Clock.Clock", [ ("now", ("sr_clock_now", 1)) ]);
     ( "Timer.Timer",
-      [ ("elapsed", ("vx_timer_elapsed", 1)); ("sleep", ("vx_timer_sleep", 1)) ]
+      [ ("elapsed", ("sr_timer_elapsed", 1)); ("sleep", ("sr_timer_sleep", 1)) ]
     );
-    ("Env.Env", [ ("get", ("vx_env_get", 1)) ]);
-    ("Net.Net", [ ("get", ("vx_net_get", 1)) ]);
-    ("Fetch.Fetch", [ ("get_all", ("vx_fetch_get_all", 3)) ]);
+    ("Env.Env", [ ("get", ("sr_env_get", 1)) ]);
+    ("Net.Net", [ ("get", ("sr_net_get", 1)) ]);
+    ("Fetch.Fetch", [ ("get_all", ("sr_fetch_get_all", 3)) ]);
     ( "Files.Files",
-      [ ("read", ("vx_files_read", 1)); ("write", ("vx_files_write", 2)) ] );
+      [ ("read", ("sr_files_read", 1)); ("write", ("sr_files_write", 2)) ] );
     ( "Dirs.Dirs",
       [
-        ("current", ("vx_dirs_current", 1));
-        ("entries", ("vx_dirs_entries", 1));
-        ("kind", ("vx_dirs_kind", 1));
-        ("create", ("vx_dirs_create", 1));
+        ("current", ("sr_dirs_current", 1));
+        ("entries", ("sr_dirs_entries", 1));
+        ("kind", ("sr_dirs_kind", 1));
+        ("create", ("sr_dirs_create", 1));
       ] );
     ( "Blobs.Blobs",
       [
-        ("read", ("vx_blobs_read", 1));
-        ("write", ("vx_files_write", 2));
-        ("fold", ("vx_blobs_fold", 4));
-        ("replace", ("vx_blobs_replace", 2));
+        ("read", ("sr_blobs_read", 1));
+        ("write", ("sr_files_write", 2));
+        ("fold", ("sr_blobs_fold", 4));
+        ("replace", ("sr_blobs_replace", 2));
       ] );
-    ("Process.Process", [ ("run", ("vx_process_run_command", 1)) ]);
-    ("Stdin.Stdin", [ ("line", ("vx_stdin_line", 1)) ]);
+    ("Process.Process", [ ("run", ("sr_process_run_command", 1)) ]);
+    ("Stdin.Stdin", [ ("line", ("sr_stdin_line", 1)) ]);
     ( "Stdout.Stdout",
-      [ ("write", ("vx_stdout_write", 1)); ("flush", ("vx_stdout_flush", 1)) ]
+      [ ("write", ("sr_stdout_write", 1)); ("flush", ("sr_stdout_flush", 1)) ]
     );
-    ("Stderr.Stderr", [ ("write", ("vx_stderr_write", 1)) ]);
+    ("Stderr.Stderr", [ ("write", ("sr_stderr_write", 1)) ]);
   ]
 
 let fresh p =
@@ -194,13 +194,13 @@ let int_atom p n =
     if
       Int64.compare n (Int64.shift_left 1L 62) < 0
       && Int64.compare n (Int64.neg (Int64.shift_left 1L 62)) >= 0
-    then Printf.sprintf "VX_INT_IMM(%s)" literal
+    then Printf.sprintf "SR_INT_IMM(%s)" literal
     else
       static p
         ("int:" ^ Int64.to_string n)
         (fun () ->
-          define p "vx_boxed_int" (new_name p "int" "")
-            (Printf.sprintf "{VX_STATIC(VX_BOXED_INT), %s}" literal))
+          define p "sr_boxed_int" (new_name p "int" "")
+            (Printf.sprintf "{SR_STATIC(SR_BOXED_INT), %s}" literal))
   in
   Hashtbl.replace p.literals atom literal;
   Static atom
@@ -217,8 +217,8 @@ let float_atom p x =
            else Printf.sprintf "%h" x
          in
          let atom =
-           define p "vx_float" (new_name p "float" "")
-             (Printf.sprintf "{VX_STATIC(VX_FLOAT), %s}" literal)
+           define p "sr_float" (new_name p "float" "")
+             (Printf.sprintf "{SR_STATIC(SR_FLOAT), %s}" literal)
          in
          Hashtbl.replace p.literals atom literal;
          atom))
@@ -226,8 +226,8 @@ let float_atom p x =
 let text_atom p s =
   Static
     (static p ("text:" ^ s) (fun () ->
-         define p "vx_text" (new_name p "text" "")
-           (Printf.sprintf "{VX_STATIC(VX_TEXT), %d, %s}" (String.length s)
+         define p "sr_text" (new_name p "text" "")
+           (Printf.sprintf "{SR_STATIC(SR_TEXT), %d, %s}" (String.length s)
               (c_string s))))
 
 let static_closure p key arity code =
@@ -237,8 +237,8 @@ let static_closure p key arity code =
         ~code:
           (Printf.sprintf
              "static V %s_code(V self, V *a) {\n  (void)self;\n%s}\n" name code)
-        "vx_closure" name
-        (Printf.sprintf "{VX_STATIC(VX_CLOSURE), %s_code, %d}" name arity))
+        "sr_closure" name
+        (Printf.sprintf "{SR_STATIC(SR_CLOSURE), %s_code, %d}" name arity))
 
 let arguments count = List.init count (Printf.sprintf "a[%d]")
 
@@ -247,7 +247,7 @@ let primitive_closure p c arity borrows =
   let drops =
     if borrows then
       String.concat ""
-        (List.map (Printf.sprintf "  vx_drop(%s);\n") (arguments arity))
+        (List.map (Printf.sprintf "  sr_drop(%s);\n") (arguments arity))
     else ""
   in
   static_closure p ("primitive:" ^ c) arity
@@ -257,25 +257,25 @@ let constructor_closure p tag arity =
   static_closure p
     (Printf.sprintf "constructor:%d:%d" tag arity)
     arity
-    (Printf.sprintf "  V c = vx_con(0, %d, %d);\n%s  return c;\n" tag arity
+    (Printf.sprintf "  V c = sr_con(0, %d, %d);\n%s  return c;\n" tag arity
        (String.concat ""
-          (List.mapi (Printf.sprintf "  VX_F(c, %d) = %s;\n") (arguments arity))))
+          (List.mapi (Printf.sprintf "  SR_F(c, %d) = %s;\n") (arguments arity))))
 
 let field_closure p index =
   static_closure p
     (Printf.sprintf "field:%d" index)
     1
     (Printf.sprintf
-       "  V x = VX_F(a[0], %d);\n  vx_dup(x);\n  vx_drop(a[0]);\n  return x;\n"
+       "  V x = SR_F(a[0], %d);\n  sr_dup(x);\n  sr_drop(a[0]);\n  return x;\n"
        index)
 
 let static_object p key fields =
   static p key (fun () ->
       define p ~names:fields
-        (Printf.sprintf "struct { vx_header h; V f[%d]; }"
+        (Printf.sprintf "struct { sr_header h; V f[%d]; }"
            (max 1 (List.length fields)))
         (new_name p "object" key)
-        (Printf.sprintf "{VX_STATIC(VX_CON), {%s}}"
+        (Printf.sprintf "{SR_STATIC(SR_CON), {%s}}"
            (String.concat ", " (if fields = [] then [ "0" ] else fields))))
 
 let short name =
@@ -283,7 +283,7 @@ let short name =
   | Some i -> String.sub name (i + 1) (String.length name - i - 1)
   | None -> name
 
-let enum tag = Printf.sprintf "VX_ENUM(%d)" tag
+let enum tag = Printf.sprintf "SR_ENUM(%d)" tag
 let tag_test p name = Tag (Hashtbl.find p.tags name, Hashtbl.find p.shapes name)
 let true_tag p = Hashtbl.find p.tags "Prelude.True"
 let false_tag p = Hashtbl.find p.tags "Prelude.False"

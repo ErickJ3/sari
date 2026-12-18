@@ -1,21 +1,21 @@
-`voxi init NAME` creates package NAME in a new directory NAME: a manifest and
+`sari init NAME` creates package NAME in a new directory NAME: a manifest and
 a main module with an entry point and a test.
 
-  $ voxi init Shop
+  $ sari init Shop
   $ ls Shop
-  main.voxi
-  voxi.pkg
-  $ cat Shop/voxi.pkg
+  main.sari
+  sari.pkg
+  $ cat Shop/sari.pkg
   package Shop
   $ cd Shop
-  $ voxi check main.voxi
-  $ voxi run main.voxi
+  $ sari check main.sari
+  $ sari run main.sari
   Hello from Shop!
-  $ voxi test main.voxi
+  $ sari test main.sari
   ok greeting names the package
   1 passed, 0 failed
-  $ voxi fmt --check main.voxi
-  $ voxi build main.voxi
+  $ sari fmt --check main.sari
+  $ sari build main.sari
   $ ./main
   Hello from Shop!
   $ cd ..
@@ -23,37 +23,37 @@ a main module with an entry point and a test.
 It never overwrites: an existing directory or file named NAME stops it before
 it writes anything.
 
-  $ voxi init Shop
-  voxi: Shop already exists
+  $ sari init Shop
+  sari: Shop already exists
   [1]
   $ ls Shop
   main
-  main.voxi
-  voxi.pkg
+  main.sari
+  sari.pkg
   $ touch Cart
-  $ voxi init Cart
-  voxi: Cart already exists
+  $ sari init Cart
+  sari: Cart already exists
   [1]
   $ ln -s nowhere Dangling
-  $ voxi init Dangling
-  voxi: Dangling already exists
+  $ sari init Dangling
+  sari: Dangling already exists
   [1]
   $ ls -l Cart | cut -c1
   -
 
 NAME must be a package name the manifest accepts.
 
-  $ voxi init shop
-  voxi: "shop" is not a package name: it starts with an upper-case letter and holds only letters, digits and _
+  $ sari init shop
+  sari: "shop" is not a package name: it starts with an upper-case letter and holds only letters, digits and _
   [1]
-  $ voxi init .
-  voxi: "." is not a package name: it starts with an upper-case letter and holds only letters, digits and _
+  $ sari init .
+  sari: "." is not a package name: it starts with an upper-case letter and holds only letters, digits and _
   [1]
-  $ voxi init Shop/Cart
-  voxi: "Shop/Cart" is not a package name: it starts with an upper-case letter and holds only letters, digits and _
+  $ sari init Shop/Cart
+  sari: "Shop/Cart" is not a package name: it starts with an upper-case letter and holds only letters, digits and _
   [1]
-  $ voxi init Text
-  voxi: Text is a standard module
+  $ sari init Text
+  sari: Text is a standard module
   [1]
   $ ls
   Cart

@@ -1,8 +1,8 @@
-`voxi fmt` prints the canonical layout of a file. Comments stay with their
+`sari fmt` prints the canonical layout of a file. Comments stay with their
 declaration or statement, and one blank line is kept wherever the source had
 at least one.
 
-  $ cat > messy.voxi <<'EOF'
+  $ cat > messy.sari <<'EOF'
   > -- Reports which links are alive.
   > use Net,Clock
   > 
@@ -16,8 +16,8 @@ at least one.
   >   if count reports > 0 then Console.print "{count reports} alive" else Console.print "\{none}"
   >   -- done
   > EOF
-  $ voxi fmt messy.voxi > formatted.voxi
-  $ cat formatted.voxi
+  $ sari fmt messy.sari > formatted.sari
+  $ cat formatted.sari
   -- Reports which links are alive.
   use Net, Clock
   
@@ -37,14 +37,14 @@ at least one.
 
 Formatting is idempotent, and `--check` passes on formatted files silently.
 
-  $ voxi fmt formatted.voxi | diff formatted.voxi -
-  $ voxi fmt --check formatted.voxi
+  $ sari fmt formatted.sari | diff formatted.sari -
+  $ sari fmt --check formatted.sari
 
 Signatures fit through column 80. The next column forces a break before
 `=>`. If the context itself overflows, each continuation starts with a
 comma. Inside a class the two spaces of indentation count toward the limit.
 
-  $ cat > contexts.voxi <<'EOF'
+  $ cat > contexts.sari <<'EOF'
   > check : Net
   >   , Timer
   >   => Text -> Report
@@ -56,8 +56,8 @@ comma. Inside a class the two spaces of indentation count toward the limit.
   > class Example a
   >   dispatch : Ord a, Net, Timer, Files, Env, Process, Stdin, Stdout, Stderr, Show a, Fetch, Blobs => List a -> Text
   > EOF
-  $ voxi fmt --write contexts.voxi
-  $ cat contexts.voxi
+  $ sari fmt --write contexts.sari
+  $ cat contexts.sari
   check : Net, Timer => Text -> Report
   batch : Fetch, Console => Text -> Int -> Maybe Clock.Duration -> List Text -> ()
   batch2 : Fetch, Console
@@ -71,20 +71,20 @@ comma. Inside a class the two spaces of indentation count toward the limit.
     dispatch : Ord a, Net, Timer, Files, Env, Process, Stdin, Stdout, Stderr
       , Show a, Fetch, Blobs
       => List a -> Text
-  $ voxi fmt --check contexts.voxi
+  $ sari fmt --check contexts.sari
 
 `--check` fails on a file that is not formatted.
 
-  $ voxi fmt --check messy.voxi
-  messy.voxi: not formatted, run voxi fmt --write
+  $ sari fmt --check messy.sari
+  messy.sari: not formatted, run sari fmt --write
   [1]
 
 A file with errors is refused and nothing is printed on stdout.
 
-  $ cat > broken.voxi <<'EOF'
+  $ cat > broken.sari <<'EOF'
   > f x = x == 1 == 2
   > g = 1
   > EOF
-  $ voxi fmt broken.voxi
-  broken.voxi:1:14: comparisons do not chain
+  $ sari fmt broken.sari
+  broken.sari:1:14: comparisons do not chain
   [1]

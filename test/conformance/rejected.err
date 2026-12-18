@@ -1,2 +1,2 @@
-rejected.voxi:2:24: expected Text, found Int
-<std>/Console.voxi:4:11: note: Console.print declares this parameter type
+rejected.sari:2:24: expected Text, found Int
+<std>/Console.sari:4:11: note: Console.print declares this parameter type

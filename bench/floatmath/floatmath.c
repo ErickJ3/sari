@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Voxi rounds every Float operation on its own; a fused multiply-add would
+/* Sari rounds every Float operation on its own; a fused multiply-add would
    change escape counts. */
 #pragma STDC FP_CONTRACT OFF
 

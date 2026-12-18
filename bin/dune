@@ -1,6 +1,6 @@
 (executable
  (name main)
- (public_name voxi)
+ (public_name sari)
  (libraries
   parsing
   naming

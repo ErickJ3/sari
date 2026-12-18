@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* The calls stay tail calls, as in the Voxi version; cc -O2 turns them
+/* The calls stay tail calls, as in the Sari version; cc -O2 turns them
    into jumps, so the stack does not grow with the size. */
 
 #define MODULUS 1000003

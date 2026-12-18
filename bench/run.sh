@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the benchmarks and records them in RESULTS/<short commit hash>.txt.
-# VOXI names the compiler; it defaults to the dune build of this checkout.
+# SARI names the compiler; it defaults to the dune build of this checkout.
 set -eu
 
 usage() {
@@ -14,7 +14,7 @@ fail() {
 }
 
 here=$(cd "$(dirname "$0")" && pwd)
-VOXI=${VOXI:-$here/../_build/default/bin/main.exe}
+SARI=${SARI:-$here/../_build/default/bin/main.exe}
 results=$here/results
 size_file=size
 sanitize=false
@@ -52,10 +52,10 @@ fi
 cc=${CC:-cc}
 
 build() {
-  "$VOXI" build --jobs "$jobs" "$here/$1/$1.voxi" -o "$work/$1.native" ||
-    fail "$1: voxi build failed"
-  "$VOXI" build --debug --jobs "$jobs" "$here/$1/$1.voxi" -o "$work/$1.debug" ||
-    fail "$1: voxi build --debug failed"
+  "$SARI" build --jobs "$jobs" "$here/$1/$1.sari" -o "$work/$1.native" ||
+    fail "$1: sari build failed"
+  "$SARI" build --debug --jobs "$jobs" "$here/$1/$1.sari" -o "$work/$1.debug" ||
+    fail "$1: sari build --debug failed"
   $cc -O2 -o "$work/$1.c" "$here/$1/$1.c" -lm || fail "$1: cc failed"
 }
 
@@ -149,16 +149,16 @@ for name in "$@"; do
   measure "$work/$name.c" "$size" >"$work/measured"
   read -r c c_seconds c_kib <"$work/measured"
   if $interp; then
-    measure "$VOXI" run "$dir/$name.voxi" "$size" >"$work/measured"
+    measure "$SARI" run "$dir/$name.sari" "$size" >"$work/measured"
     read -r interp_checksum interp_seconds interp_kib <"$work/measured"
     agree "$name built, interpreted and in C" "$native" "$interp_checksum" "$c"
   else
     [ "$native" = "$c" ] || fail "checksums of $name built and in C differ: $native, $c"
   fi
 
-  VOXI_RC_STATS=1 "$work/$name.debug" "$test_size" >/dev/null 2>"$work/err" ||
+  SARI_RC_STATS=1 "$work/$name.debug" "$test_size" >/dev/null 2>"$work/err" ||
     fail "$name: the --debug build exited with status $?: $(cat "$work/err")"
-  counts=$(awk '/^voxi: .* allocated/ { print $2, $4, $6, $8 }' "$work/err")
+  counts=$(awk '/^sari: .* allocated/ { print $2, $4, $6, $8 }' "$work/err")
   [ -n "$counts" ] || fail "$name: no reference counts from the --debug build"
 
   {

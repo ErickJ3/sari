@@ -118,8 +118,8 @@ main _ =
   each "utf-8" (run (printf ["", "a", "é", "€", "😀"]))
   each "no arguments" (run (Process.command "printf" ["x"]))
   each "exit 7" (run (sh "exit 7"))
-  each "missing" (run (program "voxi-no-such-program"))
-  each "missing path" (run (program "./voxi-no-such-program"))
+  each "missing" (run (program "sari-no-such-program"))
+  each "missing path" (run (program "./sari-no-such-program"))
   each "empty program" (run (program ""))
   each "not executable" (run (program "./plain.sh"))
   each "directory as program" (run (program "./sub"))
@@ -132,9 +132,9 @@ main _ =
   each "missing directory" (run (inside "nowhere" (program "true")))
   each "file as directory" (run (inside "plain.sh" (program "true")))
   each "empty directory" (run (inside "" (program "true")))
-  pairs = [("VOXI_A", "1 2"), ("VOXI_B", ""), ("VOXI_A", "é")]
+  pairs = [("SARI_A", "1 2"), ("SARI_B", ""), ("SARI_A", "é")]
   each "inherit" (run
-    (inherit pairs (sh "echo $\{VOXI_A-unset}, $\{VOXI_B-unset}.")))
+    (inherit pairs (sh "echo $\{SARI_A-unset}, $\{SARI_B-unset}.")))
   each "inherit keeps" (run
     (inherit [] (sh "test -n \"$PATH\" && echo has PATH")))
   each "only" (run (only [("B", "2"), ("A", "1")] (program "/usr/bin/env")))
@@ -178,4 +178,4 @@ main _ =
   each "deadline negative" (run
     (after (0 - 5) (Process.command "sleep" ["10"])))
   each "deadline ignores missing" (run
-    (after 0 (program "voxi-no-such-program")))
+    (after 0 (program "sari-no-such-program")))

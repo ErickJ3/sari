@@ -1,66 +1,66 @@
-`voxi FILE` type-checks a file, then runs its `main` with the arguments
+`sari FILE` type-checks a file, then runs its `main` with the arguments
 after the file name. Flags after the file belong to the program.
 
-  $ voxi hello.voxi world "two words"
+  $ sari hello.sari world "two words"
   hello, world
   hello, two words
-  $ voxi hello.voxi --help
+  $ sari hello.sari --help
   hello, --help
-  $ voxi --short-errors hello.voxi a
+  $ sari --short-errors hello.sari a
   hello, a
 
-`voxi run FILE` is the explicit form, for a file named like a command. A
+`sari run FILE` is the explicit form, for a file named like a command. A
 word that names a command is always that command; a path to the same file
-runs it, with or without `.voxi`.
+runs it, with or without `.sari`.
 
-  $ cp hello.voxi check
-  $ voxi check
-  usage: voxi check FILE|DIR
-  Run voxi --help for all commands.
+  $ cp hello.sari check
+  $ sari check
+  usage: sari check FILE|DIR
+  Run sari --help for all commands.
   [2]
-  $ voxi ./check one
+  $ sari ./check one
   hello, one
-  $ voxi run check two
+  $ sari run check two
   hello, two
 
-A missing file ending in `.voxi` reports it missing; any other word that is
+A missing file ending in `.sari` reports it missing; any other word that is
 not a command or a file, a directory among them, is an unknown command.
 
-  $ voxi missing.voxi
-  voxi: missing.voxi: No such file or directory
+  $ sari missing.sari
+  sari: missing.sari: No such file or directory
   [1]
-  $ voxi missing
-  voxi: unknown command missing
-  Run voxi --help for all commands.
+  $ sari missing
+  sari: unknown command missing
+  Run sari --help for all commands.
   [2]
   $ mkdir folder
-  $ voxi folder
-  voxi: unknown command folder
-  Run voxi --help for all commands.
+  $ sari folder
+  sari: unknown command folder
+  Run sari --help for all commands.
   [2]
 
-A file with errors does not run: they print as with `voxi check`, exit 1.
+A file with errors does not run: they print as with `sari check`, exit 1.
 
-  $ voxi run broken.voxi
-  broken.voxi:2:24: expected Text, found Int
-  <std>/Console.voxi:4:11: note: Console.print declares this parameter type
+  $ sari run broken.sari
+  broken.sari:2:24: expected Text, found Int
+  <std>/Console.sari:4:11: note: Console.print declares this parameter type
   [1]
 
 A file without `main` can be tested, not run.
 
-  $ voxi run library.voxi
-  library.voxi: no main to run
+  $ sari run library.sari
+  library.sari: no main to run
   [1]
 
 An unreadable file does not run either.
 
-  $ voxi run missing.voxi
-  voxi: missing.voxi: No such file or directory
+  $ sari run missing.sari
+  sari: missing.sari: No such file or directory
   [1]
 
 A run that exhausts the stack is aborted with exit 2, after what it printed.
 
-  $ cat > overflow.voxi <<'VOXI'
+  $ cat > overflow.sari <<'SARI'
   > deeper : Int -> Int
   > deeper n = 1 + deeper (n + 1)
   > 
@@ -68,49 +68,49 @@ A run that exhausts the stack is aborted with exit 2, after what it printed.
   > main _ =
   >   Console.print "before"
   >   Console.print "{deeper 0}"
-  > VOXI
-  $ voxi run overflow.voxi
+  > SARI
+  $ sari run overflow.sari
   before
-  voxi: stack overflow
+  sari: stack overflow
   [2]
 
-`voxi test` runs the tests of the file, in order, and exits 1 if one fails.
+`sari test` runs the tests of the file, in order, and exits 1 if one fails.
 
-  $ voxi test hello.voxi
+  $ sari test hello.sari
   ok passes
-  FAIL hello.voxi:7 fails
+  FAIL hello.sari:7 fails
     left:  2
     right: 3
   1 passed, 1 failed
   [1]
 
-  $ voxi test library.voxi
+  $ sari test library.sari
   ok doubles
   1 passed, 0 failed
 
-  $ voxi test broken.voxi
-  broken.voxi:2:24: expected Text, found Int
-  <std>/Console.voxi:4:11: note: Console.print declares this parameter type
+  $ sari test broken.sari
+  broken.sari:2:24: expected Text, found Int
+  <std>/Console.sari:4:11: note: Console.print declares this parameter type
   [1]
 
 A test that exhausts the stack fails, and the others still run.
 
-  $ voxi test deep.voxi
+  $ sari test deep.sari
   ok before
-  FAIL deep.voxi:6 overflows
+  FAIL deep.sari:6 overflows
   ok after
   2 passed, 1 failed
   [1]
 
 Tests have no capability except the handlers their `with` supplies.
 
-  $ voxi test handlers.voxi
+  $ sari test handlers.sari
   ok a test supplies its own handlers
   1 passed, 0 failed
 
 Every example with tests passes them.
 
-  $ for example in ../../../examples/*.voxi; do voxi test $example; done
+  $ for example in ../../../examples/*.sari; do sari test $example; done
   ok the exit status passes through
   ok a signal is 128 plus its number
   ok a missing program is 127
@@ -150,26 +150,26 @@ Every example with tests passes them.
   ok counting a line leaves the earlier counts unchanged
   4 passed, 0 failed
 
-`links.voxi` runs; nothing listens on port 1, so the link is dead.
+`links.sari` runs; nothing listens on port 1, so the link is dead.
 
-  $ voxi run ../../../examples/links.voxi http://127.0.0.1:1/
+  $ sari run ../../../examples/links.sari http://127.0.0.1:1/
   http://127.0.0.1:1/	DEAD	connection refused
   0 alive, 1 dead
   [1]
 
-`config.voxi` reads `key=value` lines from the file named by its first
+`config.sari` reads `key=value` lines from the file named by its first
 argument and prints the host and port, or the first problem.
 
-  $ voxi run ../../../examples/config.voxi ../../../examples/settings.txt
+  $ sari run ../../../examples/config.sari ../../../examples/settings.txt
   example.org:8080
 
   $ printf 'host=example.org\nport=http\n' > bad-port.txt
   $ printf 'host=example.org\n\nport\n' > bad-line.txt
   $ printf 'host=example.org\n=8080\n' > empty-key.txt
-  $ for file in bad-port.txt bad-line.txt empty-key.txt missing.txt; do voxi run ../../../examples/config.voxi $file; done
+  $ for file in bad-port.txt bad-line.txt empty-key.txt missing.txt; do sari run ../../../examples/config.sari $file; done
   bad port: http
   line 3: expected key=value
   line 2: expected key=value
   missing.txt: missing
-  $ voxi run ../../../examples/config.voxi
+  $ sari run ../../../examples/config.sari
   usage: config FILE

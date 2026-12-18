@@ -23,7 +23,7 @@ let resolve ~commit directory =
         if
           entry directory package
           && kind (Filename.concat directory package) = Some Unix.S_DIR
-          || entry directory (package ^ ".voxi")
+          || entry directory (package ^ ".sari")
         then at manifest.path manifest.text span (package ^ " is a package");
         let root, identity, described, git =
           match source with

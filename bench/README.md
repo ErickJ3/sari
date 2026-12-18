@@ -2,14 +2,14 @@
 
 Each benchmark lives in its own directory, `bench/NAME/`:
 
-- `NAME.voxi` and `NAME.c`, both written by hand, run the same algorithm.
+- `NAME.sari` and `NAME.c`, both written by hand, run the same algorithm.
 - Both take the problem size in decimal as their only argument, print the same checksum on one line of stdout and exit 0.
-- `size` holds the default size, at which the native Voxi build ran in about one second when the benchmark was added.
+- `size` holds the default size, at which the native Sari build ran in about one second when the benchmark was added.
 - `test-size` holds a small size for the tests.
 
 The C version is plain C11 with only the standard library, built with `cc -O2`. It is idiomatic C without micro-optimizations, and it allocates where the algorithm allocates.
 
-At the test size, `bench.t` runs each benchmark built with `voxi build`, under `voxi run` and in C, and checks that the three checksums agree.
+At the test size, `bench.t` runs each benchmark built with `sari build`, under `sari run` and in C, and checks that the three checksums agree.
 
 ## Running
 
@@ -19,9 +19,9 @@ After `dune build`, from the repository root:
 sh bench/run.sh
 ```
 
-For each benchmark, the runner builds the Voxi program with `voxi build` and with `voxi build --debug`, and the C program with `cc -O2`. It runs the native build, the interpreter (`voxi run`) and the C program at the size in `size`, and stops if their checksums differ. A full run takes about 10 minutes on an M1 Pro, mostly in the interpreter.
+For each benchmark, the runner builds the Sari program with `sari build` and with `sari build --debug`, and the C program with `cc -O2`. It runs the native build, the interpreter (`sari run`) and the C program at the size in `size`, and stops if their checksums differ. A full run takes about 10 minutes on an M1 Pro, mostly in the interpreter.
 
-It writes `bench/results/COMMIT.txt`, where `COMMIT` is the short hash of the checked-out commit, with the machine, OS, C compiler and date at the top. For each benchmark and implementation, the file has the best wall time of 3 runs in seconds and the smallest peak resident set size of the 3 runs in KiB, both measured with `/usr/bin/time` (`-l` on macOS, `-v` on Linux). Below that come the counts that `VOXI_RC_STATS=1` makes the `--debug` build print: objects allocated, cells reused, dups and drops. The `--debug` build runs at the test size, because it never frees memory and would run out of it at the full size.
+It writes `bench/results/COMMIT.txt`, where `COMMIT` is the short hash of the checked-out commit, with the machine, OS, C compiler and date at the top. For each benchmark and implementation, the file has the best wall time of 3 runs in seconds and the smallest peak resident set size of the 3 runs in KiB, both measured with `/usr/bin/time` (`-l` on macOS, `-v` on Linux). Below that come the counts that `SARI_RC_STATS=1` makes the `--debug` build print: objects allocated, cells reused, dups and drops. The `--debug` build runs at the test size, because it never frees memory and would run out of it at the full size.
 
 The runner then compares the file with the results of the most recent earlier commit in `bench/results/` and prints, for each benchmark and implementation, the new time and memory divided by the old.
 
@@ -33,7 +33,7 @@ The options are:
 - `--no-interp` skips building and running the interpreter and leaves its rows out of the results, which still check that the native build and the C program print the same checksum; a comparison with a file that has interpreter rows lists only the rows both have.
 - Names after the options, such as `sh bench/run.sh rbtree deriv`, run only those benchmarks.
 
-`VOXI` names the compiler. It defaults to `_build/default/bin/main.exe`.
+`SARI` names the compiler. It defaults to `_build/default/bin/main.exe`.
 
 `run.t` runs the runner on `nqueens` at its test size with a stand-in `git`, and checks the results file and the comparison table.
 
@@ -56,9 +56,9 @@ The options are:
 `jsonencode` is not part of the suite: it has no C version and no `size`, so `run.sh` and `bench.t` skip it. It is a package that requires `packages/json` and prints how long `Json.encode` takes on a string of `LENGTH` bytes and on the same string inside 512 nested arrays, which should be about the same:
 
 ```sh
-_build/default/bin/main.exe build bench/jsonencode/main.voxi -o jsonencode
+_build/default/bin/main.exe build bench/jsonencode/main.sari -o jsonencode
 ./jsonencode 4000000
-_build/default/bin/main.exe run bench/jsonencode/main.voxi 100000
+_build/default/bin/main.exe run bench/jsonencode/main.sari 100000
 ```
 
 `textbuild` cannot check the length of what it builds, since `Text` has no length function yet.
@@ -71,19 +71,19 @@ _build/default/bin/main.exe run bench/jsonencode/main.voxi 100000
 sh bench/compile/run.sh
 ```
 
-`bench/compile/generate.sh DIR [MODULES [LINES]]` writes a package to `DIR/package`: `MODULES` modules `Lib/M1` to `Lib/MN` (50 by default) of about `LINES` lines each (200 by default), a module `Shared` of the same size that every one of them uses, and a `main` that uses them all. Each `Lib/Mi` also uses its parent `Lib/M(i/2)`, so the modules form a binary tree, and those above `N/2`, such as `Lib/MN`, are leaves that only `main` uses. It also writes a single file, `DIR/single.voxi`, of about `LINES` lines. Every file is in the canonical layout.
+`bench/compile/generate.sh DIR [MODULES [LINES]]` writes a package to `DIR/package`: `MODULES` modules `Lib/M1` to `Lib/MN` (50 by default) of about `LINES` lines each (200 by default), a module `Shared` of the same size that every one of them uses, and a `main` that uses them all. Each `Lib/Mi` also uses its parent `Lib/M(i/2)`, so the modules form a binary tree, and those above `N/2`, such as `Lib/MN`, are leaves that only `main` uses. It also writes a single file, `DIR/single.sari`, of about `LINES` lines. Every file is in the canonical layout.
 
-The runner generates the package in a temporary directory and runs `voxi` with `VOXI_TIMINGS=1`. Each row gives the total wall time and each phase in seconds, the peak heap of `voxi` in MiB and the number of programs loaded. The `kib` column gives the peak resident set size in KiB reported by `/usr/bin/time` (`-l` on macOS or `-v` with GNU time), or `-` when unavailable.
+The runner generates the package in a temporary directory and runs `sari` with `SARI_TIMINGS=1`. Each row gives the total wall time and each phase in seconds, the peak heap of `sari` in MiB and the number of programs loaded. The `kib` column gives the peak resident set size in KiB reported by `/usr/bin/time` (`-l` on macOS or `-v` with GNU time), or `-` when unavailable.
 
 For builds, `jobs` counts C compiler jobs (currently one). The driver compiles and links in one call, so `cc` covers both. The runner records the sizes of the emitted C (`c_bytes`) and the executable (`exe_bytes`) in bytes. After timing each build it runs the executable and records the CRC that `cksum` computes over standard output, including the final newline. All columns come from the fastest run of each case.
 
-- `check-cold`: the first `voxi check` of the package after it was written, one run.
-- `check`: `voxi check` again, the best of 3 runs.
-- `check-leaf` and `check-shared`: `voxi check` after adding a function to the leaf `Lib/MN` or to `Shared`, the best of 3 edits.
-- `build`: `voxi build --emit-c` of the package's `main`, the best of 3 runs.
+- `check-cold`: the first `sari check` of the package after it was written, one run.
+- `check`: `sari check` again, the best of 3 runs.
+- `check-leaf` and `check-shared`: `sari check` after adding a function to the leaf `Lib/MN` or to `Shared`, the best of 3 edits.
+- `build`: `sari build --emit-c` of the package's `main`, the best of 3 runs.
 - `single-check` and `single-build`: the same for the single file.
 
-Then it runs 3 sessions of `voxi lsp`, driven by `test/lsp/lsp_frame.exe`, which open `main.voxi`, `Shared.voxi`, `Lib/M1.voxi`, `Lib/M(N-1).voxi` and `Lib/MN.voxi` one after another, then change `Lib/MN.voxi` and then `Shared.voxi`. For each of these events it records how many open documents the server checked again and how long the refresh took, the best of the 3 sessions.
+Then it runs 3 sessions of `sari lsp`, driven by `test/lsp/lsp_frame.exe`, which open `main.sari`, `Shared.sari`, `Lib/M1.sari`, `Lib/M(N-1).sari` and `Lib/MN.sari` one after another, then change `Lib/MN.sari` and then `Shared.sari`. For each of these events it records how many open documents the server checked again and how long the refresh took, the best of the 3 sessions.
 
 It writes `bench/results/compile/COMMIT.txt`, named and headed like the results of the runtime suite, and compares it with the results of the most recent earlier commit in that directory: for each case the new time, memory and C size divided by the old, and for each LSP event the time divided by the old and the documents rechecked before and after. To compare a change with its parent, run the command on the parent, then on the change.
 
@@ -92,20 +92,20 @@ The options are:
 - `--results DIR` writes and compares results in `DIR` instead of `bench/results/compile/`.
 - `--modules N` and `--lines N` change the size of the package and the files.
 
-`VOXI` names the compiler and `LSP_FRAME` the session driver. They default to `_build/default/bin/main.exe` and `_build/default/test/lsp/lsp_frame.exe`.
+`SARI` names the compiler and `LSP_FRAME` the session driver. They default to `_build/default/bin/main.exe` and `_build/default/test/lsp/lsp_frame.exe`.
 
-`compile.t` runs `voxi check`, `voxi fmt --check` and `voxi run` on both generated inputs. It also checks the timing phases, build results and comparison with older files.
+`compile.t` runs `sari check`, `sari fmt --check` and `sari run` on both generated inputs. It also checks the timing phases, build results and comparison with older files.
 
 ## Split builds
 
-`voxi build --jobs N` writes the program as several C units, compiles up to `N` of them at once with the same `CC` and flags, and links the objects. The units are `runtime.h`, which every other unit includes, `owner.c`, which holds the runtime's state, and at most `N` units of generated code. A unit keeps whole recursive groups and each closure with its code. It also keeps a loop with the short functions it calls, and a function with its only caller, as long as the group stays within a unit's share of the emitted C, or 32 KiB when the share is smaller. The units fill in program order, each up to an equal share of the emitted C. With `--emit-c`, `voxi build` also keeps the units in `OUT.units`, next to the one-file `OUT.c`.
+`sari build --jobs N` writes the program as several C units, compiles up to `N` of them at once with the same `CC` and flags, and links the objects. The units are `runtime.h`, which every other unit includes, `owner.c`, which holds the runtime's state, and at most `N` units of generated code. A unit keeps whole recursive groups and each closure with its code. It also keeps a loop with the short functions it calls, and a function with its only caller, as long as the group stays within a unit's share of the emitted C, or 32 KiB when the share is smaller. The units fill in program order, each up to an equal share of the emitted C. With `--emit-c`, `sari build` also keeps the units in `OUT.units`, next to the one-file `OUT.c`.
 
-With `VOXI_TIMINGS=1`, each unit's compile and the link print a `timing cc` line as they finish, and the `cc` total is the wall time of all of them:
+With `SARI_TIMINGS=1`, each unit's compile and the link print a `timing cc` line as they finish, and the `cc` total is the wall time of all of them:
 
 ```sh
-voxi=$PWD/_build/default/bin/main.exe
+sari=$PWD/_build/default/bin/main.exe
 sh bench/compile/generate.sh /tmp/gen 50 200
-cd /tmp/gen/package && VOXI_TIMINGS=1 "$voxi" build --jobs 4 main.voxi -o demo
+cd /tmp/gen/package && SARI_TIMINGS=1 "$sari" build --jobs 4 main.sari -o demo
 ```
 
 `sh bench/compile/run.sh --jobs N` builds the package and the single file with `--jobs N` and reports `N` in the `jobs` column, and `sh bench/run.sh --jobs N --no-interp --results DIR` measures the run time of split programs.

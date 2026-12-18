@@ -20,7 +20,7 @@ let compare_float a b =
   | false, false -> if a < b then -1 else if a > b then 1 else 0
 
 (* The shortest digits that read back, written without an exponent, since a
-   Voxi float literal has none. *)
+   Sari float literal has none. *)
 let show_float x =
   if Float.is_nan x then "nan"
   else if x = Float.infinity then "inf"
@@ -310,7 +310,7 @@ let primitives =
           match split_once (text separator) (text s) with
           | Some (before, after) -> !just (Tuple [ Text before; Text after ])
           | None -> !nothing) );
-    (* String.trim drops the same five ASCII spaces as vx_text_trim. *)
+    (* String.trim drops the same five ASCII spaces as sr_text_trim. *)
     ("Text.trim", function1 (fun s -> Text (String.trim (text s))));
     ( "Text.join",
       function2 (fun separator parts ->

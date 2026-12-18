@@ -6,7 +6,7 @@ let check name condition =
     Printf.eprintf "FAIL %s\n" name)
 
 let directory = Filename.temp_dir "rewrite_test" ""
-let path = Filename.concat directory "Main.voxi"
+let path = Filename.concat directory "Main.sari"
 let read () = In_channel.with_open_bin path In_channel.input_all
 
 let write text =
@@ -47,7 +47,7 @@ let () =
   Unix.utimes path 2000. 2000.;
   check "a new mtime is a change"
     (not (Rewrite.unchanged before (Unix.lstat path)));
-  let other = Filename.concat directory "Other.voxi" in
+  let other = Filename.concat directory "Other.sari" in
   Out_channel.with_open_bin other (fun channel ->
       Out_channel.output_string channel "a = 1\n");
   Unix.utimes other 1000. 1000.;
@@ -68,11 +68,11 @@ let () =
     (Rewrite.replace path stats "a = 4\n"
      = Error "changed while formatting, not written"
     && read () = "a = 3\n");
-  check "replace leaves no temporary file" (entries () = [ "Main.voxi" ]);
+  check "replace leaves no temporary file" (entries () = [ "Main.sari" ]);
   check "replace reports an error"
     (Result.is_error
        (Rewrite.replace
-          (Filename.concat directory "missing/Main.voxi")
+          (Filename.concat directory "missing/Main.sari")
           stats ""))
 
 let () =

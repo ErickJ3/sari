@@ -1,7 +1,7 @@
 let failures = ref 0
 
 let check name source expected_tokens expected_errors =
-  let { Lexer.tokens; errors; _ } = Lexer.tokenize ~path:"test.voxi" source in
+  let { Lexer.tokens; errors; _ } = Lexer.tokenize ~path:"test.sari" source in
   let actual_tokens =
     String.concat " " (List.map (fun (token, _) -> Token.show token) tokens)
   in
@@ -95,7 +95,7 @@ let () =
           let source = before ^ bytes ^ after in
           let offset = String.length before in
           let { Lexer.tokens; errors; _ } =
-            Lexer.tokenize ~path:"test.voxi" source
+            Lexer.tokenize ~path:"test.sari" source
           in
           let actual_tokens =
             String.concat " "
@@ -136,13 +136,13 @@ let () =
   check "a valid non-ASCII character between tokens is unexpected"
     "a = \xE2\x82\xAC b\n" "a = b EOF" [ "unexpected character" ];
 
-  let { Lexer.tokens; _ } = Lexer.tokenize ~path:"test.voxi" "try as" in
+  let { Lexer.tokens; _ } = Lexer.tokenize ~path:"test.sari" "try as" in
   if List.map fst tokens <> Token.[ Keyword "try"; Keyword "as"; Eof ] then (
     incr failures;
     prerr_endline "FAIL try and as are keywords");
 
   let { Lexer.comments; _ } =
-    Lexer.tokenize ~path:"test.voxi" "-- a\nx = 1 -- b\n"
+    Lexer.tokenize ~path:"test.sari" "-- a\nx = 1 -- b\n"
   in
   if comments <> Span.[ { start = 0; stop = 4 }; { start = 11; stop = 15 } ]
   then (
@@ -150,11 +150,11 @@ let () =
     prerr_endline "FAIL comments are kept with their spans");
 
   let example =
-    In_channel.with_open_bin "../../examples/links.voxi" In_channel.input_all
+    In_channel.with_open_bin "../../examples/links.sari" In_channel.input_all
   in
-  let { Lexer.errors; _ } = Lexer.tokenize ~path:"test.voxi" example in
+  let { Lexer.errors; _ } = Lexer.tokenize ~path:"test.sari" example in
   if errors <> [] then (
     incr failures;
-    prerr_endline "FAIL examples/links.voxi has lexical errors");
+    prerr_endline "FAIL examples/links.sari has lexical errors");
 
   if !failures > 0 then exit 1
