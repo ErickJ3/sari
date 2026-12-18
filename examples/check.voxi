@@ -1,0 +1,128 @@
+-- What check prints on each stream and the status it exits with.
+type Outcome =
+  stdout : Text
+  stderr : Text
+  status : Int
+
+-- The deadline when CHECK_TIMEOUT_MS is unset or empty.
+default_deadline : Clock.Duration
+default_deadline = Clock.Duration 10000
+
+-- The deadline that CHECK_TIMEOUT_MS gives in milliseconds, or Nothing when
+-- it is not an integer.
+deadline : Maybe Text -> Maybe Clock.Duration
+deadline setting =
+  when setting is
+    Nothing -> Just default_deadline
+    Just text ->
+      if text == "" then Just default_deadline
+      else Text.Parse.int text |> Maybe.map Clock.Duration
+
+-- The status of a program that ran: 124 when the deadline passed, as GNU
+-- timeout gives it, its own exit status, or 128 plus the signal that
+-- killed it, as the shells give it.
+status : Process.Finished -> Int
+status finished =
+  if finished.timed_out then 124
+  else
+    when finished.ending is
+      Process.Exited code -> code
+      Process.Signaled signal -> 128 + signal
+
+-- The status of a program that did not start: 127 when it is missing, 126
+-- when it may not be run, as the shells give them, and 125 otherwise.
+failure : Process.Problem -> Int
+failure problem =
+  when problem is
+    Process.Missing -> 127
+    Process.Denied -> 126
+    _ -> 125
+
+-- The text of the valid UTF-8 the bytes start with, and a note for stderr
+-- when the rest is not UTF-8 and is left out.
+decode : Text -> Bytes -> (Text, Text)
+decode stream bytes =
+  when Bytes.to_text bytes is
+    Ok text -> (text, "")
+    Err offset ->
+      valid =
+        when Bytes.slice 0 offset bytes is
+          Just start -> Bytes.to_text start
+          Nothing -> Ok ""
+      left_out = Bytes.length bytes - offset
+      note = "check: {stream} is not UTF-8 from byte {offset}, {left_out} bytes left out\n"
+      when valid is
+        Ok text -> (text, note)
+        Err _ -> ("", note)
+
+finish : Process.Finished -> Outcome
+finish finished =
+  (out, out_note) = decode "stdout" finished.stdout
+  (err, err_note) = decode "stderr" finished.stderr
+  late = if finished.timed_out then "check: timed out\n" else ""
+  Outcome out "{err}{out_note}{err_note}{late}" (status finished)
+
+usage : Outcome
+usage = Outcome "" "usage: check PROGRAM [ARGUMENT...]\n" 125
+
+-- Runs the program with the arguments, with no shell between, under the
+-- deadline that CHECK_TIMEOUT_MS sets.
+check : Process, Env => List Text -> Outcome
+check arguments =
+  when arguments is
+    [] -> usage
+    [program | rest] ->
+      when deadline (Env.get "CHECK_TIMEOUT_MS") is
+        Nothing ->
+          Outcome "" "check: CHECK_TIMEOUT_MS is not an integer\n" 125
+        Just limit ->
+          command = Process.command program rest with deadline = Just limit
+          when Process.run command is
+            Ok finished -> finish finished
+            Err problem ->
+              reason = Process.describe problem
+              Outcome "" "check: {program}: {reason}\n" (failure problem)
+
+main : Process, Env, Stdout, Stderr => List Text -> Int
+main arguments =
+  outcome = check arguments
+  _ = Stdout.write outcome.stdout
+  _ = Stdout.flush ()
+  _ = Stderr.write outcome.stderr
+  outcome.status
+
+-- A run that ended as given and printed the text.
+ran : Process.Ending -> Text -> Result Process.Finished Process.Problem
+ran ending text =
+  none = Bytes.from_text ""
+  Ok (Process.Finished ending (Bytes.from_text text) none False False)
+
+test "the exit status passes through" =
+  with Env.fixed [], Process.scripted (\_ -> ran (Process.Exited 7) "hi\n")
+  check ["helper"] == Outcome "hi\n" "" 7
+
+test "a signal is 128 plus its number" =
+  with Env.fixed [], Process.scripted (\_ -> ran (Process.Signaled 9) "")
+  (check ["helper"]).status == 137
+
+test "a missing program is 127" =
+  with Env.fixed [], Process.scripted (\_ -> Err Process.Missing)
+  check ["helper"] == Outcome "" "check: helper: missing\n" 127
+
+test "CHECK_TIMEOUT_MS sets the deadline" =
+  millis command =
+    Maybe.with_default 0 (Maybe.map .millis command.deadline)
+  shown command = ran (Process.Exited 0) "{millis command}"
+  with Env.fixed [("CHECK_TIMEOUT_MS", "250")], Process.scripted shown
+  (check ["helper"]).stdout == "250"
+
+test "a malformed CHECK_TIMEOUT_MS starts nothing" =
+  denied _ = Err Process.Denied
+  with Env.fixed [("CHECK_TIMEOUT_MS", "soon")], Process.scripted denied
+  (check ["helper"]).status == 125
+
+test "bytes after invalid UTF-8 are left out" =
+  none = Bytes.from_text ""
+  bytes = Maybe.with_default none (Bytes.from_list [97, 255, 98])
+  decode "stdout" bytes
+    == ("a", "check: stdout is not UTF-8 from byte 1, 2 bytes left out\n")

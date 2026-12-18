@@ -64,3 +64,10 @@
 (cram
  (applies_to process)
  (deps %{bin:voxi}))
+
+(cram
+ (applies_to check)
+ (deps
+  %{bin:voxi}
+  %{project_root}/examples/check.voxi
+  %{project_root}/examples/check-helper.sh))
