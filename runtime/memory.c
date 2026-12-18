@@ -129,7 +129,7 @@ static void vx_drop_child(V v) {
     vx_push_dead(v);
 }
 
-static void vx_free(V v) {
+__attribute__((noinline)) static void vx_free(V v) {
   size_t base = vx_dead_len;
   vx_push_dead(v);
   while (vx_dead_len > base) {
@@ -143,7 +143,9 @@ static void vx_free(V v) {
   }
 }
 
-static inline void vx_dup(V v) {
+/* Forced inline: clang otherwise calls vx_drop out of line, about 30% of
+   rbtree's time. Freeing stays a call to keep each drop site small. */
+__attribute__((always_inline)) static inline void vx_dup(V v) {
   if (vx_is_ptr(v)) {
     vx_header *h = (vx_header *)v;
     VX_IN_DEBUG(vx_check_live(h, "dup"); if (h->rc > 0) vx_dups++);
@@ -151,7 +153,7 @@ static inline void vx_dup(V v) {
   }
 }
 
-static inline void vx_drop(V v) {
+__attribute__((always_inline)) static inline void vx_drop(V v) {
   if (vx_is_ptr(v)) {
     vx_header *h = (vx_header *)v;
     VX_IN_DEBUG(vx_check_live(h, "drop"); if (h->rc > 0) vx_drops++);
