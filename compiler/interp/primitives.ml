@@ -84,6 +84,21 @@ let from_scalar code =
     Some (Buffer.contents buffer))
   else None
 
+let slice start stop text =
+  let length = String.length text in
+  let rec next index =
+    if index < length && Char.code text.[index] land 0xC0 = 0x80 then
+      next (index + 1)
+    else index
+  in
+  let rec walk count index first =
+    let first = if count = start then index else first in
+    if count = stop then Some (String.sub text first (index - first))
+    else if index >= length then None
+    else walk (Int64.succ count) (next (index + 1)) first
+  in
+  if start < 0L || stop < start then None else walk 0L 0 0
+
 let function1 f =
   Function (1, function [ a ] -> Done (f a) | _ -> assert false)
 
@@ -161,6 +176,16 @@ let primitives =
           match from_scalar (int code) with
           | Some s -> !just (Text s)
           | None -> !nothing) );
+    ( "Text.slice",
+      Function
+        ( 3,
+          function
+          | [ start; stop; s ] ->
+              Done
+                (match slice (int start) (int stop) (text s) with
+                | Some s -> !just (Text s)
+                | None -> !nothing)
+          | _ -> assert false ) );
   ]
 
 let primitive_method class_ type_ name f = ((class_, type_, name), f)

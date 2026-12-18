@@ -1,0 +1,79 @@
+0 0 [] Just [] 0
+0 0 [] Just [] 0
+0 1 [] Nothing
+1 2 [] Nothing
+1 3 [] Nothing
+2 3 [] Nothing
+3 3 [] Nothing
+-1 1 [] Nothing
+2 1 [] Nothing
+0 1 [] Nothing
+1 1 [] Nothing
+0 0 [abc] Just [] 0
+0 3 [abc] Just [abc] 3
+0 1 [abc] Just [a] 1
+1 2 [abc] Just [b] 1
+1 3 [abc] Just [bc] 2
+2 3 [abc] Just [c] 1
+3 3 [abc] Just [] 0
+-1 1 [abc] Nothing
+2 1 [abc] Nothing
+0 4 [abc] Nothing
+4 4 [abc] Nothing
+0 0 [é] Just [] 0
+0 1 [é] Just [é] 2
+0 1 [é] Just [é] 2
+1 2 [é] Nothing
+1 3 [é] Nothing
+2 3 [é] Nothing
+3 3 [é] Nothing
+-1 1 [é] Nothing
+2 1 [é] Nothing
+0 2 [é] Nothing
+2 2 [é] Nothing
+0 0 [a€b] Just [] 0
+0 3 [a€b] Just [a€b] 5
+0 1 [a€b] Just [a] 1
+1 2 [a€b] Just [€] 3
+1 3 [a€b] Just [€b] 4
+2 3 [a€b] Just [b] 1
+3 3 [a€b] Just [] 0
+-1 1 [a€b] Nothing
+2 1 [a€b] Nothing
+0 4 [a€b] Nothing
+4 4 [a€b] Nothing
+0 0 [a😀b] Just [] 0
+0 3 [a😀b] Just [a😀b] 6
+0 1 [a😀b] Just [a] 1
+1 2 [a😀b] Just [😀] 4
+1 3 [a😀b] Just [😀b] 5
+2 3 [a😀b] Just [b] 1
+3 3 [a😀b] Just [] 0
+-1 1 [a😀b] Nothing
+2 1 [a😀b] Nothing
+0 4 [a😀b] Nothing
+4 4 [a😀b] Nothing
+0 0 [aé€😀] Just [] 0
+0 4 [aé€😀] Just [aé€😀] 10
+0 1 [aé€😀] Just [a] 1
+1 2 [aé€😀] Just [é] 2
+1 3 [aé€😀] Just [é€] 5
+2 3 [aé€😀] Just [€] 3
+3 3 [aé€😀] Just [] 0
+-1 1 [aé€😀] Nothing
+2 1 [aé€😀] Nothing
+0 5 [aé€😀] Nothing
+5 5 [aé€😀] Nothing
+True
+0 4611686018427387904 Nothing
+4611686018427387904 4611686018427387904 Nothing
+-9223372036854775808 1 Nothing
+1 9223372036854775807 Nothing
+9223372036854775807 0 Nothing
+1 2 Just 0
+1 3 Just 0 98
+0 3 Just 97 0 98
+3 4 Nothing
+Just [3😀] 5 x3😀
+Just [😀] 4
+Just [€😀] 7 Nothing
