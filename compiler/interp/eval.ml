@@ -434,28 +434,15 @@ let load modules =
 
 (* The real handler that a provider's entry builds when applied to its raw
    foreign capability, whose operations are the generated wrappers. *)
-let provided p (modules : Typed.module_ list) capability entry =
-  let raw =
-    List.find_map
-      (fun (m : Typed.module_) ->
-        List.find_map
-          (function
-            | Typed.Function { name; implicits = [ raw ]; _ } when name = entry
-              ->
-                Some raw
-            | _ -> None)
-          m.declarations)
-      modules
-  in
-  match raw with
+let provided p capability (entry : Host.entry) =
+  match Hashtbl.find_opt p.globals entry.function_ with
   | None -> failwith ("no real provider for " ^ capability)
-  | Some raw ->
+  | Some function_ ->
       let operations name =
-        List.assoc (raw ^ "." ^ name) Foreign_table.functions
+        List.assoc (entry.raw ^ "." ^ name) Foreign_table.functions
       in
       apply
-        (Hashtbl.find p.globals entry
-           [ Handler { capability = raw; operations } ])
+        (function_ [ Handler { capability = entry.raw; operations } ])
         [ Unit ]
 
 let main_name (modules : Typed.module_ list) =
@@ -477,7 +464,7 @@ let run_main modules arguments =
   | Some (name, implicits) ->
       let handler capability =
         match List.assoc_opt capability Host.entries with
-        | Some (_, entry) -> provided p modules capability entry
+        | Some entry -> provided p capability entry
         | None ->
             let operations = (List.assoc capability handlers) () in
             Handler

@@ -1,37 +1,105 @@
 open Foreign_binding
 
-type binding = { group : string; arity : int; binding : t }
+type binding = { adapter : string; arity : int; binding : t }
+
+(* An approved C symbol: who may bind it, at which type, and the file of
+   runtime/host that defines or declares it. An adapter file may serve
+   several capabilities. *)
+type grant = { file : string; holder : trust; name : string; shapes : string }
+
+let owner = function
+  | Trusted_pure -> "trusted_pure"
+  | Operation capability -> capability
+
+(* One grant per line, [adapter owner symbol : type]; blank lines and lines
+   starting with # are skipped. The adapter must be one of [adapters], and
+   an owner may list a symbol once. *)
+let grants ~adapters text =
+  let seen = Hashtbl.create 16 in
+  String.split_on_char '\n' text
+  |> List.mapi (fun index line -> (index + 1, String.trim line))
+  |> List.filter_map (fun (number, line) ->
+      let malformed () =
+        failwith
+          (Printf.sprintf
+             "bindings line %d: expected adapter, owner, symbol, ':' and type"
+             number)
+      in
+      if line = "" || line.[0] = '#' then None
+      else
+        match String.split_on_char ':' line with
+        | [ names; type_ ] when String.trim type_ <> "" -> (
+            match List.filter (( <> ) "") (String.split_on_char ' ' names) with
+            | [ adapter; owner; symbol ] ->
+                if not (List.mem adapter adapters) then
+                  failwith ("bindings: unknown adapter " ^ adapter);
+                if Hashtbl.mem seen (owner, symbol) then
+                  failwith ("bindings: " ^ symbol ^ " is listed twice");
+                Hashtbl.add seen (owner, symbol) ();
+                let trust =
+                  if owner = "trusted_pure" then Trusted_pure
+                  else Operation owner
+                in
+                Some
+                  {
+                    file = adapter;
+                    holder = trust;
+                    name = symbol;
+                    shapes = String.trim type_;
+                  }
+            | _ -> malformed ())
+        | _ -> malformed ())
 
 let schema ~grants modules =
   let symbols = Hashtbl.create 16 in
+  let declared = Hashtbl.create 16 in
   let normalize binding =
-    let group =
-      match binding.trust with
-      | Trusted_pure -> "Math"
-      | Operation capability -> (
-          match List.assoc_opt (capability, binding.symbol) grants with
-          | Some group -> group
-          | None ->
-              failwith (binding.symbol ^ " is not approved for " ^ capability))
+    let adapter =
+      match
+        List.find_opt
+          (fun grant ->
+            grant.holder = binding.trust && grant.name = binding.symbol)
+          grants
+      with
+      | None ->
+          failwith
+            (binding.symbol ^ " is not approved for " ^ owner binding.trust)
+      | Some grant
+        when grant.shapes <> show_shapes (binding.arguments, binding.result) ->
+          failwith (binding.symbol ^ " must have type " ^ grant.shapes)
+      | Some grant ->
+          Hashtbl.replace declared grant ();
+          grant.file
     in
     let prototype = (binding.arguments, binding.result) in
     (match Hashtbl.find_opt symbols binding.symbol with
     | Some other when other <> prototype ->
         failwith ("incompatible bindings for " ^ binding.symbol)
     | _ -> Hashtbl.replace symbols binding.symbol prototype);
-    { group; arity = List.length binding.arguments; binding }
+    { adapter; arity = List.length binding.arguments; binding }
   in
-  List.concat_map (fun (m : Typed.module_) -> m.foreign) modules
-  |> List.sort (fun a b -> String.compare a.id b.id)
-  |> List.map normalize
+  let bindings =
+    List.concat_map (fun (m : Typed.module_) -> m.foreign) modules
+    |> List.sort (fun a b -> String.compare a.id b.id)
+    |> List.map normalize
+  in
+  List.iter
+    (fun grant ->
+      if not (Hashtbl.mem declared grant) then
+        failwith
+          (Printf.sprintf "%s is approved for %s but nothing declares it"
+             grant.name (owner grant.holder)))
+    grants;
+  bindings
 
-let write channel { group; arity; binding } =
+let write channel { adapter; arity; binding } =
   let trust =
     match binding.trust with
     | Trusted_pure -> "trusted_pure"
     | Operation _ -> "capability"
   in
-  Printf.fprintf channel "%s %s %s/%d : %s = %S\n" group trust binding.id arity
+  Printf.fprintf channel "%s %s %s/%d : %s = %S\n" adapter trust binding.id
+    arity
     (show_shapes (binding.arguments, binding.result))
     binding.symbol
 
@@ -92,8 +160,20 @@ let prototypes bindings =
            | shapes -> String.concat ", " (List.map c_argument shapes)))
        (distinct bindings))
 
-(* A group's C adapters, if it needs any, are runtime/host/<group>.c. *)
-let adapter group = String.lowercase_ascii group ^ ".c"
+(* The adapter files that a native build includes: those of every pure
+   binding, because the build plan is made before lowering finds the ones
+   the program calls, and those of the operations of the given raw
+   capabilities. The interpreter includes the adapters of every binding. *)
+let native_adapters adapters ~raw =
+  List.filter_map
+    (fun (trust, adapter) ->
+      match trust with
+      | Trusted_pure -> Some adapter
+      | Operation capability ->
+          if List.mem capability raw then Some adapter else None)
+    adapters
+  |> List.sort_uniq String.compare
+
 let stub_name binding = "sari_foreign_" ^ binding.symbol
 
 (* An OCaml allocation failure ends the run, so the text needs no cleanup
@@ -180,7 +260,7 @@ let interp_stubs bindings =
   in
   let adapters =
     List.sort_uniq String.compare
-      (List.map (fun { group; _ } -> adapter group) bindings)
+      (List.map (fun ({ adapter; _ } : binding) -> adapter) bindings)
   in
   let bindings = distinct (List.map (fun { binding; _ } -> binding) bindings) in
   String.concat ""
@@ -268,8 +348,14 @@ let interp_table bindings =
 
 (* A provider's entry: a function [R => () -> C] whose only equation gives
    a handler literal of the standard capability [C] over the provider's own
-   foreign capability [R]. Each standard capability has at most one. *)
-type entry = { capability : Typed.id; provider : string; function_ : Typed.id }
+   foreign capability [R], its raw capability. Each standard capability has
+   at most one. *)
+type entry = {
+  capability : Typed.id;
+  provider : string;
+  function_ : Typed.id;
+  raw : Typed.id;
+}
 
 let provider_prefix = "<host>."
 
@@ -313,7 +399,7 @@ let entries (modules : Typed.module_ list) =
             if Hashtbl.mem found capability then
               failwith ("two providers for " ^ capability);
             Hashtbl.add found capability
-              { capability; provider; function_ = name }
+              { capability; provider; function_ = name; raw }
         | _ -> ())
     | _ -> ()
   in
@@ -330,9 +416,10 @@ let entries (modules : Typed.module_ list) =
   Hashtbl.fold (fun _ entry all -> entry :: all) found []
   |> List.sort (fun a b -> String.compare a.capability b.capability)
 
-(* The OCaml module of the embedded providers: their sources, and the entry
-   of each standard capability they implement. *)
-let host roots modules =
+(* The OCaml module of the embedded providers: their sources, the entry of
+   each standard capability they implement, and the adapter file of each
+   binding by its trust. *)
+let host roots modules bindings =
   let sources =
     List.filter_map
       (function
@@ -346,17 +433,32 @@ let host roots modules =
           sources
     @ [
         "  ]\n\n\
-         (* Each standard capability's provider and entry. *)\n\
+         type entry = { provider : string; function_ : string; raw : string }\n\n\
          let entries =\n\
         \  [\n";
       ]
     @ List.map
-        (fun { capability; provider; function_ } ->
-          Printf.sprintf "    (%S, (%S, %S));\n" capability provider function_)
+        (fun { capability; provider; function_; raw } ->
+          Printf.sprintf
+            "    (%S, { provider = %S; function_ = %S; raw = %S });\n"
+            capability provider function_ raw)
         (entries modules)
+    @ [ "  ]\n\nlet adapters : (Foreign_binding.trust * string) list =\n  [\n" ]
+    @ List.map
+        (fun (trust, adapter) ->
+          Printf.sprintf "    (%s, %S);\n"
+            (match trust with
+            | Trusted_pure -> "Trusted_pure"
+            | Operation capability -> Printf.sprintf "Operation %S" capability)
+            adapter)
+        (List.sort_uniq compare
+           (List.map
+              (fun ({ adapter; binding; _ } : binding) ->
+                (binding.trust, adapter))
+              bindings))
     @ [ "  ]\n" ])
 
-let generate ~grants roots =
+let generate ~adapters ~bindings:text roots =
   let checked = Program.providers roots in
   let sources path =
     List.find_map
@@ -374,7 +476,7 @@ let generate ~grants roots =
     List.iter prerr_string errors;
     exit 1);
   match
-    let bindings = schema ~grants checked.modules in
+    let bindings = schema ~grants:(grants ~adapters text) checked.modules in
     match Sys.argv with
     | [| _ |] | [| _; "inventory" |] ->
         List.iter (write stdout) bindings;
@@ -382,7 +484,7 @@ let generate ~grants roots =
     | [| _; "stubs" |] -> interp_stubs bindings
     | [| _; "table" |] -> interp_table bindings
     | [| _; "abi" |] -> abi
-    | [| _; "host" |] -> host roots checked.modules
+    | [| _; "host" |] -> host roots checked.modules bindings
     | _ -> failwith "usage: generate [inventory | stubs | table | abi | host]"
   with
   | generated -> print_string generated

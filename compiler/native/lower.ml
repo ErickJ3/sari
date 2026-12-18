@@ -111,22 +111,20 @@ type output = {
    capability, which is a static object of the generated wrappers. So each
    operation is a closure without captures, and installing the handler
    allocates nothing. *)
-let provided p declarations foreign capability entry =
+let provided p declarations foreign capability (entry : Host.entry) =
   static p ("handler:" ^ capability) (fun () ->
-      let raw, operations =
+      let raw = entry.raw in
+      let operations =
         match
           List.find_map
             (function
-              | Typed.Function
-                  { name; implicits = [ raw ]; clauses = [ { body; _ } ]; _ }
-                when name = entry ->
-                  Option.map
-                    (fun (_, operations) -> (raw, operations))
-                    (Foreign.handler_literal body)
+              | Typed.Function { name; clauses = [ { body; _ } ]; _ }
+                when name = entry.function_ ->
+                  Option.map snd (Foreign.handler_literal body)
               | _ -> None)
             declarations
         with
-        | Some found -> found
+        | Some operations -> operations
         | None -> unsupported ("no real provider for " ^ capability)
       in
       let wrapper name =
@@ -240,7 +238,9 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
   let bodies = ref [] in
   let declare = function
     | Typed.Function { name; _ }
-      when List.exists (fun (_, (_, entry)) -> entry = name) Host.entries ->
+      when List.exists
+             (fun (_, (entry : Host.entry)) -> entry.function_ = name)
+             Host.entries ->
         ()
     | Typed.Function { name; clauses = []; _ } -> (
         match List.assoc_opt name primitives with
@@ -320,7 +320,7 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
     List.map
       (fun c ->
         match List.assoc_opt c Host.entries with
-        | Some (_, entry) -> Static (provided p declarations foreign c entry)
+        | Some entry -> Static (provided p declarations foreign c entry)
         | None -> Static (real_handler p c))
       main_implicits
   in

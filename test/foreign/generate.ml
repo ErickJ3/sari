@@ -1,9 +1,3 @@
 let () =
-  Foreign.generate
-    ~grants:
-      [
-        (("<host>.Host.FileIO", "sr_host_read"), "Files");
-        (("<host>.Host.FileIO", "sr_host_write"), "Files");
-        (("<host>.Host.FileIO", "sr_host_ready"), "Files");
-      ]
+  Foreign.generate ~adapters:[ "files.c"; "math.c" ] ~bindings:Fixture.bindings
     Fixture.providers

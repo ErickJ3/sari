@@ -15,15 +15,18 @@ let create ~debug ~main =
   let uses name = List.mem name handlers in
   let http = uses "Net.Net" || uses "Fetch.Fetch" in
   let process = uses "Process.Process" in
-  (* A provider's C adapters, if it has any, are runtime/host/<provider>.c. *)
-  let adapters =
+  let raw =
     List.filter_map
       (fun capability ->
-        Option.bind (List.assoc_opt capability Host.entries)
-          (fun (provider, _) ->
-            List.assoc_opt (Foreign.adapter provider) Runtime_source.host))
+        Option.map
+          (fun (entry : Host.entry) -> entry.raw)
+          (List.assoc_opt capability Host.entries))
       handlers
-    |> List.sort_uniq String.compare
+  in
+  let adapters =
+    List.map
+      (fun file -> List.assoc file Runtime_source.host)
+      (Foreign.native_adapters Host.adapters ~raw)
   in
   let select enabled pieces = if enabled then pieces else [] in
   let curl = "-lcurl" in
@@ -40,7 +43,7 @@ let create ~debug ~main =
   in
   let open Runtime_source in
   let header =
-    [ value_c; memory_c; call_c; int_c; float_c; Foreign.abi; math_c ]
+    [ value_c; memory_c; call_c; int_c; float_c; Foreign.abi ]
     @ adapters @ [ equal_c; primitives_h ]
     @ select process [ process_handler_h ]
     @ [ stdin_h; "\n" ]

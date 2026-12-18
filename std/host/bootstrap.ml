@@ -7,7 +7,9 @@ let with_providers ~main modules =
   let providers =
     List.filter_map
       (fun capability ->
-        Option.map fst (List.assoc_opt capability Host.entries))
+        Option.map
+          (fun (entry : Host.entry) -> entry.provider)
+          (List.assoc_opt capability Host.entries))
       main
     |> List.sort_uniq String.compare
   in

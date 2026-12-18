@@ -1,6 +1,6 @@
 (rule
  (target fixture.ml)
- (deps Host.sari)
+ (deps Host.sari bindings)
  (action
   (with-stdout-to
    %{target}

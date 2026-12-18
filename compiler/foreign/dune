@@ -6,12 +6,13 @@
 (executable
  (name generate)
  (modules generate providers)
- (libraries foreign))
+ (libraries foreign runtime))
 
 (rule
  (target providers.ml)
  (deps
-  (glob_files ../../std/host/*.sari))
+  (glob_files ../../std/host/*.sari)
+  ../../std/host/bindings)
  (action
   (with-stdout-to
    %{target}
