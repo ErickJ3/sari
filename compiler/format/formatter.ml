@@ -76,16 +76,23 @@ let rec pattern_text state min (pattern : pattern) =
   in
   Type_text.parenthesize_below min level text
 
-let signature_text (signature : signature) =
+let signature_doc (signature : signature) =
   let { subject; context; signature_type } = signature.value in
-  let context =
-    match context with
-    | [] -> ""
-    | constraints ->
-        String.concat ", " (List.map (Type_text.type_text 1) constraints)
-        ^ " => "
-  in
-  subject.value ^ " : " ^ context ^ Type_text.type_text 0 signature_type
+  let head = subject.value ^ " : " in
+  let body = Type_text.type_text 0 signature_type in
+  match context with
+  | [] -> Text (head ^ body)
+  | first :: rest ->
+      let entry constraint_ =
+        Group (Cat [ Line ""; Text (", " ^ Type_text.type_text 1 constraint_) ])
+      in
+      Group
+        (Cat
+           [
+             Text (head ^ Type_text.type_text 1 first);
+             Nest
+               (Cat (List.map entry rest @ [ Line " "; Text ("=> " ^ body) ]));
+           ])
 
 let operator_level = function
   | "|>" -> 2
@@ -339,7 +346,7 @@ and equation_doc state (equation : equation) =
     ]
 
 let signature_item (signature : signature) =
-  (signature.span, fun () -> Text (signature_text signature))
+  (signature.span, fun () -> signature_doc signature)
 
 let type_doc state name parameters definition =
   let head =
@@ -411,7 +418,7 @@ let declaration_doc state (declaration : declaration) =
       | [] -> head
       | _ ->
           Cat [ head; block state (List.map (equation_item state) equations) ])
-  | Signature signature -> Text (signature_text signature)
+  | Signature signature -> signature_doc signature
   | Equation equation -> equation_doc state equation
   | Test { description; body = result } ->
       Cat

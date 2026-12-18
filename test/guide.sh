@@ -46,6 +46,9 @@ for block in "$blocks"/*.voxi; do
   name=$(cat "$base.name")
   work=$(mktemp -d)
   cp "$block" "$work/$name"
+  if [ "$name" = probe.voxi ]; then
+    cp "$(dirname "$guide")/examples/links.voxi" "$work/Links.voxi"
+  fi
   command=check
   grep -q '^main :' "$block" && command=run
   output=$(cd "$work" && voxi "$command" "$name" </dev/null 2>&1)
@@ -63,6 +66,16 @@ for block in "$blocks"/*.voxi; do
     ok=false
     echo "FAIL $where: voxi $command $name exited with $status"
     printf '%s\n' "$output"
+  fi
+  if [ "$name" = probe.voxi ]; then
+    if ! (cd "$work" && voxi build --debug "$name" -o probe && ./probe </dev/null >native 2>&1); then
+      ok=false
+      echo "FAIL $where: could not build or run $name"
+      [ ! -f "$work/native" ] || cat "$work/native"
+    elif ! diff "$base.expected" "$work/native"; then
+      ok=false
+      echo "FAIL $where: native $name printed other output"
+    fi
   fi
   if ! (cd "$work" && voxi fmt --check "$name" >/dev/null 2>&1); then
     ok=false

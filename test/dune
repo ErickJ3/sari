@@ -50,7 +50,11 @@
 
 (cram
  (applies_to guide)
- (deps %{bin:voxi} guide.sh %{project_root}/GUIDE.md))
+ (deps
+  %{bin:voxi}
+  guide.sh
+  %{project_root}/GUIDE.md
+  %{project_root}/examples/links.voxi))
 
 (cram
  (applies_to names)
