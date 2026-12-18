@@ -37,6 +37,7 @@ usage: voxi COMMAND ...
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
   fmt [--check] FILE           print FILE in the canonical layout, or check it
   fetch [DIR]                  download the dependencies of the package in DIR
+  init NAME                    create package NAME in a new directory NAME
   lex FILE                     print the tokens of FILE
   parse FILE                   print the syntax tree of FILE
   lsp                          serve the language server on stdin and stdout
@@ -146,6 +147,24 @@ $ CC=no-such-cc voxi build examples/setting.voxi
 sh: no-such-cc: command not found
 voxi: no C compiler found (no-such-cc); set CC
 ```
+
+## Start a package
+
+`voxi init NAME` creates a directory `NAME` holding a package of that name: the manifest `voxi.pkg` and `main.voxi`, an entry point that prints a greeting and a test of it. Everything above works on it:
+
+```console
+$ voxi init Shop
+$ cd Shop
+$ cat voxi.pkg
+package Shop
+$ voxi run main.voxi
+Hello from Shop!
+$ voxi test main.voxi
+ok greeting names the package
+1 passed, 0 failed
+```
+
+`NAME` is a package name, so it starts with an upper-case letter and may not be the name of a standard module. `voxi init` never overwrites anything: when anything named `NAME` already exists, it says so, writes nothing and exits with 1.
 
 ## Run the test suite
 

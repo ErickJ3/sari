@@ -71,6 +71,13 @@ let fetch directory =
       prerr_endline ("voxi: " ^ message);
       1
 
+let init name =
+  match Package.init name with
+  | Ok () -> 0
+  | Error message ->
+      prerr_endline ("voxi: " ^ message);
+      1
+
 (* Exit 1: the program did not run. Exit 2: the run was aborted. *)
 let aborted message =
   flush stdout;
@@ -233,6 +240,7 @@ let help =
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
   fmt [--check] FILE           print FILE in the canonical layout, or check it
   fetch [DIR]                  download the dependencies of the package in DIR
+  init NAME                    create package NAME in a new directory NAME
   lex FILE                     print the tokens of FILE
   parse FILE                   print the syntax tree of FILE
   lsp                          serve the language server on stdin and stdout
@@ -273,6 +281,7 @@ let () =
   | [ "check"; path ] -> run check path
   | [ "fetch" ] -> exit (fetch Filename.current_dir_name)
   | [ "fetch"; directory ] -> exit (fetch directory)
+  | [ "init"; name ] -> exit (init name)
   | [ "fmt"; path ] -> run (format ~check:false) path
   | [ "fmt"; "--check"; path ] -> run (format ~check:true) path
   | [ "test"; path ] -> run test path
@@ -291,5 +300,6 @@ let () =
       prerr_endline
         "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
          run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] \
-         [--debug] FILE [-o OUT] | voxi fetch [DIR] | voxi lsp";
+         [--debug] FILE [-o OUT] | voxi fetch [DIR] | voxi init NAME | voxi \
+         lsp";
       exit 2

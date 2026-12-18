@@ -26,3 +26,7 @@
 (cram
  (applies_to http)
  (deps %{bin:voxi} %{project_root}/examples/links.voxi))
+
+(cram
+ (applies_to init)
+ (deps %{bin:voxi}))
