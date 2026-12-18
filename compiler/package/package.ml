@@ -46,19 +46,64 @@ let packages directory =
       in
       fun root -> Option.value (Hashtbl.find_opt visible root) ~default:[])
 
+let write_lock directory pinned =
+  Git.write_file
+    (Filename.concat directory lock_file)
+    (String.concat ""
+       (List.map
+          (fun { package; url; ref_; commit } ->
+            Printf.sprintf "%s %s %s %s\n" package url ref_ commit)
+          pinned))
+
+let fetch_with lock directory =
+  snd (Package_graph.resolve ~commit:(Git.fetch_commit ~lock) directory)
+
 let fetch directory =
   guarded (fun () ->
-      let lock = lock_of directory in
-      let _, pinned =
-        Package_graph.resolve ~commit:(Git.fetch_commit ~lock) directory
+      write_lock directory (fetch_with (lock_of directory) directory))
+
+let fetch_locked directory =
+  guarded (fun () ->
+      let path = Filename.concat directory lock_file in
+      if kind path = None then fail (path ^ " is missing, run voxi fetch");
+      let lock = parse_lock path in
+      let commit ~package ~url ~ref_ =
+        let pins (entry : locked) =
+          entry.package = package && entry.url = url && entry.ref_ = ref_
+        in
+        if not (List.exists pins lock) then
+          fail
+            (Printf.sprintf "%s has no line for %s %s %s, run voxi fetch" path
+               package url ref_);
+        Git.fetch_commit ~lock ~package ~url ~ref_
       in
-      Git.write_file
-        (Filename.concat directory lock_file)
-        (String.concat ""
-           (List.map
-              (fun { package; url; ref_; commit } ->
-                Printf.sprintf "%s %s %s %s\n" package url ref_ commit)
-              pinned)))
+      let _, pinned = Package_graph.resolve ~commit directory in
+      match List.find_opt (fun entry -> not (List.mem entry pinned)) lock with
+      | Some entry ->
+          fail
+            (Printf.sprintf
+               "%s pins %s, which no manifest requires, run voxi fetch" path
+               entry.package)
+      | None -> ())
+
+(* Every other line of the lock stays a pin, so only NAME, and the packages
+   its new commit brings, are resolved again. A dependency of the new commit
+   that disagrees with a requirement elsewhere fails in Package_graph before
+   the lock is written. *)
+let update directory name =
+  guarded (fun () ->
+      let lock =
+        List.filter
+          (fun (entry : locked) -> entry.package <> name)
+          (lock_of directory)
+      in
+      let pinned =
+        try fetch_with lock directory
+        with Failed message -> fail ("cannot update " ^ name ^ ": " ^ message)
+      in
+      if not (List.exists (fun (entry : locked) -> entry.package = name) pinned)
+      then fail (name ^ " is not a git dependency of " ^ directory);
+      write_lock directory pinned)
 
 let main_module name =
   Printf.sprintf

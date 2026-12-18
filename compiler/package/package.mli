@@ -8,3 +8,5 @@ val root : string -> string option
 val packages : string -> (string -> (string * string) list, string) result
 val fetch : string -> (unit, string) result
 val init : string -> (unit, string) result
+val fetch_locked : string -> (unit, string) result
+val update : string -> string -> (unit, string) result
