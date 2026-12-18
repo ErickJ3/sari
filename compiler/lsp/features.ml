@@ -22,29 +22,28 @@ let packages state = function
           Hashtbl.replace state.packages directory (stamps, packages);
           packages)
 
+(* Checks [text] as the contents of [document], reading the other open
+   documents from their buffers. *)
+let check state document text =
+  let buffers = open_buffers state in
+  let buffer path =
+    Option.map
+      (fun other -> other.source.text)
+      (List.assoc_opt (Loader.canonical path) buffers)
+  in
+  let root = Package.root document.path in
+  match packages state root with
+  | Error message -> Error message
+  | Ok packages -> (
+      try Ok (Program.program ~packages ~buffer ?root document.path text)
+      with error ->
+        Error ("internal error while checking: " ^ Printexc.to_string error))
+
 let analysis state document =
   match document.analysis with
   | Some analysis -> analysis
   | None ->
-      let buffers = open_buffers state in
-      let buffer path =
-        Option.map
-          (fun other -> other.source.text)
-          (List.assoc_opt (Loader.canonical path) buffers)
-      in
-      let root = Package.root document.path in
-      let analysis =
-        match packages state root with
-        | Error message -> Error message
-        | Ok packages -> (
-            try
-              Ok
-                (Program.program ~packages ~buffer ?root document.path
-                   document.source.text)
-            with error ->
-              Error
-                ("internal error while checking: " ^ Printexc.to_string error))
-      in
+      let analysis = check state document document.source.text in
       document.analysis <- Some analysis;
       analysis
 

@@ -34,5 +34,5 @@ tree-sitter build -o ../nvim/parser/voxi.so
   is the one the Zed extension uses. Without the parser you get no colours and
   no error.
 - `voxi lsp` starts for every Voxi buffer. It gives diagnostics, hover, go to
-  definition and formatting, so `vim.lsp.buf.format` and LazyVim's format on
-  save both work.
+  definition, completion and formatting, so `vim.lsp.buf.format` and LazyVim's
+  format on save both work.
