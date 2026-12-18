@@ -3,7 +3,7 @@ type failure = No_compiler of string | Compiler_failed
 (* [CC] is a shell command, as in make: [ccache cc] and quoted paths work.
    The flags voxi adds come after its words and win, because
    -ffp-contract=off is part of the semantics of Float. *)
-let compile ~c_file ~output =
+let compile ?(libraries = []) ~c_file ~output () =
   let cc =
     match Sys.getenv_opt "CC" with
     | Some cc when String.trim cc <> "" -> cc
@@ -25,6 +25,7 @@ let compile ~c_file ~output =
       "-lm";
       "-pthread";
     ]
+    @ libraries
   in
   match
     Unix.create_process "/bin/sh" (Array.of_list command) Unix.stdin Unix.stdout

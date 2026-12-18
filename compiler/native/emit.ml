@@ -312,6 +312,8 @@ let standard_tags =
     ("ERR", "Prelude.Err");
     ("DURATION", "Clock.Duration");
     ("REFUSED", "Net.Refused");
+    ("TIMEOUT", "Net.Timeout");
+    ("RESPONSE", "Net.Response");
     ("MISSING", "Files.Missing");
     ("DENIED", "Files.Denied");
     ("FAILED", "Files.Failed");
@@ -322,7 +324,10 @@ let standard_tags =
     ("STDERR_FAILED", "Stderr.Failed");
   ]
 
-let source ~debug (lowered : Lower.output) fns =
+let uses_net (_, implicits) = List.mem "Net.Net" implicits
+let net_flags = [ "-lcurl" ]
+
+let source ~debug ~net (lowered : Lower.output) fns =
   let out = Buffer.create 65536 in
   let settled = Ir.settled fns in
   let returns = Ir.returns fns in
@@ -331,6 +336,9 @@ let source ~debug (lowered : Lower.output) fns =
     (fun (f : fn) ->
       if f.borrowed <> [] then Hashtbl.replace lent f.name (Ir.borrows f))
     fns;
+  if net then
+    Printf.bprintf out "/* Uses libcurl for Net: link with %s. */\n"
+      (String.concat " " net_flags);
   Buffer.add_string out "#define _POSIX_C_SOURCE 200809L\n";
   if debug then Buffer.add_string out "#define VX_DEBUG 1\n";
   let most =
@@ -348,6 +356,9 @@ let source ~debug (lowered : Lower.output) fns =
     standard_tags;
   Buffer.add_string out Runtime_source.source;
   Buffer.add_char out '\n';
+  if net then (
+    Buffer.add_string out Runtime_source.net;
+    Buffer.add_char out '\n');
   List.iter
     (fun (f : fn) ->
       Printf.bprintf out "%s;\n" (signature f);
@@ -413,7 +424,7 @@ let counted (lowered : Lower.output) =
 
 let c_program ~debug modules ~main =
   let lowered = Lower.program modules ~main in
-  source ~debug lowered (counted lowered)
+  source ~debug ~net:(uses_net main) lowered (counted lowered)
 
 let own (lowered : Lower.output) fns =
   List.filteri

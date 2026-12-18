@@ -5,6 +5,7 @@ This guide installs `voxi` from this repository, then checks, runs, tests and bu
 ## What you need
 
 - OCaml 5 and dune 3.16 or newer, installed with [opam](https://opam.ocaml.org). The compiler uses only the OCaml distribution and its `unix` library, so dune is the only package to install.
+- libcurl with its headers, the HTTP client behind `Net.get`. macOS ships it with Xcode's command line tools. On Debian and Ubuntu, install `libcurl4-openssl-dev`; on Fedora, `libcurl-devel`.
 - A C11 compiler, for `voxi build` only. It runs the command in `$CC`, or `cc` when `CC` is not set. Xcode's command line tools give macOS a `cc`; on Linux, install `gcc` or `clang`.
 
 ```sh
@@ -126,6 +127,17 @@ $ voxi build --debug examples/setting.voxi -o setting-debug
 $ ./setting-debug port < examples/settings.txt
 8080
 ```
+
+A program whose `main` names `Net` links libcurl: `voxi build` adds `-lcurl` to the C compiler's flags, and the first line of the `--emit-c` file says so, for compiling that file by hand:
+
+```console
+$ voxi build --emit-c examples/links.voxi
+$ head -1 links.c
+/* Uses libcurl for Net: link with -lcurl. */
+$ cc -O2 -std=c11 -ffp-contract=off -o links links.c -lm -pthread -lcurl
+```
+
+If libcurl lives where the C compiler does not look, give its place in `CC`, as in `CC="cc -I/opt/curl/include -L/opt/curl/lib"`. Every other program builds without libcurl.
 
 Without a C compiler, `voxi build` says so and exits with 1:
 

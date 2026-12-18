@@ -1,0 +1,16 @@
+use Console, List, Net, Text
+
+shown : Net.Response -> Text
+shown response =
+  size = Text.byte_length response.body
+  body = if size < 40 then response.body else "(long)"
+  "{response.code} {size} {body}"
+
+fetch : Net => Text -> Text
+fetch url =
+  when Net.get url is
+    Ok response -> shown response
+    Err problem -> Net.describe problem
+
+main : Net, Console => List Text -> ()
+main urls = urls |> List.each (fetch >> Console.print)

@@ -22,3 +22,7 @@
 (cram
  (applies_to help)
  (deps %{bin:voxi}))
+
+(cram
+ (applies_to http)
+ (deps %{bin:voxi}))

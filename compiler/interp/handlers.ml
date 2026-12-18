@@ -192,9 +192,25 @@ let timer () =
     );
   ]
 
+(* One GET through runtime/http.c, the client native programs use. *)
+type http = Response of int * string | Timeout | Refused of string
+
+external http_get : string -> http = "voxi_http_get"
+
 let net () =
-  let refused = unary "Net.Refused" (Text "network access is not available") in
-  [ ("get", function1 (fun _ -> !err refused)) ]
+  let response = std "Net.Response" 2 in
+  let timeout = constant "Net.Timeout" in
+  let refused = unary "Net.Refused" in
+  [
+    ( "get",
+      function1 (fun url ->
+          match http_get (text url) with
+          | Response (code, body) when String.is_valid_utf_8 body ->
+              !ok (response [ Int (Int64.of_int code); Text body ])
+          | Response _ -> !err (refused (Text "body is not valid UTF-8"))
+          | Timeout -> !err timeout
+          | Refused reason -> !err (refused (Text reason))) );
+  ]
 
 (* Each builder resolves the constructors it needs when it runs, so a std
    type that changed fails before the program starts. *)
