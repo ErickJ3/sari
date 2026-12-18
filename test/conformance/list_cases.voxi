@@ -1,0 +1,35 @@
+use Console, List
+
+show_list : List Int -> Text
+show_list items =
+  join [] = ""
+  join [x] = "{x}"
+  join [x | rest] = "{x}, {join rest}"
+  "[{join items}]"
+
+upto : Int -> List Int
+upto n =
+  build items 0 = items
+  build items k = build [k | items] (k - 1)
+  build [] n
+
+main : Console => List Text -> ()
+main _ =
+  Console.print "{List.length []} {List.length [7]} {List.length [1, 2, 3]}"
+  Console.print "{show_list (List.reverse [])} {show_list (List.reverse [1])} {show_list (List.reverse [1, 2, 3])}"
+  Console.print "{show_list (List.take 2 [1, 2, 3])} {show_list (List.take 0 [1, 2])} {show_list (List.take -1 [1, 2])}"
+  Console.print "{show_list (List.take 5 [1, 2, 3])} {show_list (List.take 3 [])}"
+  Console.print "{show_list (List.filter (\x -> x % 2 == 0) [1, 2, 3, 4])} {show_list (List.filter (\_ -> False) [1, 2])}"
+  Console.print "{show_list (List.filter (\_ -> True) [1, 2])} {show_list (List.filter (\_ -> True) [])}"
+  shared = [1, 2, 3]
+  Console.print "{show_list (List.reverse shared)} {show_list (List.take 2 shared)} {show_list shared}"
+  big = upto 1000000
+  Console.print "{List.length big}"
+  Console.print "{List.fold (\a b -> a + b) 0 (List.reverse big)}"
+  Console.print "{List.length (List.take 999999 big)} {List.length (List.take 2000000 big)}"
+  Console.print "{List.length (List.filter (\x -> x % 3 == 0) big)} {List.length (List.filter (\_ -> True) big)}"
+  Console.print (show_list (List.take 3 (List.reverse big)))
+  noisy x =
+    Console.print "saw {x}"
+    x != 2
+  Console.print (show_list (List.filter noisy [1, 2, 3]))

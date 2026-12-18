@@ -9,3 +9,29 @@ fold : (b -> a -> b) -> b -> List a -> b
 find : (a -> Bool) -> List a -> Maybe a
 
 drop : Int -> List a -> List a
+
+length : List a -> Int
+length items =
+  count total [] = total
+  count total [_ | rest] = count (total + 1) rest
+  count 0 items
+
+reverse : List a -> List a
+reverse items =
+  onto done [] = done
+  onto done [x | rest] = onto [x | done] rest
+  onto [] items
+
+take : Int -> List a -> List a
+take n items =
+  onto kept left [x | rest] =
+    if left > 0 then onto [x | kept] (left - 1) rest
+    else kept
+  onto kept _ [] = kept
+  reverse (onto [] n items)
+
+filter : (a -> Bool) -> List a -> List a
+filter keep items =
+  onto kept [] = kept
+  onto kept [x | rest] = onto (if keep x then [x | kept] else kept) rest
+  reverse (onto [] items)
