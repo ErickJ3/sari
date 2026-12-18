@@ -56,10 +56,6 @@ let primitives =
     ("List.drop", ("sr_list_drop", 2, false));
     ("Text.Parse.int", ("sr_parse_int", 1, true));
     ("Text.Parse.float", ("sr_parse_float", 1, true));
-    ("Float.round", ("sr_float_round", 1, true));
-    ("Float.floor", ("sr_float_floor", 1, true));
-    ("Float.ceil", ("sr_float_ceil", 1, true));
-    ("Float.fixed", ("sr_float_fixed", 2, true));
     ("Text.byte_length", ("sr_text_byte_length", 1, true));
     ("Text.byte_at", ("sr_text_byte_at", 2, true));
     ("Text.length", ("sr_text_length", 1, true));

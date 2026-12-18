@@ -4,6 +4,11 @@
   (glob_files %{project_root}/examples/*.sari)
   %{project_root}/examples/settings.txt))
 
+(rule
+ (with-stdout-to
+  abi.h
+  (run %{exe:../../compiler/foreign/generate.exe} abi)))
+
 (cram
  (applies_to fixed)
- (deps %{project_root}/runtime/fixed.h))
+ (deps abi.h %{project_root}/runtime/host/math.c))
