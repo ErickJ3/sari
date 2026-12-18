@@ -9,7 +9,8 @@ cr = char 13
 
 visible : Text -> Text
 visible text =
-  Text.fold (\shown code -> if code < 32 then "{shown}<{code}>" else "{shown}{char code}") "" text
+  Text.fold (\shown code -> if code < 32 then "{shown}<{code}>"
+    else "{shown}{char code}") "" text
 
 shown_list : List Text -> Text
 shown_list parts =
@@ -42,7 +43,8 @@ print_join parts =
 
 main : Console => List Text -> ()
 main _ =
-  List.each (\text -> Console.print "lines '{visible text}' {shown_list (Text.lines text)}") [
+  List.each (\text -> Console.print
+    "lines '{visible text}' {shown_list (Text.lines text)}") [
     "",
     "a",
     "a\n",
@@ -75,7 +77,8 @@ main _ =
     (char 0, "a{char 0}b"),
     (", ", "a,b, c")
   ]
-  List.each (\text -> Console.print "trim '{visible text}' '{visible (Text.trim text)}'") [
+  List.each (\text -> Console.print
+    "trim '{visible text}' '{visible (Text.trim text)}'") [
     "",
     "   ",
     "a",
@@ -87,14 +90,7 @@ main _ =
     "{char 160}x{char 160}",
     " é€😀 "
   ]
-  List.each print_join [
-    [],
-    [""],
-    ["a"],
-    ["a", "b"],
-    ["", ""],
-    ["é", "€", "😀"]
-  ]
+  List.each print_join [[], [""], ["a"], ["a", "b"], ["", ""], ["é", "€", "😀"]]
   print_join ["a", "b", "c"]
   Console.print (Text.join "" ["a", "b", "c"])
   Console.print (Text.join "😀" ["a", "b"])
@@ -105,7 +101,10 @@ main _ =
   first = "k" ++ heap ++ "=v"
   second = heap ++ "=" ++ heap ++ "=" ++ heap
   List.each (\text -> Console.print (split "=" text)) [first, second]
-  List.each print_split_with [(split_at_equals, first), (split_at_equals, second)]
+  List.each print_split_with [
+    (split_at_equals, first),
+    (split_at_equals, second)
+  ]
   join_with_bar = Text.join "|"
   Console.print (join_with_bar [heap, first])
   Console.print (join_with_bar [second, heap, padded])

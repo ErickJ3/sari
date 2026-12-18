@@ -38,7 +38,7 @@ not_handler text =
   with 3
   logged text
 
-printer : Console => Text -> (Text -> ())
+printer : Console => Text -> Text -> ()
 printer prefix = \text -> Console.print (prefix ++ text)
 
 loud : Console

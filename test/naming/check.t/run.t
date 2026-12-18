@@ -15,10 +15,10 @@ bind.
   unknown/main.voxi:6:49: unknown field size
   unknown/main.voxi:7:5: unknown constructor Lib.Other
   unknown/main.voxi:7:18: unknown name undefined
-  unknown/Lib.voxi:3:22: unknown type variable b
-  unknown/Lib.voxi:6:16: unknown name count
-  unknown/Lib.voxi:8:13: unknown type Box
-  unknown/Lib.voxi:9:10: unknown constructor Box
+  unknown/Lib.voxi:5:12: unknown type variable b
+  unknown/Lib.voxi:8:16: unknown name count
+  unknown/Lib.voxi:10:13: unknown type Box
+  unknown/Lib.voxi:11:10: unknown constructor Box
   [1]
 
 Duplicates: two imports with one name, an import named like a local type, a
@@ -31,12 +31,12 @@ operation of the module's own capability, and a class named like a type.
   duplicate/main.voxi:1:5: note: first declared here
   duplicate/main.voxi:1:29: duplicate declaration of Console
   duplicate/main.voxi:3:6: note: first declared here
-  duplicate/main.voxi:11:1: duplicate declaration of f
-  duplicate/main.voxi:5:1: note: first declared here
-  duplicate/main.voxi:17:10: duplicate declaration of a
-  duplicate/main.voxi:17:7: note: first declared here
-  duplicate/main.voxi:19:3: duplicate declaration of b
-  duplicate/main.voxi:18:3: note: first declared here
+  duplicate/main.voxi:12:1: duplicate declaration of f
+  duplicate/main.voxi:6:1: note: first declared here
+  duplicate/main.voxi:18:10: duplicate declaration of a
+  duplicate/main.voxi:18:7: note: first declared here
+  duplicate/main.voxi:20:3: duplicate declaration of b
+  duplicate/main.voxi:19:3: note: first declared here
   duplicate/Lib.voxi:1:28: duplicate declaration of Red
   duplicate/Lib.voxi:1:14: note: first declared here
   duplicate/Lib.voxi:3:12: duplicate declaration of a

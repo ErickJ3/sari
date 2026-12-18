@@ -1,4 +1,5 @@
-type Client = Client Int
+type Client
+  = Client Int
 
 capability Session
   get : Text -> Int

@@ -1,6 +1,8 @@
-type Box a = Box a
+type Box a
+  = Box a
 
-type Twice a = Twice (a a)
+type Twice a
+  = Twice (a a)
 
 same : Eq f => f a -> f a -> Bool
 same x y = x == y

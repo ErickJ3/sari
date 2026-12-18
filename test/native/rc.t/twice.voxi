@@ -1,4 +1,5 @@
-type Pair = Pair (List Int) (List Int)
+type Pair
+  = Pair (List Int) (List Int)
 
 twice : List Int -> Pair
 twice items = Pair items items

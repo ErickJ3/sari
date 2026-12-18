@@ -1,4 +1,5 @@
-type Five = Five Int Int Int Int Int
+type Five
+  = Five Int Int Int Int Int
 
 type Six =
   a : Int
@@ -28,7 +29,10 @@ main _ =
   Console.print "{total (more 40 50)} {total (more 0 0)}"
   named = Six 1 2 3 4
   sixes = List.map (\last -> named 5 last) ["x", "y"]
-  Console.print (List.fold (\text six -> text ++ six.f ++ "{six.a + six.e}") "" sixes)
+  Console.print (List.fold
+    (\text six -> text ++ six.f ++ "{six.a + six.e}")
+    ""
+    sixes)
   changed = List.map (\six -> six with f = "z", e = six.e * 10) sixes
   Console.print (List.fold (\text six -> text ++ six.f ++ "{six.e}") "" changed)
   sevens = List.map (Seven 1 2 3 4 5 6) [7, 8] ++ List.map Small [9]

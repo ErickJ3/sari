@@ -1,10 +1,14 @@
-type Wrap f = Wrap (f Int)
+type Wrap f
+  = Wrap (f Int)
 
-type Bad = Bad (Wrap Int)
+type Bad
+  = Bad (Wrap Int)
 
-type Bare = Bare Maybe
+type Bare
+  = Bare Maybe
 
-type Over = Over (Int Int)
+type Over
+  = Over (Int Int)
 
 w : Wrap Int -> Int
 w _ = 1
@@ -15,7 +19,8 @@ v _ = 1
 u : Wrap List -> Int
 u _ = 1
 
-type Listed a = Listed (a Int) (List a)
+type Listed a
+  = Listed (a Int) (List a)
 
 z : f Int -> f -> Int
 z _ _ = 1

@@ -13,3 +13,12 @@
 
 (cram
  (deps %{bin:voxi}))
+
+(cram
+ (applies_to repo)
+ (deps
+  (glob_files_rec %{project_root}/examples/*.voxi)
+  (glob_files_rec %{project_root}/std/*.voxi)
+  (glob_files_rec %{project_root}/packages/*.voxi)
+  (glob_files_rec %{project_root}/bench/*.voxi)
+  (glob_files_rec %{project_root}/test/conformance/*.voxi)))

@@ -1,10 +1,10 @@
 type Color = Red | Green
-
 instance Show Color
   show Red = "red"
   show Green = "green"
 
-type Box = Box Int (Maybe Text)
+type Box
+  = Box Int (Maybe Text)
 
 capability Count
   tick : () -> Int

@@ -1,8 +1,12 @@
-type Fn a = Fn (Int -> Int)
+type Fn a
+  = Fn (Int -> Int)
 
-type B a = Nil | Two (B (a, a))
+type B a
+  = Nil
+  | Two (B (a, a))
 
-type Holder f = Holder (f Int)
+type Holder f
+  = Holder (f Int)
 
 inc : Int -> Int
 inc x = x + 1
@@ -23,4 +27,74 @@ held : Holder Maybe -> Bool
 held x = x == x
 
 deep : () -> Bool
-deep _ = Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (Just (inc)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) == Nothing
+deep _ = Just (Just
+  (Just
+    (Just
+      (Just
+        (Just
+          (Just
+            (Just
+              (Just
+                (Just
+                  (Just
+                    (Just
+                      (Just
+                        (Just
+                          (Just
+                            (Just
+                              (Just
+                                (Just
+                                  (Just
+                                    (Just
+                                      (Just
+                                        (Just
+                                          (Just
+                                            (Just
+                                              (Just
+                                                (Just
+                                                  (Just
+                                                    (Just
+                                                      (Just
+                                                        (Just
+                                                          (Just
+                                                            (Just
+                                                              (Just
+                                                                (Just
+                                                                  (Just
+                                                                    (Just
+                                                                      (Just
+                                                                        (Just
+                                                                          (Just
+                                                                            (Just
+                                                                              (Just
+                                                                                (Just
+                                                                                  (Just
+                                                                                    (Just
+                                                                                      (Just
+                                                                                        (Just
+                                                                                          (Just
+                                                                                            (Just
+                                                                                              (Just
+                                                                                                (Just
+                                                                                                  (Just
+                                                                                                    (Just
+                                                                                                      (Just
+                                                                                                        (Just
+                                                                                                          (Just
+                                                                                                            (Just
+                                                                                                              (Just
+                                                                                                                (Just
+                                                                                                                  (Just
+                                                                                                                    (Just
+                                                                                                                      (Just
+                                                                                                                        (Just
+                                                                                                                          (Just
+                                                                                                                            (Just
+                                                                                                                              (Just
+                                                                                                                                (Just
+                                                                                                                                  (Just
+                                                                                                                                    (Just
+                                                                                                                                      (Just
+                                                                                                                                        (Just
+                                                                                                                                          inc)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  == Nothing

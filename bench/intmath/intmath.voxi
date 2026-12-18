@@ -10,7 +10,8 @@ collatz n steps =
 start : Int -> Int
 start x =
   r = x % 1000000
-  if r < 0 then 1 - r else r + 1
+  if r < 0 then 1 - r
+  else r + 1
 
 run : Int -> Int -> Int -> Int
 run 0 _ hash = hash

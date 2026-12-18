@@ -250,11 +250,11 @@ used, and a class constraint needs a variable of the kind of the class
 parameter.
 
   $ voxi check kinds.voxi
-  kinds.voxi:3:25: type variable a is used with different numbers of type arguments
-  kinds.voxi:5:8: Eq applies to types that take no type arguments, but f takes 1 type argument
-  kinds.voxi:8:14: type variable f is used with different numbers of type arguments
-  kinds.voxi:11:9: Show applies to types that take no type arguments, but f takes 1 type argument
-  kinds.voxi:16:10: type variable f is used with different numbers of type arguments
+  kinds.voxi:5:14: type variable a is used with different numbers of type arguments
+  kinds.voxi:7:8: Eq applies to types that take no type arguments, but f takes 1 type argument
+  kinds.voxi:10:14: type variable f is used with different numbers of type arguments
+  kinds.voxi:13:9: Show applies to types that take no type arguments, but f takes 1 type argument
+  kinds.voxi:18:10: type variable f is used with different numbers of type arguments
   [1]
 
 A named type has `Eq` when its own definition holds no function or handler
@@ -263,10 +263,10 @@ nested type such as `B` is checked at once and a deep `Maybe` is not cut
 short. A type variable applied to arguments never has `Eq`.
 
   $ voxi check eq_rules.voxi 2>&1 | cut -c 1-80
-  eq_rules.voxi:11:17: f Int has no Eq: it is an application of type variable f
-  eq_rules.voxi:14:21: f a has no Eq: it is an application of type variable f
-  eq_rules.voxi:20:15: Fn Int has no Eq: variant Fn holds a function
-  eq_rules.voxi:26:504: Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Ma
+  eq_rules.voxi:15:17: f Int has no Eq: it is an application of type variable f
+  eq_rules.voxi:18:21: f a has no Eq: it is an application of type variable f
+  eq_rules.voxi:24:15: Fn Int has no Eq: variant Fn holds a function
+  eq_rules.voxi:100:3: Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (Maybe (May
 
   $ voxi check eq_rules.voxi 2>&1 | grep -o 'has no Eq: variant Just.*'
   has no Eq: variant Just holds a function
@@ -280,13 +280,13 @@ without its arguments where one is expected.
 A type of the wrong kind is rejected wherever it is written.
 
   $ voxi check kind_mismatch.voxi
-  kind_mismatch.voxi:3:22: Wrap expects a type that takes 1 type argument, found Int
-  kind_mismatch.voxi:5:18: Maybe takes 1 type argument, found 0
-  kind_mismatch.voxi:7:18: Int takes no type arguments, found 1
-  kind_mismatch.voxi:9:10: Wrap expects a type that takes 1 type argument, found Int
-  kind_mismatch.voxi:12:10: Wrap expects a type that takes 1 type argument, found List Int
-  kind_mismatch.voxi:18:38: type variable a is used with different numbers of type arguments
-  kind_mismatch.voxi:20:14: type variable f is used with different numbers of type arguments
+  kind_mismatch.voxi:5:15: Wrap expects a type that takes 1 type argument, found Int
+  kind_mismatch.voxi:8:10: Maybe takes 1 type argument, found 0
+  kind_mismatch.voxi:11:10: Int takes no type arguments, found 1
+  kind_mismatch.voxi:13:10: Wrap expects a type that takes 1 type argument, found Int
+  kind_mismatch.voxi:16:10: Wrap expects a type that takes 1 type argument, found List Int
+  kind_mismatch.voxi:23:26: type variable a is used with different numbers of type arguments
+  kind_mismatch.voxi:25:14: type variable f is used with different numbers of type arguments
   [1]
 
 An instance that defines a method twice is a duplicate declaration.

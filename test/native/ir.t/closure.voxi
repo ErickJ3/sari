@@ -1,4 +1,4 @@
-adder : Int -> (Int -> Int)
+adder : Int -> Int -> Int
 adder n = \x -> x + n
 
 main : List Text -> ()

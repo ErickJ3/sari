@@ -2,7 +2,8 @@ type Report =
   status : Int
   waited : Clock.Duration
 
-type Store = Store (Dict Text Int)
+type Store
+  = Store (Dict Text Int)
 
 fetch : Net => Text -> Maybe Net.Response
 fetch url =
@@ -29,7 +30,9 @@ main : Console => List Text -> ()
 main args =
   with Net.offline, Timer.fixed 5
   Console.print (show (status (waited ())))
-  args |> List.map parsed |> List.each (show >> Console.print)
+  args
+    |> List.map parsed
+    |> List.each (show >> Console.print)
   Console.print (show (Clock.Duration 3).millis)
 
 test "a handler named by its module" =
