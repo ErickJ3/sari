@@ -1,4 +1,4 @@
-Files capability <host>.Host.FileIO.read/1 : Text -> Bytes = "sr_host_read"
-Files capability <host>.Host.FileIO.ready/1 : () -> Bool = "sr_host_ready"
-Files capability <host>.Host.FileIO.write/2 : Int -> Bytes -> () = "sr_host_write"
-Math trusted_pure <host>.Host.sqrt/1 : Float -> Float = "sqrt"
+files.c capability <host>.Host.FileIO.read/1 : Text -> Bytes = "sr_host_read"
+files.c capability <host>.Host.FileIO.ready/1 : () -> Bool = "sr_host_ready"
+files.c capability <host>.Host.FileIO.write/2 : Int -> Bytes -> () = "sr_host_write"
+math.c trusted_pure <host>.Host.sqrt/1 : Float -> Float = "sqrt"

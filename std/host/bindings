@@ -1,0 +1,17 @@
+# The C symbols that the embedded sources may bind, one per line:
+#   adapter  trusted_pure | capability  symbol : type
+# The adapter is the file of runtime/host that the C function comes from or
+# that declares it. The compiler's build fails on a declaration with no
+# line here, a line with no declaration, or a declaration of another type.
+
+math.c trusted_pure sqrt : Float -> Float
+math.c trusted_pure sr_host_ceil : Float -> Maybe Int
+math.c trusted_pure sr_host_fixed : Int -> Float -> Text
+math.c trusted_pure sr_host_float_of_int : Int -> Float
+math.c trusted_pure sr_host_floor : Float -> Maybe Int
+math.c trusted_pure sr_host_is_nan : Float -> Bool
+math.c trusted_pure sr_host_round : Float -> Maybe Int
+
+time.c <host>.Time.TimeIO sr_host_monotonic_ms : () -> Int
+time.c <host>.Time.TimeIO sr_host_sleep_ms : Int -> ()
+time.c <host>.Time.TimeIO sr_host_wall_ms : () -> Int

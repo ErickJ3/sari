@@ -16,11 +16,20 @@ let expect expected = expect_all [ expected ]
 let private_source source =
   Program.providers [ Loader.Provider ("Fixture", source) ]
 
-let expect_schema_error expected grants source =
-  let checked = private_source source in
-  match Foreign.schema ~grants checked.modules with
+let grants = Foreign.grants ~adapters:[ "files.c"; "http.c"; "math.c" ]
+
+let schema bindings source =
+  Foreign.schema ~grants:(grants bindings) (private_source source).modules
+
+let expect_failure expected f =
+  match f () with
   | exception Failure message when message = expected -> ()
+  | exception Failure message ->
+      failwith (Printf.sprintf "expected %s, got %s" expected message)
   | _ -> failwith ("expected " ^ expected)
+
+let expect_schema_error expected bindings source =
+  expect_failure expected (fun () -> schema bindings source)
 
 let () =
   let read =
@@ -28,21 +37,39 @@ let () =
   read : Text -> Bytes = "sr_host_read"
 |}
   in
+  let read_grant =
+    "files.c <host>.Fixture.FileIO sr_host_read : Text -> Bytes"
+  in
+  let pure = "math.c trusted_pure sqrt : Float -> Float\n" in
   expect_schema_error "sr_host_read is not approved for <host>.Fixture.FileIO"
-    [] read;
+    "" read;
+  expect_schema_error
+    "sr_host_gone is approved for <host>.Fixture.FileIO but nothing declares it"
+    (read_grant ^ "\nfiles.c <host>.Fixture.FileIO sr_host_gone : () -> Int")
+    read;
+  expect_schema_error "sr_host_read is not approved for trusted_pure" read_grant
+    (read ^ {|foreign trusted_pure peek : Text -> Bytes = "sr_host_read"|});
   expect_schema_error "incompatible bindings for sr_host_read"
-    [ (("<host>.Fixture.FileIO", "sr_host_read"), "Files") ]
-    (read ^ {|  write : Bytes -> () = "sr_host_read"|});
+    (read_grant ^ "\nfiles.c <host>.Fixture.LogIO sr_host_read : Bytes -> ()")
+    (read ^ {|foreign capability LogIO
+  write : Bytes -> () = "sr_host_read"|});
+  expect_schema_error "sr_host_read must have type Text -> Text"
+    "files.c <host>.Fixture.FileIO sr_host_read : Text -> Text" read;
+  expect_failure
+    "bindings line 2: expected adapter, owner, symbol, ':' and type" (fun () ->
+      grants "# comment\nmath.c sqrt : Float -> Float");
+  expect_failure "bindings: unknown adapter nope.c" (fun () ->
+      grants "nope.c trusted_pure sqrt : Float -> Float");
+  expect_failure "bindings: sqrt is listed twice" (fun () ->
+      grants
+        "math.c trusted_pure sqrt : Float -> Float\n\
+         math.c trusted_pure sqrt : Float -> Float");
   expect "signature of sqrt has no equations"
     (private_source "sqrt : Float -> Float");
-  expect "sqrt must have type Float -> Float"
-    (private_source {|foreign trusted_pure sqrt : Int -> Int = "sqrt"|});
-  expect "sr_host_is_nan must have type Float -> Bool"
-    (private_source
-       {|foreign trusted_pure is_nan : Float -> Float = "sr_host_is_nan"|});
-  expect "sr_host_round must have type Float -> Maybe Int"
-    (private_source
-       {|foreign trusted_pure round : Int -> Maybe Int = "sr_host_round"|});
+  expect_schema_error "sqrt must have type Float -> Float" pure
+    {|foreign trusted_pure sqrt : Int -> Int = "sqrt"|};
+  expect_schema_error "getenv is not approved for trusted_pure" pure
+    {|foreign trusted_pure env : Text -> Text = "getenv"|};
   expect
     "foreign argument 1 of f has type Bytes: this type cannot cross the C \
      boundary"
@@ -61,15 +88,11 @@ foreign capability Raw
   in
   expect_all []
     (std_program {|foreign trusted_pure sqrt : Float -> Float = "sqrt"|});
-  expect "getenv is not approved for trusted_pure"
-    (std_program {|foreign trusted_pure sqrt : Float -> Float = "getenv"|});
   expect "foreign declarations are only allowed in the bundled standard library"
     (Program.program "app.sari"
        {|foreign trusted_pure sqrt : Float -> Float = "sqrt"|});
   expect "foreign sqrt needs a capability or the trusted_pure marker"
     (private_source {|foreign sqrt : Float -> Float = "sqrt"|});
-  expect "getenv is not approved for trusted_pure"
-    (private_source {|foreign trusted_pure env : Text -> Text = "getenv"|});
   expect "FileIO.read needs capability FileIO, which is not in scope"
     (private_source (read ^ "load : Text -> Bytes\nload = FileIO.read\n"));
   expect
@@ -148,8 +171,8 @@ let () =
       name name
   in
   (match entries (raw ^ literal "clock") with
-  | [ { capability = "Clock.Clock"; provider = "Fixture"; function_ } ]
-    when function_ = "<host>.Fixture.clock" ->
+  | [ { capability = "Clock.Clock"; provider = "Fixture"; function_; raw } ]
+    when function_ = "<host>.Fixture.clock" && raw = "<host>.Fixture.TimeIO" ->
       ()
   | _ -> failwith "expected the entry of Clock.Clock");
   expect_entries_error "provider for Clock.Clock must be a handler literal"
@@ -167,3 +190,54 @@ let () =
   if entries (raw ^ helpers) <> [] then failwith "expected no entry";
   expect_entries_error "two providers for Clock.Clock"
     (raw ^ literal "clock" ^ literal "wall")
+
+(* Two providers whose operations share one adapter file: the interpreter
+   includes it once, and a native build includes it for either provider. *)
+let () =
+  let checked =
+    Program.providers
+      [
+        Loader.Provider
+          ( "Web",
+            "foreign capability WebIO\n  get : Int -> Int = \"sr_host_get\"\n"
+          );
+        Loader.Provider
+          ( "Feed",
+            "foreign capability FeedIO\n\
+            \  get_all : Int -> Int = \"sr_host_get_all\"\n" );
+      ]
+  in
+  let bindings =
+    Foreign.schema
+      ~grants:
+        (grants
+           "http.c <host>.Web.WebIO sr_host_get : Int -> Int\n\
+            http.c <host>.Feed.FeedIO sr_host_get_all : Int -> Int")
+      checked.modules
+  in
+  let stubs = Foreign.interp_stubs bindings in
+  let includes =
+    List.filter
+      (fun line -> String.starts_with ~prefix:"#include \"" line)
+      (String.split_on_char '\n' stubs)
+  in
+  if includes <> [ "#include \"http.c\"" ] then
+    failwith
+      ("expected one include of http.c, got " ^ String.concat ", " includes);
+  let adapters =
+    [
+      (Foreign_binding.Trusted_pure, "math.c");
+      (Operation "<host>.Web.WebIO", "http.c");
+      (Operation "<host>.Feed.FeedIO", "http.c");
+    ]
+  in
+  List.iter
+    (fun (raw, expected) ->
+      if Foreign.native_adapters adapters ~raw <> expected then
+        failwith ("unexpected adapters for " ^ String.concat ", " raw))
+    [
+      ([], [ "math.c" ]);
+      ([ "<host>.Web.WebIO" ], [ "http.c"; "math.c" ]);
+      ([ "<host>.Feed.FeedIO" ], [ "http.c"; "math.c" ]);
+      ([ "<host>.Web.WebIO"; "<host>.Feed.FeedIO" ], [ "http.c"; "math.c" ]);
+    ]

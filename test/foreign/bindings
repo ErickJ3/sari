@@ -1,0 +1,4 @@
+math.c trusted_pure sqrt : Float -> Float
+files.c <host>.Host.FileIO sr_host_read : Text -> Bytes
+files.c <host>.Host.FileIO sr_host_ready : () -> Bool
+files.c <host>.Host.FileIO sr_host_write : Int -> Bytes -> ()

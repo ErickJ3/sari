@@ -4,7 +4,8 @@
  (foreign_stubs
   (language c)
   (names foreign_stubs net_stubs process_stubs)
-  (extra_deps http.c math.c process.c time.c))
+  (extra_deps
+   (glob_files *.c)))
  (libraries host typing unix)
  (c_library_flags -lcurl))
 
@@ -14,11 +15,7 @@
 (rule
  (copy %{project_root}/runtime/process.c process.c))
 
-(rule
- (copy %{project_root}/runtime/host/math.c math.c))
-
-(rule
- (copy %{project_root}/runtime/host/time.c time.c))
+(copy_files %{project_root}/runtime/host/*.c)
 
 (rule
  (with-stdout-to
