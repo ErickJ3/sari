@@ -488,19 +488,31 @@ SR_DEF V sr_process_run_command(V command) {
     int64_t millis = sr_int(SR_F(SR_F(SR_F(command, 6), 0), 0));
     c.deadline = millis < 0 ? 0 : millis;
   }
+  c.discard_stdout = SR_F(command, 7) == SR_ENUM(SR_TAG_DISCARD);
+  c.discard_stderr = SR_F(command, 8) == SR_ENUM(SR_TAG_DISCARD);
   sr_finished f;
   sr_process_run(&c, &f);
   free(arguments);
   free(names);
   free(values);
   if (f.outcome != SR_PROCESS_RAN) return sr_process_failure(&f);
-  V finished = sr_con(0, SR_TAG_FINISHED, 5);
+  V finished = sr_con(0, SR_TAG_FINISHED, 6);
   SR_F(finished, 0) = sr_unary(f.signaled ? SR_TAG_SIGNALED : SR_TAG_EXITED,
                                sr_mkint(f.status));
   SR_F(finished, 1) = sr_bytes_of(f.out.bytes, f.out.length);
   SR_F(finished, 2) = sr_bytes_of(f.err.bytes, f.err.length);
   SR_F(finished, 3) = SR_BOOL(f.truncated);
   SR_F(finished, 4) = SR_BOOL(f.timed_out);
+  V usage = sr_con(0, SR_TAG_USAGE, 8);
+  SR_F(usage, 0) = sr_unary(SR_TAG_DURATION, sr_mkint(f.wall));
+  SR_F(usage, 1) = sr_unary(SR_TAG_DURATION, sr_mkint(f.user));
+  SR_F(usage, 2) = sr_unary(SR_TAG_DURATION, sr_mkint(f.system));
+  SR_F(usage, 3) = sr_mkint(f.peak_bytes);
+  SR_F(usage, 4) = sr_mkint(f.minor_faults);
+  SR_F(usage, 5) = sr_mkint(f.major_faults);
+  SR_F(usage, 6) = sr_mkint(f.voluntary_switches);
+  SR_F(usage, 7) = sr_mkint(f.involuntary_switches);
+  SR_F(finished, 5) = usage;
   free(f.out.bytes);
   free(f.err.bytes);
   return sr_unary(SR_TAG_OK, finished);

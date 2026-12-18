@@ -35,7 +35,7 @@ static value sr_problem(const sr_finished *f) {
    [sr_process_run] returns. */
 value sari_process_run(value command) {
   CAMLparam1(command);
-  CAMLlocal4(result, problem, out, err);
+  CAMLlocal5(result, problem, out, err, usage);
   sr_command c;
   c.program = sr_span_of(Field(command, 0));
   value arguments = Field(command, 1);
@@ -64,6 +64,8 @@ value sari_process_run(value command) {
   c.input = sr_span_of(Field(command, 5));
   c.limit = Long_val(Field(command, 6));
   c.deadline = Long_val(Field(command, 7));
+  c.discard_stdout = Bool_val(Field(command, 8));
+  c.discard_stderr = Bool_val(Field(command, 9));
   sr_finished f;
   sr_process_run(&c, &f);
   free(spans);
@@ -79,12 +81,22 @@ value sari_process_run(value command) {
   err = caml_alloc_initialized_string(f.err.length, f.err.bytes);
   free(f.out.bytes);
   free(f.err.bytes);
-  result = caml_alloc_small(6, 0);
+  usage = caml_alloc_small(8, 0);
+  Field(usage, 0) = Val_long(f.wall);
+  Field(usage, 1) = Val_long(f.user);
+  Field(usage, 2) = Val_long(f.system);
+  Field(usage, 3) = Val_long(f.peak_bytes);
+  Field(usage, 4) = Val_long(f.minor_faults);
+  Field(usage, 5) = Val_long(f.major_faults);
+  Field(usage, 6) = Val_long(f.voluntary_switches);
+  Field(usage, 7) = Val_long(f.involuntary_switches);
+  result = caml_alloc_small(7, 0);
   Field(result, 0) = Val_bool(f.signaled);
   Field(result, 1) = Val_int(f.status);
   Field(result, 2) = out;
   Field(result, 3) = err;
   Field(result, 4) = Val_bool(f.truncated);
   Field(result, 5) = Val_bool(f.timed_out);
+  Field(result, 6) = usage;
   CAMLreturn(result);
 }

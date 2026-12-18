@@ -20,3 +20,18 @@ let () =
   report "interpreter" interpreted;
   report "native" native;
   if interpreted <> [] || native <> [] then exit 1
+
+let () =
+  let source =
+    {|main : Process => List Text -> Int
+main _ =
+  command = Process.command "sh" ["-c", "echo out; echo err >&2"]
+  when Process.run (command with stdout = Process.Discard) is
+    Ok f ->
+      ok = Bytes.length f.stdout == 0 and Bytes.length f.stderr == 4
+      if ok and f.usage.wall.millis >= 0 then 0 else 1
+    Err _ -> 2
+|}
+  in
+  let modules = (Program.program "discard.sari" source).modules in
+  if Eval.run_main modules [] <> 0 then failwith "Process.Discard"

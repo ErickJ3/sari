@@ -326,6 +326,8 @@ let standard_tags =
     ("STOP", "Blobs.Stop");
     ("INHERIT", "Process.Inherit");
     ("FINISHED", "Process.Finished");
+    ("USAGE", "Process.Usage");
+    ("DISCARD", "Process.Discard");
     ("EXITED", "Process.Exited");
     ("SIGNALED", "Process.Signaled");
     ("PROCESS_MISSING", "Process.Missing");
@@ -348,6 +350,8 @@ let configuration out ~debug ~net (lowered : Lower.output) fns =
   if net then
     Printf.bprintf out "/* Uses libcurl for Net: link with %s. */\n"
       (String.concat " " net_flags);
+  Buffer.add_string out
+    "#define _DEFAULT_SOURCE 1\n#define _DARWIN_C_SOURCE 1\n";
   Buffer.add_string out "#define _POSIX_C_SOURCE 200809L\n";
   if net then Buffer.add_string out "#define SR_NET 1\n";
   if debug then Buffer.add_string out "#define SR_DEBUG 1\n";

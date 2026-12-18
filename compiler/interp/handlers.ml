@@ -519,6 +519,19 @@ type command = {
   input : string;
   limit : int;
   deadline : int;
+  discard_stdout : bool;
+  discard_stderr : bool;
+}
+
+type usage = {
+  wall : int;
+  user : int;
+  system : int;
+  peak_bytes : int;
+  minor_faults : int;
+  major_faults : int;
+  voluntary_switches : int;
+  involuntary_switches : int;
 }
 
 type start_problem = Missing | Denied | Failed of string
@@ -531,6 +544,7 @@ type process =
       stderr : string;
       truncated : bool;
       timed_out : bool;
+      usage : usage;
     }
   | Not_started of start_problem
   | No_directory of start_problem
@@ -538,7 +552,10 @@ type process =
 external run_process : command -> process = "sari_process_run"
 
 let process () =
-  let finished = std "Process.Finished" 5 in
+  let finished = std "Process.Finished" 6 in
+  let usage = std "Process.Usage" 8 in
+  let duration = unary "Clock.Duration" in
+  let number n = Int (Int64.of_int n) in
   let exited = unary "Process.Exited" and signaled = unary "Process.Signaled" in
   let problem missing denied failed = function
     | Missing -> missing
@@ -569,6 +586,11 @@ let process () =
           (name = "Process.Inherit", Array.of_list (List.map pair (list pairs)))
       | _ -> assert false
     in
+    let discard stream =
+      match field command stream with
+      | Data { name; _ } -> name = "Process.Discard"
+      | _ -> assert false
+    in
     let deadline = deadline_millis (field command "deadline") in
     match
       run_process
@@ -582,6 +604,8 @@ let process () =
           input = bytes (field command "input");
           limit = small (int (field command "limit"));
           deadline;
+          discard_stdout = discard "stdout";
+          discard_stderr = discard "stderr";
         }
     with
     | Finished f ->
@@ -594,6 +618,17 @@ let process () =
                Bytes f.stderr;
                bool f.truncated;
                bool f.timed_out;
+               usage
+                 [
+                   duration (number f.usage.wall);
+                   duration (number f.usage.user);
+                   duration (number f.usage.system);
+                   number f.usage.peak_bytes;
+                   number f.usage.minor_faults;
+                   number f.usage.major_faults;
+                   number f.usage.voluntary_switches;
+                   number f.usage.involuntary_switches;
+                 ];
              ])
     | Not_started reason -> !err (not_started reason)
     | No_directory reason -> !err (directory reason)

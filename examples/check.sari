@@ -95,10 +95,20 @@ main arguments =
 ran : Process.Ending -> Text -> Result Process.Finished Process.Problem
 ran ending text =
   none = Bytes.from_text ""
-  Ok (Process.Finished ending (Bytes.from_text text) none False False)
+  Ok (Process.Finished
+    ending
+    (Bytes.from_text text)
+    none
+    False
+    False
+    Process.no_usage)
 
 test "the exit status passes through" =
-  with Env.fixed [], Process.scripted (\_ -> ran (Process.Exited 7) "hi\n")
+  answer command =
+    when (command.stdout, command.stderr) is
+      (Process.Capture, Process.Capture) -> ran (Process.Exited 7) "hi\n"
+      _ -> Err Process.Denied
+  with Env.fixed [], Process.scripted answer
   check ["helper"] == Outcome "hi\n" "" 7
 
 test "a signal is 128 plus its number" =
