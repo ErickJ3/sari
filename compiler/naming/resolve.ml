@@ -17,6 +17,7 @@ type env = {
   imports : import_entry list;
   prelude : interface option;
   all_fields : (string, unit) Hashtbl.t;
+  std_names : string list;
 }
 
 (* [Unchecked] is a name reached through a module that could not be loaded:
@@ -98,7 +99,7 @@ let owner_of env table name =
     | _ -> None
 
 let local_or_prelude env table name = owner_of env table name <> None
-let is_upper name = Lexer.is_upper name.[0]
+let is_upper = Std_names.is_upper
 
 let lookup_member env qualifiers member =
   let in_module entry =
@@ -142,15 +143,48 @@ let lookup_member env qualifiers member =
               | None -> Missing))
       | _ -> Missing)
 
+(* The local declaration that keeps a qualified name from reaching the standard
+   module of the same name, when no [use] of the module writes that name. *)
+let shadowing env names =
+  let first = List.hd names in
+  let written ({ module_name; alias }, _) =
+    alias = None && dotted module_name.value = first
+  in
+  if
+    List.mem first env.std_names
+    && not (List.exists written env.module_.imports)
+  then Hashtbl.find_opt env.module_.interface.types first
+  else None
+
+let report_shadowed env span names (local : type_level) =
+  let first = List.hd names in
+  report env span
+    ("the local " ^ first ^ " has no " ^ dotted (List.tl names))
+    ~related:
+      [
+        {
+          path = env.module_.path;
+          span = local.span;
+          message =
+            first ^ " is declared here; an alias such as `use " ^ first
+            ^ " as Std" ^ first ^ "` reaches the standard module " ^ first;
+        };
+      ]
+
 let qualified env qualifiers member span =
-  let name = dotted (qualifiers @ [ member ]) in
+  let names = qualifiers @ [ member ] in
+  let name = dotted names in
   match lookup_member env qualifiers member with
   | Found _ | Unchecked -> ()
   | Ambiguous -> report env span ("ambiguous name " ^ name)
-  | Missing ->
-      report env span
-        ((if is_upper member then "unknown constructor " else "unknown name ")
-        ^ name)
+  | Missing -> (
+      match shadowing env names with
+      | Some local -> report_shadowed env span names local
+      | None ->
+          report env span
+            ((if is_upper member then "unknown constructor "
+              else "unknown name ")
+            ^ name))
 
 let constructor env names span =
   match names with
@@ -171,7 +205,9 @@ let type_name env position names span =
   match lookup_type env names with
   | Unchecked -> None
   | Missing ->
-      report env span (unknown ^ name);
+      (match (names, shadowing env names) with
+      | _ :: _ :: _, Some local -> report_shadowed env span names local
+      | _ -> report env span (unknown ^ name));
       None
   | Ambiguous ->
       report env span ("ambiguous name " ^ name);
@@ -264,12 +300,7 @@ let variable env locals name span =
       if not (local_or_prelude env (fun i -> i.values) name) then
         report env span ("unknown name " ^ name)
 
-let rec qualifiers_of (expression : expression) =
-  match expression.value with
-  | Constructor name -> Some [ name ]
-  | Access (target, member) when is_upper member.value ->
-      Option.map (fun names -> names @ [ member.value ]) (qualifiers_of target)
-  | _ -> None
+let qualifiers_of = Std_names.qualifiers_of
 
 let rec expression env locals (node : expression) =
   let recurse = expression env locals in
@@ -412,7 +443,7 @@ let declaration env (declaration : declaration) =
   | Equation method_ -> equation env [] method_
   | Test { body; _ } -> expression env [] body
 
-let resolve ~prelude ~all_fields module_ =
+let resolve ~prelude ~all_fields ~std_names module_ =
   let imports =
     List.fold_left
       (fun entries ({ module_name; alias }, target) ->
@@ -445,9 +476,19 @@ let resolve ~prelude ~all_fields module_ =
             }
             :: entries)
       [] module_.imports
+    @ List.map
+        (fun ({ module_name; _ }, target) ->
+          {
+            import_name = dotted module_name.value;
+            module_last = last module_name.value;
+            target = Option.map (fun target -> target.interface) target;
+            span = module_name.span;
+            used = true;
+          })
+        module_.std_imports
   in
   let prelude = if module_ == prelude then None else Some prelude.interface in
-  let env = { module_; imports; prelude; all_fields } in
+  let env = { module_; imports; prelude; all_fields; std_names } in
   List.iter (declaration env) module_.file.declarations;
   List.iter
     (fun (entry : import_entry) ->
@@ -469,7 +510,7 @@ let program ?(std = Std_modules.modules) ?(packages = fun _ -> [])
         (fun name () -> Hashtbl.replace all_fields name ())
         module_.interface.fields)
     modules;
-  List.map (resolve ~prelude ~all_fields) modules
+  List.map (resolve ~prelude ~all_fields ~std_names:(List.map fst std)) modules
 
 let errors envs =
   List.map

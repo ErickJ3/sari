@@ -50,6 +50,8 @@ let load ~std ~packages ~buffer root_path root_source =
   in
   let loaded = Hashtbl.create 16 and order = ref [] in
   let package_roots = Hashtbl.create 16 in
+  let prelude_types = ref [] in
+  let std_module name = List.mem_assoc name std in
   let rec load_module ~key ~name ~path ~std ~stack ?(root = root_directory)
       source =
     Hashtbl.replace package_roots path root;
@@ -72,6 +74,7 @@ let load ~std ~packages ~buffer root_path root_source =
             fields = Hashtbl.create 16;
           };
         imports = [];
+        std_imports = [];
       }
     in
     Hashtbl.add loaded key module_;
@@ -81,6 +84,12 @@ let load ~std ~packages ~buffer root_path root_source =
       List.map
         (fun import -> (import, resolve_import module_ stack import))
         file.imports;
+    module_.std_imports <-
+      List.map
+        (fun module_name ->
+          let import = { module_name; alias = None } in
+          (import, resolve_import module_ stack import))
+        (Std_names.named ~is_std:std_module ~prelude_types:!prelude_types file);
     module_
   and resolve_import importer stack { module_name; _ } =
     let name = dotted module_name.value in
@@ -146,6 +155,7 @@ let load ~std ~packages ~buffer root_path root_source =
       ~path:(Filename.concat std_directory "Prelude.voxi")
       ~std:true ~stack:[] (List.assoc "Prelude" std)
   in
+  prelude_types := Std_names.type_level_names prelude.file;
   let root_name = Filename.remove_extension (Filename.basename root_path) in
   let root_file =
     let given = Filename.basename root_path in

@@ -1,0 +1,2 @@
+size : List Text -> Int
+size _ = 0

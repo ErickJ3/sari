@@ -28,6 +28,7 @@ type module_ = {
   local_uses : (Span.t * Span.t) list ref;
   interface : interface;
   mutable imports : (import * module_ option) list;
+  mutable std_imports : (import * module_ option) list;
 }
 
 let error ?(related = []) (module_ : module_) span message =

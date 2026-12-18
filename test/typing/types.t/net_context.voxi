@@ -1,0 +1,5 @@
+fetch : Text -> Int
+fetch url =
+  when Net.get url is
+    Ok response -> response.code
+    Err _ -> 0

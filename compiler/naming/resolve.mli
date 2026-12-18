@@ -5,6 +5,7 @@ type env = {
   imports : import_entry list;
   prelude : Interface.interface option;
   all_fields : (string, unit) Hashtbl.t;
+  std_names : string list;
 }
 
 type 'a found = Found of 'a | Missing | Ambiguous | Unchecked

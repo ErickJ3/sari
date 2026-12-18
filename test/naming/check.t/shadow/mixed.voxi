@@ -1,0 +1,11 @@
+capability Clock
+  now : () -> Int
+
+local : Clock => () -> Int
+local () = Clock.now ()
+
+span : Clock.Duration -> Int
+span _ = 0
+
+fixed : Clock
+fixed = Clock.fixed 3
