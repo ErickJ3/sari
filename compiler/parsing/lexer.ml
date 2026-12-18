@@ -46,6 +46,24 @@ let tokenize source =
   let report start stop message =
     errors := ({ Span.start; stop }, message) :: !errors
   in
+  let decode index = String.get_utf_8_uchar source index in
+  let rec invalid_utf8_stop stop index =
+    if index >= stop then index
+    else
+      let decoded = decode index in
+      if Uchar.utf_decode_is_valid decoded then index
+      else invalid_utf8_stop stop (index + Uchar.utf_decode_length decoded)
+  in
+  let rec check_utf8 start stop =
+    if start < stop then (
+      let decoded = decode start in
+      if Uchar.utf_decode_is_valid decoded then
+        check_utf8 (start + Uchar.utf_decode_length decoded) stop
+      else
+        let invalid_stop = invalid_utf8_stop stop start in
+        report start invalid_stop "invalid UTF-8";
+        check_utf8 invalid_stop stop)
+  in
   let emit token start stop =
     (match token with
     | Token.Symbol ("(" | "[") -> incr bracket_depth
@@ -93,18 +111,26 @@ let tokenize source =
     else if first = '"' then (
       match closing_quote (start + 1) with
       | Some closing ->
+          check_utf8 (start + 1) closing;
           (Some (Token.Text (slice (start + 1) closing)), closing + 1)
       | None ->
           let stop = skip_while (( <> ) '\n') start in
           report start stop "unterminated text";
+          check_utf8 (start + 1) stop;
           (None, stop))
     else
       match List.find_opt (symbol_at start) symbols with
       | Some symbol -> (Some (Token.Symbol symbol), start + String.length symbol)
       | None ->
-          let stop = skip_while is_utf8_continuation (start + 1) in
-          report start stop "unexpected character";
-          (None, stop)
+          let decoded = decode start in
+          if Uchar.utf_decode_is_valid decoded then (
+            let stop = start + Uchar.utf_decode_length decoded in
+            report start stop "unexpected character";
+            (None, stop))
+          else
+            let stop = invalid_utf8_stop length start in
+            report start stop "invalid UTF-8";
+            (None, stop)
   in
   let layout indent first_token at =
     let continues =
@@ -137,6 +163,7 @@ let tokenize source =
       | '-' when peek (index + 1) = '-' ->
           let stop = skip_while (( <> ) '\n') index in
           comments := { Span.start = index; stop } :: !comments;
+          check_utf8 index stop;
           scan stop
       | '\t' ->
           report index (index + 1) "tabs are not allowed, indent with spaces";

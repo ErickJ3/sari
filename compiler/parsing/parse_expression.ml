@@ -123,8 +123,10 @@ and interpolation state source offset =
       let shift (span : Span.t) =
         { Span.start = span.start + offset; stop = span.stop + offset }
       in
+      (* The lexer already checked the whole literal for invalid UTF-8. *)
       List.iter
-        (fun (span, message) -> report state (shift span) message)
+        (fun (span, message) ->
+          if message <> "invalid UTF-8" then report state (shift span) message)
         errors;
       let inner =
         {
