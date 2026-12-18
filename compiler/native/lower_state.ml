@@ -54,6 +54,11 @@ let primitives =
     ("List.find", ("vx_list_find", 2, false));
     ("List.drop", ("vx_list_drop", 2, false));
     ("Text.Parse.int", ("vx_parse_int", 1, true));
+    ("Text.byte_length", ("vx_text_byte_length", 1, true));
+    ("Text.byte_at", ("vx_text_byte_at", 2, true));
+    ("Text.length", ("vx_text_length", 1, true));
+    ("Text.fold", ("vx_text_fold", 3, false));
+    ("Text.from_scalar", ("vx_text_from_scalar", 1, true));
   ]
 
 let method_primitives =

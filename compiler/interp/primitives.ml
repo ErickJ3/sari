@@ -61,6 +61,29 @@ let parse_int text =
     Int64.of_string_opt text
   else None
 
+(* Relies on every text being valid UTF-8, as the lexer, the arguments of main
+   and Files.read guarantee: runtime/text.c decodes without validating, and on
+   malformed bytes the two would disagree. *)
+let scalars text =
+  let rec next index total f =
+    if index >= String.length text then total
+    else
+      let decoded = String.get_utf_8_uchar text index in
+      next
+        (index + Uchar.utf_decode_length decoded)
+        (f total (Uchar.to_int (Uchar.utf_decode_uchar decoded)))
+        f
+  in
+  next 0
+
+(* The range check comes first: Int64.to_int drops the top bit. *)
+let from_scalar code =
+  if code >= 0L && code <= 0x10FFFFL && Uchar.is_valid (Int64.to_int code) then (
+    let buffer = Buffer.create 4 in
+    Buffer.add_utf_8_uchar buffer (Uchar.of_int (Int64.to_int code));
+    Some (Buffer.contents buffer))
+  else None
+
 let function1 f =
   Function (1, function [ a ] -> Done (f a) | _ -> assert false)
 
@@ -110,6 +133,33 @@ let primitives =
       function1 (fun s ->
           match parse_int (text s) with
           | Some n -> !just (Int n)
+          | None -> !nothing) );
+    ( "Text.byte_length",
+      function1 (fun s -> Int (Int64.of_int (String.length (text s)))) );
+    ( "Text.byte_at",
+      function2 (fun offset s ->
+          let offset = int offset and s = text s in
+          if
+            Int64.compare offset 0L >= 0
+            && Int64.compare offset (Int64.of_int (String.length s)) < 0
+          then !just (Int (Int64.of_int (Char.code s.[Int64.to_int offset])))
+          else !nothing) );
+    ( "Text.length",
+      function1 (fun s -> Int (scalars (text s) 0L (fun n _ -> Int64.succ n)))
+    );
+    ( "Text.fold",
+      Function
+        ( 3,
+          function
+          | [ f; initial; s ] ->
+              Done
+                (scalars (text s) initial (fun total code ->
+                     apply f [ total; Int (Int64.of_int code) ]))
+          | _ -> assert false ) );
+    ( "Text.from_scalar",
+      function1 (fun code ->
+          match from_scalar (int code) with
+          | Some s -> !just (Text s)
           | None -> !nothing) );
   ]
 

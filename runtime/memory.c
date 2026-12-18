@@ -211,6 +211,12 @@ static V vx_con(V token, int tag, int count) {
   return (V)h;
 }
 
+static V vx_just(V v) {
+  V j = vx_con(0, VX_TAG_JUST, 1);
+  VX_F(j, 0) = v;
+  return j;
+}
+
 static V vx_closure_new(vx_code code, int arity, int count) {
   vx_closure *c =
       vx_alloc(sizeof(vx_closure) + count * sizeof(V), VX_CLOSURE, count, 0);

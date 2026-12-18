@@ -1,0 +1,65 @@
+use Console, List, Text
+
+show_maybe : Maybe Int -> Text
+show_maybe value =
+  when value is
+    Just n -> "Just {n}"
+    Nothing -> "Nothing"
+
+bytes : Text -> Text
+bytes text =
+  offsets = [-1, 0, 1, 2, 3, 4, Text.byte_length text]
+  List.fold (\shown i -> "{shown} {show_maybe (Text.byte_at i text)}") "" offsets
+
+codes : Text -> Text
+codes text = Text.fold (\shown code -> "{shown} {code}") "" text
+
+describe : Console => Text -> ()
+describe text =
+  Console.print "[{text}] {Text.byte_length text} {Text.length text}:{bytes text} |{codes text}"
+
+scalar : Int -> Text
+scalar code =
+  when Text.from_scalar code is
+    Just text -> "{code} -> {Text.byte_length text} {Text.length text} |{codes text}"
+    Nothing -> "{code} -> Nothing"
+
+main : Console => List Text -> ()
+main _ =
+  List.each describe ["", "a", "abc", "é", "€", "😀", "a😀", "aé€😀"]
+  List.each (\code -> Console.print (scalar code)) [
+    65,
+    233,
+    8364,
+    128512,
+    127,
+    128,
+    2047,
+    2048,
+    65535,
+    65536,
+    1114111,
+    1114112,
+    55295,
+    55296,
+    57343,
+    57344,
+    -1,
+    -9223372036854775808
+  ]
+  when Text.from_scalar 0 is
+    Just nul ->
+      text = "a" ++ nul ++ "b"
+      Console.print "{Text.byte_length text} {Text.length text} {show_maybe (Text.byte_at 1 text)} |{codes text}"
+    Nothing -> Console.print "no NUL"
+  big = Text.byte_at 9223372036854775807 "a"
+  Console.print (show_maybe big)
+  mixed = "aé€😀"
+  Console.print "{Text.fold (\n _ -> n + 1) 0 mixed}"
+  List.each (\i -> Console.print "{i} {show_maybe (Text.byte_at i mixed)}") [
+    -9223372036854775808,
+    4611686018427387904
+  ]
+  heap = "ab" ++ show (List.fold (\total n -> total + n) 0 [1, 2])
+  grown = Text.fold (\total _ -> total ++ heap) heap heap
+  Console.print "{grown} {heap} {Text.length grown}"
