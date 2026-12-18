@@ -1,0 +1,37 @@
+-- An immutable sequence of bytes, each from 0 to 255. == compares two byte
+-- for byte, compare orders them as Text does, ++ joins them, and show gives
+-- two lowercase hex digits per byte.
+type Bytes
+
+-- The number of bytes.
+length : Bytes -> Int
+
+-- The byte at a zero-based offset, from 0 to 255, or Nothing outside.
+-- get 1 (from_text "é") == Just 169
+get : Int -> Bytes -> Maybe Int
+
+-- The bytes between two zero-based offsets, the end excluded, or Nothing
+-- when out of range.
+slice : Int -> Int -> Bytes -> Maybe Bytes
+
+-- The bytes of the list, or Nothing when a value is outside 0 to 255.
+-- from_list [104, 105] == Just (from_text "hi")
+from_list : List Int -> Maybe Bytes
+
+-- The bytes as a list of values from 0 to 255.
+to_list : Bytes -> List Int
+
+-- The UTF-8 encoding of the text: from_text "é" holds 195 and 169.
+from_text : Text -> Bytes
+
+-- The text the bytes encode in UTF-8, or the byte offset of the first
+-- sequence that is not valid UTF-8 (overlong, a surrogate, past U+10FFFF or
+-- cut short). The bytes 97 255 give Err 1.
+to_text : Bytes -> Result Text Int
+
+instance Ord Bytes
+
+instance Append Bytes
+
+-- show (from_text "hi") == "6869"
+instance Show Bytes

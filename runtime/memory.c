@@ -54,7 +54,8 @@ static void vx_poison(vx_header *h) {
    the free list of its size, the next allocation of that size takes it,
    and it never goes back to malloc. Debug builds poison freed cells
    instead, and under AddressSanitizer a recycled cell would hide a use
-   after free. Text cells grow with realloc, so they stay with malloc. */
+   after free. Text and Bytes cells grow with realloc, so they stay with
+   malloc. */
 #if !defined(VX_DEBUG) && !defined(VX_ASAN)
 #define VX_POOL_WORDS 16
 /* A free cell links to the next one through its first word. The link is
@@ -83,7 +84,7 @@ static void vx_release(void *p) {
   VX_IN_DEBUG(vx_live--; vx_poison(p); return);
 #ifdef VX_POOL_WORDS
   vx_header *h = p;
-  if (h->tag != VX_TEXT) {
+  if (h->tag != VX_TEXT && h->tag != VX_BYTES) {
     size_t words = vx_cell_size(h) / sizeof(V);
     if (words <= VX_POOL_WORDS) {
       *(void **)p = vx_pool[words];

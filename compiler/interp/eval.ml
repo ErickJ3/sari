@@ -476,6 +476,7 @@ let rec written ?(nested = false) value =
   | Int n -> signed (Int64.to_string n)
   | Float x -> signed (show_float x)
   | Text text -> "\"" ^ escaped text ^ "\""
+  | Bytes bytes -> Primitives.hex bytes
   | Unit -> "()"
   | Tuple items -> "(" ^ String.concat ", " (each items) ^ ")"
   | List items -> "[" ^ String.concat ", " (each items) ^ "]"

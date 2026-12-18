@@ -68,6 +68,13 @@ let primitives =
     ("Text.split_once", ("vx_text_split_once", 2, true));
     ("Text.trim", ("vx_text_trim", 1, true));
     ("Text.join", ("vx_text_join", 2, true));
+    ("Bytes.length", ("vx_text_byte_length", 1, true));
+    ("Bytes.get", ("vx_text_byte_at", 2, true));
+    ("Bytes.slice", ("vx_bytes_slice", 3, true));
+    ("Bytes.from_list", ("vx_bytes_from_list", 1, true));
+    ("Bytes.to_list", ("vx_bytes_to_list", 1, true));
+    ("Bytes.from_text", ("vx_bytes_from_text", 1, true));
+    ("Bytes.to_text", ("vx_bytes_to_text", 1, true));
   ]
 
 let method_primitives =
@@ -91,6 +98,9 @@ let method_primitives =
       (("Prelude.Ord", "Prelude.Text", "compare"), ("vx_text_compare", 2, true));
       ( ("Prelude.Append", "Prelude.Text", "append"),
         ("vx_text_append", 2, false) );
+      (("Prelude.Ord", "Bytes.Bytes", "compare"), ("vx_text_compare", 2, true));
+      (("Prelude.Append", "Bytes.Bytes", "append"), ("vx_text_append", 2, false));
+      (("Prelude.Show", "Bytes.Bytes", "show"), ("vx_show_bytes", 1, true));
       ( ("Prelude.Append", "Prelude.List", "append"),
         ("vx_list_append", 2, false) );
       (("Prelude.Show", "Prelude.Int", "show"), ("vx_show_int", 1, true));

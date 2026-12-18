@@ -1,0 +1,111 @@
+range : Int -> Int -> List Int
+range from to = if from >= to then [] else [from | range (from + 1) to]
+
+show_list : List Int -> Text
+show_list values =
+  separator = ", "
+  "[{Text.join separator (List.map show values)}]"
+
+show_maybe : Show a => Maybe a -> Text
+show_maybe value =
+  when value is
+    Just x -> "Just [{x}]"
+    Nothing -> "Nothing"
+
+of_list : List Int -> Bytes.Bytes
+of_list values =
+  when Bytes.from_list values is
+    Just bytes -> bytes
+    Nothing -> Bytes.from_text ""
+
+gets : Bytes.Bytes -> List Int -> Text
+gets bytes offsets = Text.join " " (List.map (\i -> show_maybe (Bytes.get i bytes)) offsets)
+
+all_bytes : Console => () -> ()
+all_bytes _ =
+  values = range 0 256
+  bytes = of_list values
+  Console.print "{Bytes.length bytes} {Bytes.to_list bytes == values}"
+  Console.print "{bytes}"
+  Console.print "{List.map (\i -> Bytes.get i bytes) values == List.map (\i -> Just i) values}"
+  Console.print "{List.map (\i -> Bytes.slice i (i + 1) bytes) values == List.map (\i -> Bytes.from_list [i]) values}"
+  each = List.map (\i -> of_list [i]) values
+  Console.print "{List.fold (\total one -> total ++ one) (of_list []) each == bytes}"
+  (ordered, _) = List.fold (\(ok, previous) one -> (ok and previous < one, one)) (True, of_list []) each
+  Console.print "{ordered}"
+
+from_lists : Console => () -> ()
+from_lists _ =
+  List.each (\values -> Console.print "{show_list values} {show_maybe (Bytes.from_list values)}") [
+    [],
+    [0],
+    [255],
+    [-1],
+    [256],
+    [0, 1, 2, 300],
+    [4611686018427387904],
+    [-9223372036854775808],
+    [104, 105]
+  ]
+
+slices : Console => () -> ()
+slices _ =
+  bytes = of_list [0, 104, 195, 169, 255]
+  n = Bytes.length bytes
+  bounds = [(0, 0), (0, n), (0, 1), (1, 3), (2, 3), (3, 4), (n, n), (n - 1, n), (-1, 1), (2, 1), (0, n + 1), (n + 1, n + 1), (-9223372036854775808, 1), (1, 9223372036854775807), (4611686018427387904, 4611686018427387904)]
+  List.each (\(start, stop) -> Console.print "{start} {stop} {show_maybe (Bytes.slice start stop bytes)}") bounds
+  Console.print (gets bytes [-1, 0, 1, 2, 4, 5, 9223372036854775807, -9223372036854775808])
+  empty = of_list []
+  Console.print "[{empty}] {Bytes.length empty} {gets empty [0, -1]} {show_maybe (Bytes.slice 0 0 empty)} {show_maybe (Bytes.slice 0 1 empty)} {show_list (Bytes.to_list empty)}"
+
+round_trip : Console => Text -> ()
+round_trip text =
+  bytes = Bytes.from_text text
+  back =
+    when Bytes.to_text bytes is
+      Ok same -> "Ok {same == text}"
+      Err at -> "Err {at}"
+  Console.print "[{text}] {Bytes.length bytes} {bytes} {show_list (Bytes.to_list bytes)} {back}"
+
+texts : Console => () -> ()
+texts _ =
+  List.each round_trip ["", "abc", "é", "€", "😀", "aé€😀"]
+  when Text.from_scalar 0 is
+    Just nul ->
+      text = "a" ++ nul ++ "b"
+      bytes = Bytes.from_text text
+      Console.print "{bytes} {Bytes.length bytes} {gets bytes [1]} {Bytes.to_text bytes == Ok text}"
+    Nothing -> Console.print "no NUL"
+
+compares : Console => () -> ()
+compares _ =
+  a = of_list [1, 2]
+  b = of_list [1, 2, 0]
+  c = of_list [1, 3]
+  empty = of_list []
+  Console.print "{a == of_list [1, 2]} {a == b} {a != c} {Just a == Bytes.from_list [1, 2]}"
+  Console.print "{compare a b} {compare b c} {compare c a} {compare a a} {compare empty a} {a < b} {c >= b} {empty <= empty}"
+  Console.print "{compare (of_list [255]) (of_list [0])} {of_list [128] > of_list [127]}"
+  e = Bytes.from_text "é"
+  a_only = Bytes.from_text "a"
+  Console.print "{e == of_list [195, 169]} {a_only == of_list [97, 0]}"
+
+appends : Console => () -> ()
+appends _ =
+  a = of_list [1, 2]
+  shared = a ++ of_list [3]
+  Console.print "{a} {shared} {a ++ a} {empty_both ()} {Bytes.length (shared ++ shared)}"
+  grown = List.fold (\total i -> total ++ of_list [i]) (of_list []) (range 250 256)
+  Console.print "{grown}"
+
+empty_both : () -> Bytes.Bytes
+empty_both _ = of_list [] ++ of_list []
+
+main : Console => List Text -> ()
+main _ =
+  all_bytes ()
+  from_lists ()
+  slices ()
+  texts ()
+  compares ()
+  appends ()

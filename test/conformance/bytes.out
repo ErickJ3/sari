@@ -1,0 +1,45 @@
+256 True
+000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff
+True
+True
+True
+True
+[] Just []
+[0] Just [00]
+[255] Just [ff]
+[-1] Nothing
+[256] Nothing
+[0, 1, 2, 300] Nothing
+[4611686018427387904] Nothing
+[-9223372036854775808] Nothing
+[104, 105] Just [6869]
+0 0 Just []
+0 5 Just [0068c3a9ff]
+0 1 Just [00]
+1 3 Just [68c3]
+2 3 Just [c3]
+3 4 Just [a9]
+5 5 Just []
+4 5 Just [ff]
+-1 1 Nothing
+2 1 Nothing
+0 6 Nothing
+6 6 Nothing
+-9223372036854775808 1 Nothing
+1 9223372036854775807 Nothing
+4611686018427387904 4611686018427387904 Nothing
+Nothing Just [0] Just [104] Just [195] Just [255] Nothing Nothing Nothing
+[] 0 Nothing Nothing Just [] Nothing []
+[] 0  [] Ok True
+[abc] 3 616263 [97, 98, 99] Ok True
+[é] 2 c3a9 [195, 169] Ok True
+[€] 3 e282ac [226, 130, 172] Ok True
+[😀] 4 f09f9880 [240, 159, 152, 128] Ok True
+[aé€😀] 10 61c3a9e282acf09f9880 [97, 195, 169, 226, 130, 172, 240, 159, 152, 128] Ok True
+610062 3 Just [0] True
+True False True True
+-1 -1 1 0 -1 True True True
+1 True
+True False
+0102 010203 01020102  6
+fafbfcfdfeff

@@ -1,0 +1,58 @@
+decode : List Int -> Text
+decode values =
+  when Bytes.from_list values is
+    Just bytes ->
+      when Bytes.to_text bytes is
+        Ok text -> Text.fold (\shown code -> "{shown} {code}") "Ok" text
+        Err at -> "Err {at}"
+    Nothing -> "not bytes"
+
+check : Console => (Text, List Int) -> ()
+check (name, values) = Console.print "{name}: {decode values}"
+
+high : Int -> (Text, List Int)
+high lead = ("lead {lead}", [97, lead, 128, 128, 128])
+
+range : Int -> Int -> List Int
+range from to = if from >= to then [] else [from | range (from + 1) to]
+
+main : Console => List Text -> ()
+main _ =
+  List.each check [
+    ("empty", []),
+    ("ascii", [104, 105]),
+    ("nul", [97, 0, 98]),
+    ("two", [195, 169]),
+    ("three", [226, 130, 172]),
+    ("four", [240, 159, 152, 128]),
+    ("U+007F", [127]),
+    ("U+0080", [194, 128]),
+    ("U+07FF", [223, 191]),
+    ("U+0800", [224, 160, 128]),
+    ("U+D7FF", [237, 159, 191]),
+    ("U+E000", [238, 128, 128]),
+    ("U+FFFF", [239, 191, 191]),
+    ("U+10000", [240, 144, 128, 128]),
+    ("U+10FFFF", [244, 143, 191, 191]),
+    ("overlong two C0", [97, 192, 128]),
+    ("overlong two C1", [97, 193, 191]),
+    ("overlong three", [97, 98, 224, 128, 128]),
+    ("overlong three max", [224, 159, 191]),
+    ("overlong four", [240, 128, 128, 128]),
+    ("overlong four max", [240, 143, 191, 191]),
+    ("surrogate D800", [195, 169, 237, 160, 128]),
+    ("surrogate DFFF", [237, 191, 191]),
+    ("past U+10FFFF", [244, 144, 128, 128]),
+    ("lone continuation", [128]),
+    ("lone continuation late", [97, 98, 99, 191]),
+    ("continuation after two", [195, 169, 169]),
+    ("truncated two", [97, 195]),
+    ("truncated three", [97, 226, 130]),
+    ("truncated four", [97, 240, 159, 152]),
+    ("truncated before ascii", [226, 130, 97]),
+    ("bad second byte", [226, 40, 161]),
+    ("bad third byte", [226, 130, 40]),
+    ("bad fourth byte", [240, 159, 152, 40]),
+    ("after valid", [97, 195, 169, 226, 130, 172, 240, 159, 152, 128, 255])
+  ]
+  List.each check (List.map high (range 245 256))

@@ -56,10 +56,11 @@ _Static_assert(sizeof(vx_header) == 8, "fields must stay 8-byte aligned");
 
 enum {
   VX_CON = 0,
-  VX_CLOSURE = 0xFFFC,
+  VX_CLOSURE = 0xFFFB,
   VX_BOXED_INT,
   VX_FLOAT,
   VX_TEXT,
+  VX_BYTES,
 };
 
 static inline int vx_is_con(vx_header *h) { return h->tag < VX_CLOSURE; }
@@ -81,6 +82,7 @@ typedef struct {
   double d;
 } vx_float;
 
+/* A Text, or Bytes under the tag VX_BYTES. */
 typedef struct {
   vx_header h;
   int64_t len;

@@ -39,7 +39,8 @@ static V vx_concat(int n, const V *parts) {
   return t;
 }
 
-/* Takes both. A unique heap text on the left grows in place. */
+/* Takes both, two texts or two Bytes. A unique heap cell on the left grows
+   in place. */
 static V vx_text_append(V a, V b) {
   vx_text *x = vx_txt(a), *y = vx_txt(b);
   if (x->h.rc == 1 && x->bytes == (const char *)(x + 1)) {
@@ -55,6 +56,7 @@ static V vx_text_append(V a, V b) {
   }
   V parts[2] = {a, b};
   V t = vx_concat(2, parts);
+  ((vx_header *)t)->tag = x->h.tag;
   vx_drop(a);
   vx_drop(b);
   return t;
@@ -109,7 +111,8 @@ static V vx_show_float(V v) {
   return vx_text_of(out, (size_t)n);
 }
 
-static int vx_valid_utf8(const unsigned char *s, size_t len) {
+/* The offset of the first sequence that is not valid UTF-8, or [len]. */
+static size_t vx_utf8_error(const unsigned char *s, size_t len) {
   size_t i = 0;
   while (i < len) {
     unsigned char c = s[i];
@@ -129,14 +132,18 @@ static int vx_valid_utf8(const unsigned char *s, size_t len) {
       if (c == 0xF0) lo = 0x90;
       if (c == 0xF4) hi = 0x8F;
     } else
-      return 0;
-    if (i + need >= len) return 0;
-    if (s[i + 1] < lo || s[i + 1] > hi) return 0;
+      return i;
+    if (i + need >= len) return i;
+    if (s[i + 1] < lo || s[i + 1] > hi) return i;
     for (size_t k = 2; k <= need; k++)
-      if (s[i + k] < 0x80 || s[i + k] > 0xBF) return 0;
+      if (s[i + k] < 0x80 || s[i + k] > 0xBF) return i;
     i += need + 1;
   }
-  return 1;
+  return len;
+}
+
+static int vx_valid_utf8(const unsigned char *s, size_t len) {
+  return vx_utf8_error(s, len) == len;
 }
 
 static V vx_text_byte_length(V text) { return vx_mkint(vx_txt(text)->len); }

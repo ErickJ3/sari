@@ -14,6 +14,7 @@
   text.c
   equal.c
   list.c
+  bytes.c
   handlers.c
   main.c
   http.c
@@ -40,6 +41,8 @@
     (cat equal.c)
     (echo "\n")
     (cat list.c)
+    (echo "\n")
+    (cat bytes.c)
     (echo "\n")
     (cat handlers.c)
     (echo "\n")

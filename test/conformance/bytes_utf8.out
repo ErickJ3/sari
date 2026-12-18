@@ -1,0 +1,46 @@
+empty: Ok
+ascii: Ok 104 105
+nul: Ok 97 0 98
+two: Ok 233
+three: Ok 8364
+four: Ok 128512
+U+007F: Ok 127
+U+0080: Ok 128
+U+07FF: Ok 2047
+U+0800: Ok 2048
+U+D7FF: Ok 55295
+U+E000: Ok 57344
+U+FFFF: Ok 65535
+U+10000: Ok 65536
+U+10FFFF: Ok 1114111
+overlong two C0: Err 1
+overlong two C1: Err 1
+overlong three: Err 2
+overlong three max: Err 0
+overlong four: Err 0
+overlong four max: Err 0
+surrogate D800: Err 2
+surrogate DFFF: Err 0
+past U+10FFFF: Err 0
+lone continuation: Err 0
+lone continuation late: Err 3
+continuation after two: Err 2
+truncated two: Err 1
+truncated three: Err 1
+truncated four: Err 1
+truncated before ascii: Err 0
+bad second byte: Err 0
+bad third byte: Err 0
+bad fourth byte: Err 0
+after valid: Err 10
+lead 245: Err 1
+lead 246: Err 1
+lead 247: Err 1
+lead 248: Err 1
+lead 249: Err 1
+lead 250: Err 1
+lead 251: Err 1
+lead 252: Err 1
+lead 253: Err 1
+lead 254: Err 1
+lead 255: Err 1
