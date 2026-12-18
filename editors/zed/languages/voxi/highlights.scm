@@ -1,4 +1,4 @@
-; Zed lets a later pattern override an earlier one, so the general rules
+; Zed and Neovim let a later pattern override an earlier one, so the general rules
 ; come first.
 
 (identifier) @variable
