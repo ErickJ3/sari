@@ -50,3 +50,9 @@
 (cram
  (applies_to guide)
  (deps %{bin:voxi} guide.sh %{project_root}/GUIDE.md))
+
+(cram
+ (applies_to names)
+ (enabled_if
+  (= %{system} linux))
+ (deps %{bin:voxi}))

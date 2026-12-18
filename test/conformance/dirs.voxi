@@ -1,0 +1,68 @@
+shown : Files.Problem -> Text
+shown problem =
+  when problem is
+    Files.Missing -> "Missing"
+    Files.Denied -> "Denied"
+    Files.Failed reason -> "Failed {reason}"
+
+names : Result (List Text) Files.Problem -> Text
+names result =
+  when result is
+    Ok entries -> "[" ++ Text.join ", " entries ++ "]"
+    Err problem -> shown problem
+
+kind : Result Dirs.Kind Files.Problem -> Text
+kind result =
+  when result is
+    Ok Dirs.File -> "File"
+    Ok Dirs.Directory -> "Directory"
+    Ok Dirs.Link -> "Link"
+    Ok Dirs.Other -> "Other"
+    Err problem -> shown problem
+
+created : Result () Files.Problem -> Text
+created result =
+  when result is
+    Ok () -> "created"
+    Err problem -> shown problem
+
+nul : Text
+nul = Maybe.with_default "" (Text.from_scalar 0)
+
+main : Dirs, Console => List Text -> ()
+main _ =
+  each label text = Console.print "{label}: {text}"
+  each "entries tree" (names (Dirs.entries "tree"))
+  each "entries tree/" (names (Dirs.entries "tree/"))
+  each "entries empty" (names (Dirs.entries "empty"))
+  each "entries missing" (names (Dirs.entries "missing"))
+  each "entries tree/b.txt" (names (Dirs.entries "tree/b.txt"))
+  each "entries with NUL" (names (Dirs.entries ("tree" ++ nul)))
+  each "kind tree" (kind (Dirs.kind "tree"))
+  each "kind tree/b.txt" (kind (Dirs.kind "tree/b.txt"))
+  each "kind tree/é.txt" (kind (Dirs.kind "tree/é.txt"))
+  each "kind tree/link" (kind (Dirs.kind "tree/link"))
+  each "kind tree/dangling" (kind (Dirs.kind "tree/dangling"))
+  each "kind tree/pipe" (kind (Dirs.kind "tree/pipe"))
+  each "kind missing" (kind (Dirs.kind "missing"))
+  each "kind empty text" (kind (Dirs.kind ""))
+  each "kind tree/b.txt/x" (kind (Dirs.kind "tree/b.txt/x"))
+  each "kind with NUL" (kind (Dirs.kind ("tree" ++ nul ++ "/b.txt")))
+  each "create made/deep/er" (created (Dirs.create "made/deep/er"))
+  each "kind made/deep/er" (kind (Dirs.kind "made/deep/er"))
+  each "create made/deep/er again" (created (Dirs.create "made/deep/er"))
+  each "create made//two/" (created (Dirs.create "made//two/"))
+  each "entries made" (names (Dirs.entries "made"))
+  each "create tree" (created (Dirs.create "tree"))
+  each "create tree/b.txt" (created (Dirs.create "tree/b.txt"))
+  each "create tree/b.txt/x" (created (Dirs.create "tree/b.txt/x"))
+  each "create readonly/x" (created (Dirs.create "readonly/x"))
+  each "create empty text" (created (Dirs.create ""))
+  each "create with NUL" (created (Dirs.create ("made" ++ nul)))
+  each "create fresh/ with NUL" (created (Dirs.create ("fresh/" ++ nul)))
+  each "kind fresh" (kind (Dirs.kind "fresh"))
+  when Dirs.current () is
+    Ok path ->
+      each "current is absolute" "{Text.byte_at 0 path == Just 47}"
+      each "kind current" (kind (Dirs.kind path))
+    Err problem -> each "current" (shown problem)

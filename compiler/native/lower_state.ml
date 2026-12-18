@@ -107,6 +107,13 @@ let handlers =
     ("Net.Net", [ ("get", ("vx_net_get", 1)) ]);
     ( "Files.Files",
       [ ("read", ("vx_files_read", 1)); ("write", ("vx_files_write", 2)) ] );
+    ( "Dirs.Dirs",
+      [
+        ("current", ("vx_dirs_current", 1));
+        ("entries", ("vx_dirs_entries", 1));
+        ("kind", ("vx_dirs_kind", 1));
+        ("create", ("vx_dirs_create", 1));
+      ] );
     ("Stdin.Stdin", [ ("line", ("vx_stdin_line", 1)) ]);
     ( "Stdout.Stdout",
       [ ("write", ("vx_stdout_write", 1)); ("flush", ("vx_stdout_flush", 1)) ]

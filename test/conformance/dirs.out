@@ -1,0 +1,31 @@
+entries tree: [A.txt, b.txt, dangling, link, pipe, sub, é.txt]
+entries tree/: [A.txt, b.txt, dangling, link, pipe, sub, é.txt]
+entries empty: []
+entries missing: Missing
+entries tree/b.txt: Failed Not a directory
+entries with NUL: Missing
+kind tree: Directory
+kind tree/b.txt: File
+kind tree/é.txt: File
+kind tree/link: Link
+kind tree/dangling: Link
+kind tree/pipe: Other
+kind missing: Missing
+kind empty text: Missing
+kind tree/b.txt/x: Failed Not a directory
+kind with NUL: Missing
+create made/deep/er: created
+kind made/deep/er: Directory
+create made/deep/er again: created
+create made//two/: created
+entries made: [deep, two]
+create tree: created
+create tree/b.txt: Failed File exists
+create tree/b.txt/x: Failed File exists
+create readonly/x: Denied
+create empty text: Missing
+create with NUL: Missing
+create fresh/ with NUL: Missing
+kind fresh: Missing
+current is absolute: True
+kind current: Directory

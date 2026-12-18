@@ -13,6 +13,7 @@
    A heap object starts with a header. Its reference count is 0 for a
    static object, which is never counted or freed. */
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
