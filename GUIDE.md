@@ -35,7 +35,9 @@ usage: voxi COMMAND ...
   run FILE [ARGS...]           run the main of FILE on the interpreter
   test FILE                    run the tests of FILE
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
-  fmt [--check] FILE           print FILE in the canonical layout, or check it
+  fmt FILE                     print FILE in the canonical layout
+  fmt --check FILE|DIR         list FILE or the package sources not formatted
+  fmt --write FILE|DIR         format FILE or every package source in place
   fetch [DIR]                  download the dependencies of the package in DIR
   init NAME                    create package NAME in a new directory NAME
   lex FILE                     print the tokens of FILE
@@ -165,6 +167,18 @@ ok greeting names the package
 ```
 
 `NAME` is a package name, so it starts with an upper-case letter and may not be the name of a standard module. `voxi init` never overwrites anything: when anything named `NAME` already exists, it says so, writes nothing and exits with 1.
+
+`voxi fmt --check .` lists the sources of the package that are not in the canonical layout, and `voxi fmt --write .` rewrites them in place. Nested packages and fetched dependencies are left alone:
+
+```console
+$ printf 'width : Int\nwidth = 1+2\n' > Size.voxi
+$ voxi fmt --check .
+Size.voxi: not formatted, run voxi fmt --write
+$ voxi fmt --write .
+$ voxi fmt --check .
+```
+
+`--write` only replaces files whose layout changes, keeping their permissions. It refuses a file with errors, a read-only file and a symbolic link, leaves each one unchanged, names it and exits with 1.
 
 ## Run the test suite
 

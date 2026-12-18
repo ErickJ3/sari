@@ -8,7 +8,9 @@
     run FILE [ARGS...]           run the main of FILE on the interpreter
     test FILE                    run the tests of FILE
     build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
-    fmt [--check] FILE           print FILE in the canonical layout, or check it
+    fmt FILE                     print FILE in the canonical layout
+    fmt --check FILE|DIR         list FILE or the package sources not formatted
+    fmt --write FILE|DIR         format FILE or every package source in place
     fetch [DIR]                  download the dependencies of the package in DIR
     fetch --locked [DIR]         download what voxi.lock pins, changing no pin
     update NAME [DIR]            fetch dependency NAME again and pin its new ref
@@ -33,8 +35,8 @@
 Arguments that match no command print the usage on stderr and exit 2.
 
   $ voxi --hlep
-  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi check DIR | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
+  usage: voxi (lex | parse | check | fmt | test) FILE | voxi check DIR | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
   [2]
   $ voxi --help extra 2>&1 >/dev/null
-  usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi check DIR | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
+  usage: voxi (lex | parse | check | fmt | test) FILE | voxi check DIR | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp
   [2]

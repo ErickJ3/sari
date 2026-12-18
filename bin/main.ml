@@ -298,16 +298,70 @@ let build_arguments arguments =
     }
     None arguments
 
-let format ~check path source =
+let format path source =
   match Formatter.format ~path source with
   | Error errors -> report path source errors
-  | Ok formatted when not check ->
+  | Ok formatted ->
       print_string formatted;
       0
-  | Ok formatted when formatted = source -> 0
-  | Ok _ ->
-      prerr_endline (path ^ ": not formatted, run voxi fmt");
+
+type fmt_mode = Check | Write
+
+let skipped path reason =
+  prerr_endline (path ^ ": skipped, " ^ reason);
+  1
+
+(* --check reads through a symbolic link like every command that only reads;
+   --write skips one, since a rename would turn the link into a copy and
+   writing through it could change a file of another package. *)
+let format_file mode path =
+  let stat = if mode = Check then Unix.stat else Unix.lstat in
+  match stat path with
+  | exception Unix.Unix_error (error, _, _) ->
+      prerr_endline ("voxi: " ^ path ^ ": " ^ Unix.error_message error);
       1
+  | { st_kind = S_LNK; _ } -> skipped path "symbolic link"
+  | { st_kind = S_REG; _ } as stats -> (
+      match In_channel.with_open_bin path In_channel.input_all with
+      | exception Sys_error message ->
+          prerr_endline ("voxi: " ^ message);
+          1
+      | source -> (
+          match Formatter.format ~path source with
+          | Error errors -> report path source errors
+          | Ok formatted when formatted = source -> 0
+          | Ok _ when mode = Check ->
+              prerr_endline (path ^ ": not formatted, run voxi fmt --write");
+              1
+          | Ok formatted -> (
+              (* A rename could replace a read-only file, but its mode says
+                 it is not to be changed. *)
+              match Unix.access path [ W_OK ] with
+              | exception Unix.Unix_error (error, _, _) ->
+                  skipped path (Unix.error_message error)
+              | () -> (
+                  match Rewrite.replace path stats formatted with
+                  | Ok () -> 0
+                  | Error reason -> skipped path reason))))
+  | _ -> skipped path "not a regular file"
+
+let format_package mode directory =
+  match Package.enclosing directory with
+  | None ->
+      prerr_endline ("voxi: " ^ directory ^ " is not inside a package");
+      1
+  | Some root -> (
+      try
+        List.fold_left
+          (fun status path -> max status (format_file mode path))
+          0 (Package.sources root)
+      with Sys_error message ->
+        prerr_endline ("voxi: " ^ message);
+        1)
+
+let format_in_place mode path =
+  if Sys.file_exists path && Sys.is_directory path then format_package mode path
+  else format_file mode path
 
 let help =
   {|usage: voxi COMMAND ...
@@ -317,7 +371,9 @@ let help =
   run FILE [ARGS...]           run the main of FILE on the interpreter
   test FILE                    run the tests of FILE
   build [FLAGS] FILE [-o OUT]  compile FILE to an executable with the C compiler
-  fmt [--check] FILE           print FILE in the canonical layout, or check it
+  fmt FILE                     print FILE in the canonical layout
+  fmt --check FILE|DIR         list FILE or the package sources not formatted
+  fmt --write FILE|DIR         format FILE or every package source in place
   fetch [DIR]                  download the dependencies of the package in DIR
   fetch --locked [DIR]         download what voxi.lock pins, changing no pin
   update NAME [DIR]            fetch dependency NAME again and pin its new ref
@@ -375,8 +431,9 @@ let () =
   | [ "update"; name; directory ] ->
       exit (package_command (Package.update directory name))
   | [ "init"; name ] -> exit (init name)
-  | [ "fmt"; path ] -> run (format ~check:false) path
-  | [ "fmt"; "--check"; path ] -> run (format ~check:true) path
+  | [ "fmt"; "--check"; path ] -> exit (format_in_place Check path)
+  | [ "fmt"; "--write"; path ] -> exit (format_in_place Write path)
+  | [ "fmt"; path ] -> run format path
   | [ "test"; path ] -> run test path
   | "run" :: path :: arguments -> run (run_program arguments) path
   | "build" :: arguments when Option.is_some (build_arguments arguments) ->
@@ -391,8 +448,9 @@ let () =
       exit (Server.serve stdin stdout)
   | _ ->
       prerr_endline
-        "usage: voxi (lex | parse | check | fmt [--check] | test) FILE | voxi \
-         check DIR | voxi run FILE [ARGS...] | voxi build [--emit-c | \
-         --emit-ir | --emit-rc] [--debug] FILE [-o OUT] | voxi fetch \
-         [--locked] [DIR] | voxi update NAME [DIR] | voxi init NAME | voxi lsp";
+        "usage: voxi (lex | parse | check | fmt | test) FILE | voxi check DIR \
+         | voxi fmt (--check | --write) (FILE | DIR) | voxi run FILE [ARGS...] \
+         | voxi build [--emit-c | --emit-ir | --emit-rc] [--debug] FILE [-o \
+         OUT] | voxi fetch [--locked] [DIR] | voxi update NAME [DIR] | voxi \
+         init NAME | voxi lsp";
       exit 2
