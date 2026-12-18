@@ -1,0 +1,91 @@
+use Dict, List, Maybe, Stdin, Stdout, Stderr, Text
+
+type Problem
+  = Usage
+  | Unreadable Text
+  | Unwritable Text
+
+type Scan
+  = Scan (Dict Text Int) (List Text)
+
+space : Int -> Bool
+space code = code == 32 or code == 9 or code == 10 or code == 13 or code == 12
+
+count : Text -> Dict Text Int -> Dict Text Int
+count word counts =
+  Dict.insert word (Maybe.with_default 0 (Dict.get word counts) + 1) counts
+
+joined : List Text -> Text
+joined reversed = Text.join "" (List.reverse reversed)
+
+finish : Scan -> Dict Text Int
+finish (Scan counts []) = counts
+finish (Scan counts scalars) = count (joined scalars) counts
+
+step : Scan -> Int -> Scan
+step (Scan counts scalars) code =
+  if space code then Scan (finish (Scan counts scalars)) []
+  else Scan counts [Maybe.with_default "" (Text.from_scalar code) | scalars]
+
+count_line : Text -> Dict Text Int -> Dict Text Int
+count_line line counts = finish (Text.fold step (Scan counts []) line)
+
+read : Stdin => Dict Text Int -> Result (Dict Text Int) Problem
+read counts =
+  when Stdin.line () is
+    Err problem -> Err (Unreadable (Stdin.describe problem))
+    Ok Nothing -> Ok counts
+    Ok (Just line) -> read (count_line line counts)
+
+report : Text -> Int -> Text
+report word times = "{word}\t{show times}\n"
+
+write : Stdout => List (Text, Int) -> Result () Problem
+write pairs =
+  when pairs is
+    [] -> Ok ()
+    [(word, times) | rest] ->
+      when Stdout.write (report word times) is
+        Ok () -> write rest
+        Err problem -> Err (Unwritable (Stdout.describe problem))
+
+words : Stdin, Stdout => List Text -> Result () Problem
+words arguments =
+  when arguments is
+    [] ->
+      counts = try read Dict.empty
+      write (Dict.to_list counts)
+    _ -> Err Usage
+
+describe : Problem -> Text
+describe problem =
+  when problem is
+    Usage -> "usage: words < FILE"
+    Unreadable reason -> "cannot read the input: {reason}"
+    Unwritable reason -> "cannot write the counts: {reason}"
+
+main : Stdin, Stdout, Stderr => List Text -> Int
+main arguments =
+  when words arguments is
+    Ok () -> 0
+    Err problem ->
+      _ = Stderr.write "words: {describe problem}\n"
+      1
+
+test "words are split on runs of spaces, tabs, CR and form feed, not on vertical tab or NUL" =
+  scalar code = Maybe.with_default "" (Text.from_scalar code)
+  line = " a\tb  a{scalar 13}{scalar 12}b{scalar 11} b{scalar 0} "
+  Dict.to_list (count_line line Dict.empty)
+    == [("a", 2), ("b", 1), ("b{scalar 0}", 1), ("b{scalar 11}", 1)]
+
+test "words keep their case and every scalar of their UTF-8" =
+  Dict.to_list (count_line "é😀 É é😀" Dict.empty) == [("É", 1), ("é😀", 2)]
+
+test "a blank line counts nothing" =
+  Dict.size (count_line "" Dict.empty) == 0
+    and Dict.size (count_line " \t " Dict.empty) == 0
+
+test "counting a line leaves the earlier counts unchanged" =
+  before = count_line "a b" Dict.empty
+  after = count_line "a" before
+  Dict.get "a" before == Just 1 and Dict.get "a" after == Just 2
