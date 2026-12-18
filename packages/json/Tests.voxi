@@ -1,0 +1,156 @@
+use Json
+use Json.Parse as Parse
+
+scalar : Int -> Text
+scalar code = Maybe.with_default "" (Text.from_scalar code)
+
+repeat : Int -> Text -> Text
+repeat n piece =
+  copies done left = if left == 0 then done
+    else copies [piece | done] (left - 1)
+  Text.join "" (copies [] n)
+
+nested : Int -> Text
+nested depth = repeat depth "[" ++ repeat depth "]"
+
+test "every two-character escape" =
+  Parse.parse "\"\\\"\\\\\\/\\b\\f\\n\\r\\t\""
+    == Ok (Json.String "\"\\/{scalar 8}{scalar 12}\n{scalar 13}\t")
+
+test "\\u escapes take either case of hex digit, U+0000 included" =
+  Parse.parse "\"\\u0041\\u00e9\\u20AC\\u0000\""
+    == Ok (Json.String "Aé€{scalar 0}")
+
+test "a surrogate pair is one scalar" =
+  Parse.parse "[\"\\uD83D\\uDE00\", \"\\ud834\\udd1e\"]"
+    == Ok (Json.Array [Json.String "😀", Json.String "𝄞"])
+
+test "a lone high surrogate is unpaired at its backslash" =
+  Parse.parse "[\"ab\\uD800\"]" == Err (Parse.Problem 4 "unpaired surrogate")
+
+test "a lone low surrogate is unpaired" =
+  Parse.parse "\"\\uDC00\"" == Err (Parse.Problem 1 "unpaired surrogate")
+
+test "a reversed pair is unpaired at the low half" =
+  Parse.parse "\"\\uDE00\\uD83D\"" == Err (Parse.Problem 1 "unpaired surrogate")
+
+test "a high surrogate before a non-surrogate escape is unpaired" =
+  Parse.parse "\"\\uD800\\u0041\"" == Err (Parse.Problem 1 "unpaired surrogate")
+
+test "a high surrogate before a broken escape reports the broken one" =
+  Parse.parse "\"\\uD800\\u12\"" == Err (Parse.Problem 7 "invalid escape")
+
+test "a broken escape is rejected at its backslash" =
+  Parse.parse "[\"ok\", \"ab\\x\"]" == Err (Parse.Problem 10 "invalid escape")
+
+test "the offset of a broken escape counts bytes, not scalars" =
+  Parse.parse "\"é€😀\\q\"" == Err (Parse.Problem 10 "invalid escape")
+
+test "short, non-hex and upper-case u escapes are invalid" =
+  Parse.parse "\"\\u12\"" == Err (Parse.Problem 1 "invalid escape")
+    and Parse.parse "\"\\u12G4\"" == Err (Parse.Problem 1 "invalid escape")
+    and Parse.parse "\"\\U0041\"" == Err (Parse.Problem 1 "invalid escape")
+    and Parse.parse "\"\\" == Err (Parse.Problem 1 "invalid escape")
+
+test "UTF-8 outside escapes is kept as it is" =
+  Parse.parse "\"é€😀\"" == Ok (Json.String "é€😀")
+
+test "a raw control character or NUL in a string is rejected" =
+  Parse.parse "\"a\tb\"" == Err (Parse.Problem 2 "control character in string")
+    and Parse.parse "\"{scalar 0}\""
+      == Err (Parse.Problem 1 "control character in string")
+
+test "an unterminated string ends at the end of the input" =
+  Parse.parse "\"abc" == Err (Parse.Problem 4 "unterminated string")
+
+test "numbers keep their spelling" =
+  spellings = ["1.50", "12345678901234567890", "-0", "1E+2", "1e-07", "0.0e0"]
+  Parse.parse "[1.50, 12345678901234567890, -0, 1E+2, 1e-07, 0.0e0]"
+    == Ok (Json.Array (List.map Json.Number spellings))
+
+test "a number with a leading zero is rejected" =
+  Parse.parse "01" == Err (Parse.Problem 0 "leading zero")
+    and Parse.parse "-012" == Err (Parse.Problem 1 "leading zero")
+
+test "a number needs digits after -, the dot and the exponent" =
+  Parse.parse "-" == Err (Parse.Problem 1 "expected a digit")
+    and Parse.parse "1." == Err (Parse.Problem 2 "expected a digit")
+    and Parse.parse "1.e3" == Err (Parse.Problem 2 "expected a digit")
+    and Parse.parse "1e" == Err (Parse.Problem 2 "expected a digit")
+    and Parse.parse "1e+" == Err (Parse.Problem 3 "expected a digit")
+
+test "+, a leading dot, hex, NaN and Infinity are not numbers" =
+  Parse.parse "+1" == Err (Parse.Problem 0 "expected a value")
+    and Parse.parse ".5" == Err (Parse.Problem 0 "expected a value")
+    and Parse.parse "0x1" == Err (Parse.Problem 1 "trailing input")
+    and Parse.parse "NaN" == Err (Parse.Problem 0 "expected a value")
+    and Parse.parse "-Infinity" == Err (Parse.Problem 1 "expected a digit")
+
+test "true, false and null" =
+  Parse.parse "[true,false,null]"
+    == Ok (Json.Array [Json.Boolean True, Json.Boolean False, Json.Null])
+
+test "a misspelled literal is invalid" =
+  Parse.parse "[tru]" == Err (Parse.Problem 1 "invalid literal")
+    and Parse.parse "nul" == Err (Parse.Problem 0 "invalid literal")
+    and Parse.parse "True" == Err (Parse.Problem 0 "expected a value")
+
+test "any value may stand alone, with spaces around it" =
+  Parse.parse " \t{scalar 13}\n\"x\" \n" == Ok (Json.String "x")
+    and Parse.parse "7" == Ok (Json.Number "7")
+
+test "arrays and their separators" =
+  Parse.parse " [ ] " == Ok (Json.Array [])
+    and Parse.parse "[ [1] , [] ]"
+      == Ok (Json.Array [Json.Array [Json.Number "1"], Json.Array []])
+    and Parse.parse "[1,]" == Err (Parse.Problem 3 "expected a value")
+    and Parse.parse "[1 2]" == Err (Parse.Problem 3 "expected , or ]")
+    and Parse.parse "[1" == Err (Parse.Problem 2 "expected , or ]")
+    and Parse.parse "[,1]" == Err (Parse.Problem 1 "expected a value")
+    and Parse.parse "]" == Err (Parse.Problem 0 "expected a value")
+
+test "object members keep their order" =
+  Parse.parse "\{\"b\": 1, \"a\": \{}, \"c\": []}"
+    == Ok (Json.Object
+      [("b", Json.Number "1"), ("a", Json.Object []), ("c", Json.Array [])])
+
+test "duplicate keys are all kept, in order" =
+  Parse.parse "\{\"a\":1,\"a\":2}"
+    == Ok (Json.Object [("a", Json.Number "1"), ("a", Json.Number "2")])
+
+test "malformed objects" =
+  Parse.parse "\{\"a\" 1}" == Err (Parse.Problem 5 "expected :")
+    and Parse.parse "\{1:2}" == Err (Parse.Problem 1 "expected a string key")
+    and Parse.parse "\{\"a\":1,}"
+      == Err (Parse.Problem 7 "expected a string key")
+    and Parse.parse "\{\"a\":1" == Err (Parse.Problem 6 "expected , or }")
+    and Parse.parse "\{'a':1}" == Err (Parse.Problem 1 "expected a string key")
+
+test "trailing input is rejected where it starts" =
+  Parse.parse "[1] x" == Err (Parse.Problem 4 "trailing input")
+    and Parse.parse "1 2" == Err (Parse.Problem 2 "trailing input")
+    and Parse.parse "\{}\{}" == Err (Parse.Problem 2 "trailing input")
+    and Parse.parse "truex" == Err (Parse.Problem 4 "trailing input")
+
+test "empty or blank input has no value" =
+  Parse.parse "" == Err (Parse.Problem 0 "expected a value")
+    and Parse.parse " \n" == Err (Parse.Problem 2 "expected a value")
+
+test "only space, tab, LF and CR are whitespace, so a BOM is rejected" =
+  Parse.parse "{scalar 12}1" == Err (Parse.Problem 0 "expected a value")
+    and Parse.parse "{scalar 11}1" == Err (Parse.Problem 0 "expected a value")
+    and Parse.parse "{scalar 160}1" == Err (Parse.Problem 0 "expected a value")
+    and Parse.parse "{scalar 65279}1"
+      == Err (Parse.Problem 0 "expected a value")
+
+test "512 nested arrays parse" =
+  Result.map (\_ -> ()) (Parse.parse (nested 512)) == Ok ()
+
+test "the 513th nested array is rejected where it opens" =
+  Parse.parse (nested 513) == Err (Parse.Problem 512 "nesting deeper than 512")
+
+test "objects count toward the same depth" =
+  deep = repeat 511 "\{\"a\":" ++ "[1]" ++ repeat 511 "}"
+  deeper = repeat 512 "\{\"a\":" ++ "[1]" ++ repeat 512 "}"
+  Result.map (\_ -> ()) (Parse.parse deep) == Ok ()
+    and Parse.parse deeper == Err (Parse.Problem 2560 "nesting deeper than 512")

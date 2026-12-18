@@ -1,0 +1,43 @@
+type Value
+  = Null
+  | Boolean Bool
+  | Number Text
+  | String Text
+  | Array (List Value)
+  | Object (List (Text, Value))
+
+to_int : Value -> Maybe Int
+to_int (Number spelling) = Text.Parse.int spelling
+to_int _ = Nothing
+
+to_float : Value -> Maybe Float
+to_float (Number spelling) = Text.Parse.float spelling
+to_float _ = Nothing
+
+test "an integer spelling gives its Int" =
+  to_int (Number "-42") == Just -42 and to_int (Number "0") == Just 0
+
+test "a fraction, an exponent or a value outside 64 bits gives Nothing" =
+  to_int (Number "1.0") == Nothing
+    and to_int (Number "1e2") == Nothing
+    and to_int (Number "12345678901234567890") == Nothing
+
+test "a value that is not a number gives Nothing" =
+  to_int (String "1") == Nothing and to_int Null == Nothing
+
+test "a number spelling gives the nearest Float" =
+  to_float (Number "1.50") == Just 1.5
+    and to_float (Number "-2E+2") == Just -200.0
+    and to_float (Number "1e-400") == Just 0.0
+
+test "-0 gives negative zero" =
+  Maybe.map show (to_float (Number "-0")) == Just "-0.0"
+
+test "a large integer spelling gives the nearest Float" =
+  to_float (Number "12345678901234567890") == Just 12345678901234567000.0
+
+test "a spelling too large for a Float gives Nothing" =
+  to_float (Number "1e309") == Nothing and to_float (Number "-1e309") == Nothing
+
+test "a value that is not a number has no Float" =
+  to_float (String "1.5") == Nothing and to_float Null == Nothing

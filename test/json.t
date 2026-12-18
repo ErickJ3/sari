@@ -1,0 +1,104 @@
+The repository's Json package checks, passes its tests and is in the
+canonical layout, with this build's voxi. Dune links the package into the
+sandbox and voxi refuses a linked manifest, so the test works on a copy.
+
+  $ cp -RL ../packages/json json
+  $ voxi check json
+  $ voxi test json
+  ok an integer spelling gives its Int
+  ok a fraction, an exponent or a value outside 64 bits gives Nothing
+  ok a value that is not a number gives Nothing
+  ok a number spelling gives the nearest Float
+  ok -0 gives negative zero
+  ok a large integer spelling gives the nearest Float
+  ok a spelling too large for a Float gives Nothing
+  ok a value that is not a number has no Float
+  ok every two-character escape
+  ok \u escapes take either case of hex digit, U+0000 included
+  ok a surrogate pair is one scalar
+  ok a lone high surrogate is unpaired at its backslash
+  ok a lone low surrogate is unpaired
+  ok a reversed pair is unpaired at the low half
+  ok a high surrogate before a non-surrogate escape is unpaired
+  ok a high surrogate before a broken escape reports the broken one
+  ok a broken escape is rejected at its backslash
+  ok the offset of a broken escape counts bytes, not scalars
+  ok short, non-hex and upper-case u escapes are invalid
+  ok UTF-8 outside escapes is kept as it is
+  ok a raw control character or NUL in a string is rejected
+  ok an unterminated string ends at the end of the input
+  ok numbers keep their spelling
+  ok a number with a leading zero is rejected
+  ok a number needs digits after -, the dot and the exponent
+  ok +, a leading dot, hex, NaN and Infinity are not numbers
+  ok true, false and null
+  ok a misspelled literal is invalid
+  ok any value may stand alone, with spaces around it
+  ok arrays and their separators
+  ok object members keep their order
+  ok duplicate keys are all kept, in order
+  ok malformed objects
+  ok trailing input is rejected where it starts
+  ok empty or blank input has no value
+  ok only space, tab, LF and CR are whitespace, so a BOM is rejected
+  ok 512 nested arrays parse
+  ok the 513th nested array is rejected where it opens
+  ok objects count toward the same depth
+  39 passed, 0 failed
+  $ voxi fmt --check json
+
+Both backends parse the same inputs the same way: 512 nested arrays and
+objects, one level more, a broken escape after non-ASCII text (its offset
+counts bytes), a large integer and a fraction kept as spelled, and an object
+with a duplicate key, its members in source order. The native build checks
+its memory too.
+
+  $ mkdir probe && printf 'package Probe\nrequire Json path "../json"\n' > probe/voxi.pkg
+  $ cat > probe/main.voxi <<'VOXI'
+  > use Json
+  > use Json.Parse
+  > 
+  > repeat : Int -> Text -> Text
+  > repeat n piece = if n <= 0 then "" else piece ++ repeat (n - 1) piece
+  > 
+  > depth : Json.Value -> Int
+  > depth (Json.Array [item]) = 1 + depth item
+  > depth (Json.Object [(_, item)]) = 1 + depth item
+  > depth (Json.Array _) = 1
+  > depth (Json.Object _) = 1
+  > depth _ = 0
+  > 
+  > summary : Json.Value -> Text
+  > summary value =
+  >   when value is
+  >     Json.Null -> "null"
+  >     Json.Boolean flag -> if flag then "true" else "false"
+  >     Json.Number spelling -> spelling
+  >     Json.String text -> "\"" ++ text ++ "\""
+  >     Json.Array items -> "[" ++ Text.join "," (List.map summary items) ++ "]"
+  >     Json.Object members ->
+  >       "\{" ++ Text.join "," (List.map (\(key, item) -> "{key}:{summary item}") members) ++ "}"
+  > 
+  > report : Text -> Text
+  > report text =
+  >   when Json.Parse.parse text is
+  >     Ok value -> if depth value > 2 then "ok depth {show (depth value)}" else "ok {summary value}"
+  >     Err problem -> "error at {show problem.offset}: {problem.reason}"
+  > 
+  > main : Console => List Text -> ()
+  > main _ =
+  >   arrays n = repeat n "[" ++ repeat n "]"
+  >   objects n = repeat (n - 1) "\{\"a\":" ++ "\{}" ++ repeat (n - 1) "}"
+  >   inputs = [arrays 512, objects 512, arrays 513, objects 513, "[\"é😀\\q\"]", "[12345678901234567890, 1.50]", "\{\"b\":1,\"a\":[true,null],\"b\":\"é\"}"]
+  >   List.each (\input -> Console.print (report input)) inputs
+  > VOXI
+  $ voxi run probe/main.voxi > run.out && cat run.out
+  ok depth 512
+  ok depth 512
+  error at 512: nesting deeper than 512
+  error at 2560: nesting deeper than 512
+  error at 8: invalid escape
+  ok [12345678901234567890,1.50]
+  ok {b:1,a:[true,null],b:"é"}
+  $ voxi build --debug probe/main.voxi -o probe/main && ./probe/main > build.out
+  $ diff run.out build.out

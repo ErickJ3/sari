@@ -1,0 +1,198 @@
+use Json
+
+type Problem =
+  offset : Int
+  reason : Text
+
+max_depth : Int
+max_depth = 512
+
+parse : Text -> Result Json.Value Problem
+parse text =
+  (value, after) = try value_at text 0 (skip_space text 0)
+  end = skip_space text after
+  if end < Text.byte_length text then fail end "trailing input"
+  else Ok value
+
+fail : Int -> Text -> Result a Problem
+fail at reason = Err (Problem at reason)
+
+byte : Text -> Int -> Int
+byte text at = Maybe.with_default -1 (Text.byte_at at text)
+
+scalar : Int -> Text
+scalar code = Maybe.with_default "" (Text.from_scalar code)
+
+slice : Int -> Int -> Text -> Text
+slice start end text = Maybe.with_default "" (Text.byte_slice start end text)
+
+digit : Int -> Bool
+digit code = code >= 48 and code <= 57
+
+skip_space : Text -> Int -> Int
+skip_space text at =
+  when byte text at is
+    32 -> skip_space text (at + 1)
+    9 -> skip_space text (at + 1)
+    10 -> skip_space text (at + 1)
+    13 -> skip_space text (at + 1)
+    _ -> at
+
+value_at : Text -> Int -> Int -> Result (Json.Value, Int) Problem
+value_at text depth at =
+  code = byte text at
+  if (code == 91 or code == 123) and depth == max_depth then
+    fail at "nesting deeper than {max_depth}"
+  else
+    when code is
+      91 -> array_at text (depth + 1) (skip_space text (at + 1))
+      123 -> object_at text (depth + 1) (skip_space text (at + 1))
+      34 ->
+        (content, after) = try string_at text (at + 1)
+        Ok (Json.String content, after)
+      116 -> literal text at "true" (Json.Boolean True)
+      102 -> literal text at "false" (Json.Boolean False)
+      110 -> literal text at "null" Json.Null
+      _ ->
+        if code == 45 or digit code then number_at text at
+        else fail at "expected a value"
+
+literal : Text -> Int -> Text -> Json.Value -> Result (Json.Value, Int) Problem
+literal text at word value =
+  end = at + Text.byte_length word
+  if Text.byte_slice at end text == Just word then Ok (value, end)
+  else fail at "invalid literal"
+
+array_at : Text -> Int -> Int -> Result (Json.Value, Int) Problem
+array_at text depth first =
+  elements done at =
+    (item, after) = try value_at text depth at
+    next = skip_space text after
+    items = [item | done]
+    when byte text next is
+      44 -> elements items (skip_space text (next + 1))
+      93 -> Ok (Json.Array (List.reverse items), next + 1)
+      _ -> fail next "expected , or ]"
+  if byte text first == 93 then Ok (Json.Array [], first + 1)
+  else elements [] first
+
+object_at : Text -> Int -> Int -> Result (Json.Value, Int) Problem
+object_at text depth first =
+  members done at =
+    (key, after_key) = try key_at text at
+    colon = skip_space text after_key
+    (item, after) = try value_after_colon text depth colon
+    next = skip_space text after
+    pairs = [(key, item) | done]
+    when byte text next is
+      44 -> members pairs (skip_space text (next + 1))
+      125 -> Ok (Json.Object (List.reverse pairs), next + 1)
+      _ -> fail next "expected , or }"
+  if byte text first == 125 then Ok (Json.Object [], first + 1)
+  else members [] first
+
+key_at : Text -> Int -> Result (Text, Int) Problem
+key_at text at =
+  if byte text at == 34 then string_at text (at + 1)
+  else fail at "expected a string key"
+
+value_after_colon : Text -> Int -> Int -> Result (Json.Value, Int) Problem
+value_after_colon text depth colon =
+  after = skip_space text (colon + 1)
+  if byte text colon == 58 then value_at text depth after
+  else fail colon "expected :"
+
+string_at : Text -> Int -> Result (Text, Int) Problem
+string_at text start =
+  scan pieces run at =
+    when byte text at is
+      34 ->
+        content = Text.join "" (List.reverse [slice run at text | pieces])
+        Ok (content, at + 1)
+      92 ->
+        (escaped, after) = try escape text at
+        scan [escaped, slice run at text | pieces] after after
+      -1 -> fail at "unterminated string"
+      code ->
+        if code < 32 then fail at "control character in string"
+        else scan pieces run (at + 1)
+  scan [] start start
+
+escape : Text -> Int -> Result (Text, Int) Problem
+escape text slash =
+  after = slash + 2
+  when byte text (slash + 1) is
+    34 -> Ok ("\"", after)
+    92 -> Ok ("\\", after)
+    47 -> Ok ("/", after)
+    98 -> Ok (scalar 8, after)
+    102 -> Ok (scalar 12, after)
+    110 -> Ok ("\n", after)
+    114 -> Ok (scalar 13, after)
+    116 -> Ok ("\t", after)
+    117 -> unicode text slash
+    _ -> fail slash "invalid escape"
+
+code_unit : Text -> Int -> Maybe Int
+code_unit text slash =
+  hex code =
+    if digit code then Just (code - 48)
+    else if code >= 65 and code <= 70 then Just (code - 55)
+      else if code >= 97 and code <= 102 then Just (code - 87) else Nothing
+  if byte text slash == 92 and byte text (slash + 1) == 117 then
+    a = try hex (byte text (slash + 2))
+    b = try hex (byte text (slash + 3))
+    c = try hex (byte text (slash + 4))
+    d = try hex (byte text (slash + 5))
+    Just (((a * 16 + b) * 16 + c) * 16 + d)
+  else Nothing
+
+high_surrogate : Int -> Bool
+high_surrogate code = code >= 55296 and code <= 56319
+
+low_surrogate : Int -> Bool
+low_surrogate code = code >= 56320 and code <= 57343
+
+unicode : Text -> Int -> Result (Text, Int) Problem
+unicode text slash =
+  next = slash + 6
+  starts_escape = byte text next == 92 and byte text (next + 1) == 117
+  pair high low =
+    if low_surrogate low then
+      Ok (scalar (65536 + (high - 55296) * 1024 + low - 56320), next + 6)
+    else fail slash "unpaired surrogate"
+  when code_unit text slash is
+    Nothing -> fail slash "invalid escape"
+    Just code ->
+      if low_surrogate code then fail slash "unpaired surrogate"
+      else if not high_surrogate code then Ok (scalar code, next)
+      else
+        when code_unit text next is
+          Just low -> pair code low
+          Nothing ->
+            if starts_escape then fail next "invalid escape"
+            else fail slash "unpaired surrogate"
+
+number_at : Text -> Int -> Result (Json.Value, Int) Problem
+number_at text start =
+  digits at = if digit (byte text at) then digits (at + 1) else at
+  some_digits at =
+    if digit (byte text at) then Ok (digits (at + 1))
+    else fail at "expected a digit"
+  integer at =
+    if byte text at != 48 then some_digits at
+    else if digit (byte text (at + 1)) then fail at "leading zero"
+      else Ok (at + 1)
+  fraction at = if byte text at == 46 then some_digits (at + 1) else Ok at
+  exponent at =
+    code = byte text at
+    sign = byte text (at + 1)
+    signed = sign == 43 or sign == 45
+    if code == 101 or code == 69 then
+      some_digits (if signed then at + 2 else at + 1)
+    else Ok at
+  minus = if byte text start == 45 then 1 else 0
+  after_integer = try integer (start + minus)
+  after_fraction = try fraction after_integer
+  end = try exponent after_fraction
+  Ok (Json.Number (slice start end text), end)
