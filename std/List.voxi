@@ -35,3 +35,37 @@ filter keep items =
   onto kept [] = kept
   onto kept [x | rest] = onto (if keep x then [x | kept] else kept) rest
   reverse (onto [] items)
+
+sort_by : Ord k => (a -> k) -> List a -> List a
+sort_by key items =
+  ordered (ka, _) (kb, _) = compare ka kb <= 0
+  onto done [] = done
+  onto done [x | rest] = onto [x | done] rest
+  climb found run [] = reverse [reverse run | found]
+  climb found [] [next | rest] = climb found [next] rest
+  climb found [last | run] [next | rest] =
+    if ordered last next then climb found [next, last | run] rest
+    else climb [reverse [last | run] | found] [next] rest
+  merge kept [] right = onto right kept
+  merge kept left [] = onto left kept
+  merge kept [a | left] [b | right] =
+    if ordered a b then merge [a | kept] left [b | right]
+    else merge [b | kept] [a | left] right
+  pass merged [first, second | rest] =
+    joined = merge [] first second
+    pass [joined | merged] rest
+  pass merged [] = reverse merged
+  pass merged [run] = reverse [run | merged]
+  settle [] = []
+  settle [run] = run
+  settle runs = settle (pass [] runs)
+  settle (climb [] [] (map (\x -> (key x, x)) items)) |> map (\(_, x) -> x)
+
+traverse : (a -> Result b e) -> List a -> Result (List b) e
+traverse visit items =
+  onto done [] = Ok (reverse done)
+  onto done [x | rest] =
+    when visit x is
+      Ok y -> onto [y | done] rest
+      Err problem -> Err problem
+  onto [] items
