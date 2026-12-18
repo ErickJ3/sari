@@ -1,7 +1,35 @@
-use Console, Net
+use Console, List, Net, Text
+
+shown : Result Net.Response Net.Problem -> Text
+shown result =
+  when result is
+    Ok response -> "{response.code} {response.body}"
+    Err Net.Timeout -> "Timeout"
+    Err (Net.Refused reason) -> "Refused {reason}"
+
+nul : Text
+nul =
+  when Text.from_scalar 0 is
+    Just text -> text
+    Nothing -> ""
+
+urls : List Text
+urls =
+  [
+    "",
+    "example.org",
+    "ftp://127.0.0.1/",
+    "é://x",
+    "€://x",
+    "😀://x",
+    "http://",
+    "http://127.0.0.1:1/{nul}",
+    "http://127.0.0.1:1/",
+    "https://127.0.0.1:1/é€😀"
+  ]
 
 main : Net, Console => List Text -> ()
 main _ =
-  when Net.get "https://example.org" is
-    Ok response -> Console.print "{response.code}"
-    Err problem -> Console.print (Net.describe problem)
+  urls |> List.each (Net.get >> shown >> Console.print)
+  with Net.offline
+  Console.print (shown (Net.get "https://example.org"))

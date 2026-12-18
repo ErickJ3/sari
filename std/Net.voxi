@@ -9,6 +9,11 @@ type Problem
 capability Net
   get : Text -> Result Response Problem
 
+offline : Net
+offline =
+  Net where
+    get _ = Err (Refused "network access is not available")
+
 describe : Problem -> Text
 describe Timeout = "timeout"
 describe (Refused reason) = reason

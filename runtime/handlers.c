@@ -52,12 +52,6 @@ static V vx_timer_elapsed(V unit) {
   return vx_unary(VX_TAG_DURATION, vx_mkint(millis));
 }
 
-static V vx_net_get(V url) {
-  (void)url;
-  V reason = vx_text_of("network access is not available", 31);
-  return vx_unary(VX_TAG_ERR, vx_unary(VX_TAG_REFUSED, reason));
-}
-
 static V vx_files_problem(int error) {
   switch (error) {
   case ENOENT:

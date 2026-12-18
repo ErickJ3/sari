@@ -1,5 +1,10 @@
 val main_of : Typed.module_ list -> (string * string list) option
 
+(* Whether [main] receives the real Net handler, which needs libcurl, and
+   the C compiler flags that link it. *)
+val uses_net : string * string list -> bool
+val net_flags : string list
+
 val c_program :
   debug:bool -> Typed.module_ list -> main:string * string list -> string
 

@@ -164,7 +164,10 @@ let build_modules options path modules =
                   let c = Emit.c_program ~debug:options.debug modules ~main in
                   Out_channel.with_open_bin c_file (fun channel ->
                       Out_channel.output_string channel c);
-                  Cc.compile ~c_file ~output)
+                  let libraries =
+                    if Emit.uses_net main then Emit.net_flags else []
+                  in
+                  Cc.compile ~libraries ~c_file ~output ())
             in
             match result with
             | Ok () -> 0

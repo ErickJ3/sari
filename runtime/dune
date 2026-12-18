@@ -15,7 +15,9 @@
   equal.c
   list.c
   handlers.c
-  main.c)
+  main.c
+  http.c
+  net.c)
  (action
   (with-stdout-to
    %{target}
@@ -42,4 +44,9 @@
     (cat handlers.c)
     (echo "\n")
     (cat main.c)
+    (echo "|voxi_runtime}\n")
+    (echo "let net = {voxi_runtime|")
+    (cat http.c)
+    (echo "\n")
+    (cat net.c)
     (echo "|voxi_runtime}\n")))))

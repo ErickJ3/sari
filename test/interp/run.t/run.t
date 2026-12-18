@@ -96,11 +96,10 @@ Every example with tests passes them.
   ok count ignores the shape
   2 passed, 0 failed
 
-`links.voxi` runs; the interpreter has no network access, so every URL is
-dead.
+`links.voxi` runs; nothing listens on port 1, so the link is dead.
 
-  $ voxi run ../../../examples/links.voxi https://example.org
-  https://example.org  DEAD  network access is not available
+  $ voxi run ../../../examples/links.voxi http://127.0.0.1:1/
+  http://127.0.0.1:1/  DEAD  connection refused
   0 alive, 1 dead
 
 `config.voxi` reads `key=value` lines from the file named by its first

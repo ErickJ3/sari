@@ -98,13 +98,13 @@ values: `==` sees every field and every value is released.
   $ voxi build --debug wide.voxi && ./wide
   False True 33671
 
-Every example with a `main` builds. `links.voxi` has no network access, so
-every URL is dead.
+Every example with a `main` builds. Nothing listens on port 1, so the link
+is dead.
 
   $ for example in ../../../examples/*.voxi; do grep -q '^main ' $example && voxi build $example; done; ls links
   links
-  $ ./links https://example.org
-  https://example.org  DEAD  network access is not available
+  $ ./links http://127.0.0.1:1/
+  http://127.0.0.1:1/  DEAD  connection refused
   0 alive, 1 dead
 
 `config.voxi` reads a host and port from a file, and reports a malformed
