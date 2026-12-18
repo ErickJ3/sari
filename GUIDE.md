@@ -29,11 +29,12 @@ You can also skip the install and use the build directly, as `_build/default/bin
 
 ```console
 $ voxi --help
-usage: voxi [--rich-errors | --short-errors] COMMAND [ARGS...]
+usage: voxi [--rich-errors | --short-errors] FILE [ARGS...]
+       voxi [--rich-errors | --short-errors] COMMAND [ARGS...]
 
 Run and check:
   check   type-check a file, or every source of a package
-  run     run the main of a file on the interpreter
+  run     run the main of a file on the interpreter, same as voxi FILE
   test    run the tests of a file or of a package
   build   compile a file to an executable with the C compiler
 
@@ -94,24 +95,24 @@ ok a line without = or with an empty key is reported by number
 
 ## Run it
 
-`voxi run` runs `main` on the interpreter, passing on the arguments after the file name. `examples/settings.txt` holds a host, a comment, a blank line and a port:
+`voxi FILE` runs `main` on the interpreter, passing on the arguments after the file name. `voxi run FILE` does the same, for a file named like a command. `examples/settings.txt` holds a host, a comment, a blank line and a port:
 
 ```console
-$ voxi run examples/setting.voxi port < examples/settings.txt
+$ voxi examples/setting.voxi port < examples/settings.txt
 8080
-$ voxi run examples/setting.voxi host < examples/settings.txt
+$ voxi examples/setting.voxi host < examples/settings.txt
 example.org
-$ voxi run examples/setting.voxi user < examples/settings.txt
+$ voxi examples/setting.voxi user < examples/settings.txt
 setting: missing "user"
 $ echo $?
 1
-$ voxi run examples/setting.voxi
+$ voxi examples/setting.voxi
 setting: usage: setting KEY < FILE
 ```
 
 ## Build it
 
-`voxi build` compiles the program to C and then, with the C compiler, to an executable named after the file. The executable writes the same output and exits with the same status as `voxi run`:
+`voxi build` compiles the program to C and then, with the C compiler, to an executable named after the file. The executable writes the same output and exits with the same status as `voxi FILE`:
 
 ```console
 $ voxi build examples/setting.voxi
@@ -298,7 +299,7 @@ a: b: twice
 
 The link checker in [examples/links.voxi](examples/links.voxi) uses `Net` and `Timer` to check any URL. Suppose several functions only need to check the same site. Give them a `Probe` with one operation, `inspect`. The caller chooses the URL when it builds the handler.
 
-Copy `examples/links.voxi` to `Links.voxi` in a fresh directory. Save this as `probe.voxi` beside it and run `voxi run probe.voxi`.
+Copy `examples/links.voxi` to `Links.voxi` in a fresh directory. Save this as `probe.voxi` beside it and run `voxi probe.voxi`.
 
 ```voxi probe.voxi
 use Links
@@ -367,7 +368,7 @@ $ voxi init Shop
 $ cd Shop
 $ cat voxi.pkg
 package Shop
-$ voxi run main.voxi
+$ voxi main.voxi
 Hello from Shop!
 $ voxi test main.voxi
 ok greeting names the package
