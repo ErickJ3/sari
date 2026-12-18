@@ -20,3 +20,9 @@ insert item (Set items) = Set (Dict.insert item () items)
 -- The elements in ascending order.
 to_list : Set a -> List a
 to_list (Set items) = List.map (\(item, _) -> item) (Dict.to_list items)
+
+-- Whether both sets have the same elements. Elements match when compare gives zero.
+-- Building both entry lists in ascending order takes O(n + m) time and
+-- allocation even when the first elements differ.
+equal : Ord a => Set a -> Set a -> Bool
+equal (Set left) (Set right) = Dict.equal left right

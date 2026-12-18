@@ -2,6 +2,11 @@ ascending: size 15000, found 15000, missing True, height 20, balanced True
 descending: size 15000, found 15000, missing True, height 20, balanced True
 same pairs True True, same tree False
 persistent True True 15000
+equal True True False
+lengths True False False
+key identity True False
+nested True False
+NaN key True, value False
 sorted True True
 empty True 0 Nothing
 replaced Just one Just two Just two Nothing Just three 1 2
@@ -13,6 +18,7 @@ replaced Just one Just two Just two Nothing Just three 1 2
 [😀] 1
 set True True False True False
 empty set True False
+equal sets True True False
 model True True 400 True
 small True
 own order True True True True

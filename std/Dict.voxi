@@ -55,6 +55,25 @@ to_list dict =
   onto done (Node _ left k v right) = onto [(k, v) | onto done right] left
   onto [] dict
 
+-- Whether the dictionaries have the same keys and matching values.
+-- Keys match when compare gives zero. The supplied function compares values.
+-- Building both entry lists in ascending order takes O(n + m) time and
+-- allocation even when the first entries differ.
+equal_by : Ord k => (v -> v -> Bool) -> Dict k v -> Dict k v -> Bool
+equal_by same_value left right =
+  same_pairs [] [] = True
+  same_pairs [(k, v) | xs] [(j, w) | ys] =
+    if compare k j == 0 and same_value v w then same_pairs xs ys
+    else False
+  same_pairs _ _ = False
+  same_pairs (to_list left) (to_list right)
+
+-- Whether the dictionaries have the same entries, using compare for keys and == for values.
+-- Building both entry lists in ascending order takes O(n + m) time and
+-- allocation even when the first entries differ.
+equal : Ord k, Eq v => Dict k v -> Dict k v -> Bool
+equal left right = equal_by (\a b -> a == b) left right
+
 -- The number of keys.
 size : Dict k v -> Int
 size dict =

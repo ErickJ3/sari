@@ -141,6 +141,12 @@ no_texts = Dict.empty
 no_ints : Set Int
 no_ints = Set.empty
 
+type Key
+  = Key Int Text
+
+instance Ord Key
+  compare (Key a _) (Key b _) = compare a b
+
 main : Console => List Text -> ()
 main _ =
   n = 15000
@@ -153,6 +159,23 @@ main _ =
   Console.print "same pairs {Dict.to_list up == Dict.to_list down} {Dict.to_list ascending == Dict.to_list descending}, same tree {up == down}"
   changed = Dict.insert 5 -1 ascending
   Console.print "persistent {Dict.get 5 ascending == Just 10} {Dict.get 5 changed == Just -1} {Dict.size changed}"
+  Console.print "equal {Dict.equal up down} {Dict.equal ascending descending} {Dict.equal ascending changed}"
+  shorter = count_up 0 3 Dict.empty
+  Console.print "lengths {Dict.equal no_texts no_texts} {Dict.equal shorter up} {Dict.equal up shorter}"
+  old = Key 1 "old"
+  renamed = Key 1 "new"
+  other = Key 2 "old"
+  left = Dict.insert old 10 Dict.empty
+  right = Dict.insert renamed 10 Dict.empty
+  different = Dict.insert other 10 Dict.empty
+  Console.print "key identity {Dict.equal left right} {Dict.equal left different}"
+  nested dict = Dict.insert 0 dict Dict.empty
+  same_nested = Dict.equal_by Dict.equal (nested left)
+  Console.print "nested {same_nested (nested right)} {same_nested (nested different)}"
+  nan = 0.0 / 0.0
+  nan_key = Dict.insert nan 1 Dict.empty
+  nan_value = Dict.insert 1 nan Dict.empty
+  Console.print "NaN key {Dict.equal nan_key nan_key}, value {Dict.equal nan_value nan_value}"
   shuffled = scrambled 0 Dict.empty
   Console.print "sorted {keys (Dict.to_list shuffled) == range 0 4999} {balanced 4999 shuffled}"
   empty = no_texts
@@ -170,6 +193,9 @@ main _ =
   set = List.fold (\items item -> Set.insert item items) Set.empty numbers
   Console.print "set {Set.to_list set == [1, 2, 3]} {Set.member 2 set} {Set.member 4 set} {Set.member 4 (Set.insert 4 set)} {Set.member 4 set}"
   Console.print "empty set {Set.to_list no_ints == []} {Set.member 0 no_ints}"
+  first = Set.insert old (Set.insert other Set.empty)
+  second = Set.insert other (Set.insert renamed Set.empty)
+  Console.print "equal sets {Set.equal no_ints no_ints} {Set.equal first second} {Set.equal (Set.insert old Set.empty) (Set.insert other Set.empty)}"
   pairs = random_pairs 2000 42 []
   model = insert_all pairs Dict.empty
   newest_first = List.reverse pairs
