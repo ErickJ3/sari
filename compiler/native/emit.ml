@@ -436,8 +436,13 @@ let counted (lowered : Lower.output) =
   Perceus.program ~fresh (Borrow.infer lowered.fns)
 
 let c_program ~debug modules ~main =
-  let lowered = Lower.program modules ~main in
-  source ~debug ~net:(uses_net main) lowered (counted lowered)
+  let lowered, fns =
+    Timings.measure "lowering" (fun () ->
+        let lowered = Lower.program modules ~main in
+        (lowered, counted lowered))
+  in
+  Timings.measure "emission" (fun () ->
+      source ~debug ~net:(uses_net main) lowered fns)
 
 let own (lowered : Lower.output) fns =
   List.filteri
