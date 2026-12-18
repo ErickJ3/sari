@@ -543,6 +543,11 @@ and call p ctx env (callee : Typed.expression) args k =
       | Structural ->
           impl_call (Primitive { c = "sr_equal"; arity = 2; borrows = true }) []
       | Implicit _ | Unresolved -> generic ())
+  | Operation { capability; name } -> (
+      match (lookup p ctx env capability).atom with
+      | Static atom when Hashtbl.mem p.raw_handlers atom ->
+          impl_call (List.assoc name (Hashtbl.find p.raw_handlers atom)) []
+      | _ -> generic ())
   | Constructor { tag; arity; _ } when arity > 0 ->
       with_args (fun atoms ->
           if List.length atoms = arity then

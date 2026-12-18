@@ -1,0 +1,4 @@
+main : Timer, Console => List Text -> ()
+main _ =
+  with Timer.fixed 7
+  Console.print "{(Timer.elapsed ()).millis}"

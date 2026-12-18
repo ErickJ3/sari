@@ -92,3 +92,52 @@ main _ =
   in
   let modules = (Program.program "discard.sari" source).modules in
   if Eval.run_main modules [] <> 0 then failwith "Process.Discard"
+
+(* Each standard capability with a provider has one, and every operation of
+   the providers' raw capabilities has a wrapper, in both backends. *)
+let () =
+  let checked =
+    Program.providers
+      (List.map
+         (fun (name, source) -> Loader.Provider (name, source))
+         Host.sources)
+  in
+  List.iter
+    (fun (path, _, errors) ->
+      if errors <> [] then failwith ("errors checking " ^ path))
+    checked.files;
+  let check backend = function
+    | [] -> ()
+    | missing ->
+        failwith
+          (Printf.sprintf "%s missing provider implementations: %s" backend
+             (String.concat ", " missing))
+  in
+  check "interpreter" (Eval.missing checked.modules);
+  check "native" (Lower.missing checked.modules)
+
+(* The real Timer.sleep sleeps out its whole duration when signals keep
+   interrupting it. *)
+let () =
+  let source =
+    {|main : Timer => List Text -> Int
+main _ =
+  started = Timer.elapsed ()
+  Timer.sleep (Clock.Duration 300)
+  if (Timer.elapsed () - started).millis >= 300 then 0 else 1
+|}
+  in
+  let modules = (Program.program "sleep.sari" source).modules in
+  let modules = Bootstrap.with_providers ~main:[ "Timer.Timer" ] modules in
+  let signals = ref 0 in
+  let tick = { Unix.it_interval = 0.02; it_value = 0.02 } in
+  let stop = { Unix.it_interval = 0.; it_value = 0. } in
+  let previous =
+    Sys.signal Sys.sigalrm (Sys.Signal_handle (fun _ -> incr signals))
+  in
+  ignore (Unix.setitimer Unix.ITIMER_REAL tick);
+  let status = Eval.run_main modules [] in
+  ignore (Unix.setitimer Unix.ITIMER_REAL stop);
+  Sys.set_signal Sys.sigalrm previous;
+  if !signals = 0 then failwith "Timer.sleep: no signal interrupted it";
+  if status <> 0 then failwith "Timer.sleep: an interrupted sleep ended early"

@@ -36,34 +36,6 @@ SR_DEF V sr_stderr_write(V text) {
   return sr_stream_result(error, SR_TAG_STDERR_CLOSED, SR_TAG_STDERR_FAILED);
 }
 
-SR_DEF V sr_clock_now(V unit) {
-  (void)unit;
-  struct timeval now;
-  gettimeofday(&now, NULL);
-  double millis = (double)now.tv_sec * 1000.0 + (double)now.tv_usec / 1000.0;
-  return sr_unary(SR_TAG_DURATION, sr_mkint((int64_t)millis));
-}
-
-SR_DEF V sr_timer_elapsed(V unit) {
-  (void)unit;
-  struct timespec now;
-  clock_gettime(CLOCK_MONOTONIC, &now);
-  int64_t millis = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
-  return sr_unary(SR_TAG_DURATION, sr_mkint(millis));
-}
-
-/* nanosleep leaves the time still to wait in [rest] when a signal cuts it
-   short, so the loop sleeps out the rest. */
-SR_DEF V sr_timer_sleep(V span) {
-  int64_t millis = sr_int(SR_F(span, 0));
-  if (millis <= 0) return SR_UNIT;
-  struct timespec rest = {(time_t)(millis / 1000),
-                          (long)(millis % 1000) * 1000000};
-  while (nanosleep(&rest, &rest) == -1 && errno == EINTR) {
-  }
-  return SR_UNIT;
-}
-
 /* A name with = would match the value of another entry of environ: "A=B"
    finds "B=x" in the entry "A=B=x". */
 SR_DEF V sr_env_get(V name) {

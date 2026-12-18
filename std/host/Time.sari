@@ -1,0 +1,15 @@
+foreign capability TimeIO
+  wall_ms : () -> Int = "sr_host_wall_ms"
+  monotonic_ms : () -> Int = "sr_host_monotonic_ms"
+  sleep_ms : Int -> () = "sr_host_sleep_ms"
+
+clock : TimeIO => () -> Clock
+clock () =
+  Clock where
+    now () = Clock.Duration (TimeIO.wall_ms ())
+
+timer : TimeIO => () -> Timer
+timer () =
+  Timer where
+    elapsed () = Clock.Duration (TimeIO.monotonic_ms ())
+    sleep span = if span.millis <= 0 then () else TimeIO.sleep_ms span.millis

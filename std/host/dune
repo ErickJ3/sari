@@ -4,3 +4,16 @@
   (with-stdout-to
    %{target}
    (run %{exe:../../compiler/foreign/generate.exe} inventory))))
+
+(library
+ (name host)
+ (wrapped false)
+ (modules host bootstrap)
+ (libraries typing))
+
+(rule
+ (target host.ml)
+ (action
+  (with-stdout-to
+   %{target}
+   (run %{exe:../../compiler/foreign/generate.exe} host))))

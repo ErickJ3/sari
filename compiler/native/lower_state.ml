@@ -31,6 +31,9 @@ type program = {
   static_names : (string, string) Hashtbl.t;
   (* The class and type of each static dictionary, by its atom. *)
   instances : (string, string * string) Hashtbl.t;
+  (* The wrapper of each operation of a static raw foreign handler, by the
+     handler's atom. *)
+  raw_handlers : (string, (string * impl) list) Hashtbl.t;
   (* The C literal of each static Float and Int, by its atom. *)
   literals : (string, string) Hashtbl.t;
   (* The Sari name, implicits, type and clauses of each top-level function
@@ -112,10 +115,6 @@ let method_primitives =
 let handlers =
   [
     ("Console.Console", [ ("print", ("sr_console_print", 1)) ]);
-    ("Clock.Clock", [ ("now", ("sr_clock_now", 1)) ]);
-    ( "Timer.Timer",
-      [ ("elapsed", ("sr_timer_elapsed", 1)); ("sleep", ("sr_timer_sleep", 1)) ]
-    );
     ("Env.Env", [ ("get", ("sr_env_get", 1)) ]);
     ("Net.Net", [ ("get", ("sr_net_get", 1)) ]);
     ("Fetch.Fetch", [ ("get_all", ("sr_fetch_get_all", 3)) ]);

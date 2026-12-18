@@ -1,6 +1,6 @@
 (test
  (name runtime_test)
- (libraries typing interp native std))
+ (libraries host typing interp native std unix))
 
 (cram
  (deps

@@ -432,6 +432,32 @@ let load modules =
     modules;
   p
 
+(* The real handler that a provider's entry builds when applied to its raw
+   foreign capability, whose operations are the generated wrappers. *)
+let provided p (modules : Typed.module_ list) capability entry =
+  let raw =
+    List.find_map
+      (fun (m : Typed.module_) ->
+        List.find_map
+          (function
+            | Typed.Function { name; implicits = [ raw ]; _ } when name = entry
+              ->
+                Some raw
+            | _ -> None)
+          m.declarations)
+      modules
+  in
+  match raw with
+  | None -> failwith ("no real provider for " ^ capability)
+  | Some raw ->
+      let operations name =
+        List.assoc (raw ^ "." ^ name) Foreign_table.functions
+      in
+      apply
+        (Hashtbl.find p.globals entry
+           [ Handler { capability = raw; operations } ])
+        [ Unit ]
+
 let main_name (modules : Typed.module_ list) =
   let root = List.hd modules in
   let name = root.name ^ ".main" in
@@ -450,8 +476,12 @@ let run_main modules arguments =
   | None -> invalid_arg "Interp.run_main: no main"
   | Some (name, implicits) ->
       let handler capability =
-        let operations = (List.assoc capability handlers) () in
-        Handler { capability; operations = (fun name -> named name operations) }
+        match List.assoc_opt capability Host.entries with
+        | Some (_, entry) -> provided p modules capability entry
+        | None ->
+            let operations = (List.assoc capability handlers) () in
+            Handler
+              { capability; operations = (fun name -> named name operations) }
       in
       let main = Hashtbl.find p.globals name (List.map handler implicits) in
       Fun.protect
@@ -577,6 +607,14 @@ let missing (modules : Typed.module_ list) =
         | _ -> None)
       declarations
   in
+  let foreign_capability name =
+    List.exists
+      (fun (m : Typed.module_) ->
+        List.exists
+          (fun (binding : Foreign_binding.t) -> binding.trust = Operation name)
+          m.foreign)
+      modules
+  in
   let unwrapped (m : Typed.module_) =
     List.filter_map
       (fun (binding : Foreign_binding.t) ->
@@ -599,6 +637,9 @@ let missing (modules : Typed.module_ list) =
               then None
               else Some (Printf.sprintf "%s %s %s" class_ type_ method_))
             all
+      | Capability { name; _ }
+        when List.mem_assoc name Host.entries || foreign_capability name ->
+          []
       | Capability { name; operations } -> (
           match List.assoc_opt name handlers with
           | None -> [ name ]
