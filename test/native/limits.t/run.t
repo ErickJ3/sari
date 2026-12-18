@@ -1,9 +1,10 @@
 A cell header keeps its tag and its field count in 16 bits each, and the
-tags from 65532 up mark closures, boxed Ints, Floats and Texts. The native
-backend stops on a program whose cells do not fit, before any C is written.
+tags from 65531 up mark closures, boxed Ints, Floats, Texts and Bytes. The
+native backend stops on a program whose cells do not fit, before any C is
+written.
 
 A type may have more constructors, as long as those with fields are among
-the first 65532: the others are immediates.
+the first 65531: the others are immediates.
 
   $ constructors() {
   >   echo "type Big"
@@ -14,13 +15,13 @@ the first 65532: the others are immediates.
   >   }'
   >   printf '\nmain : List Text -> ()\nmain _ =\n  when C0 1 is\n    C0 _ -> ()\n    _ -> ()\n'
   > }
-  $ constructors 65532 " Int" > fits.voxi
+  $ constructors 65531 " Int" > fits.voxi
   $ voxi build --emit-ir fits.voxi > /dev/null
-  $ constructors 65533 "" > nullary.voxi
+  $ constructors 65532 "" > nullary.voxi
   $ voxi build --emit-ir nullary.voxi > /dev/null
-  $ constructors 65533 " Int" > big.voxi
+  $ constructors 65532 " Int" > big.voxi
   $ voxi build big.voxi
-  voxi: the native backend cannot build big.voxi: type big.Big has 65533 constructors; one with fields must be among the first 65532
+  voxi: the native backend cannot build big.voxi: type big.Big has 65532 constructors; one with fields must be among the first 65531
   [1]
   $ test -e big || test -e big.c || echo "nothing written"
   nothing written

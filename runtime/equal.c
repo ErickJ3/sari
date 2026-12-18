@@ -11,6 +11,7 @@ static int vx_eq(V a, V b) {
     case VX_FLOAT:
       return vx_double(a) == vx_double(b);
     case VX_TEXT:
+    case VX_BYTES:
       return vx_text_order(a, b) == 0;
     case VX_CLOSURE:
       return 0;

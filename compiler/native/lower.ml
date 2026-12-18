@@ -54,8 +54,8 @@ let missing (modules : Typed.module_ list) =
 exception Too_large of string
 
 (* The cell header keeps the tag and the field count in 16 bits each, and
-   the tags from 0xFFFC up mark the cells that are not constructors. *)
-let tag_limit = 0xFFFC
+   the tags from 0xFFFB up mark the cells that are not constructors. *)
+let tag_limit = 0xFFFB
 let field_limit = 0xFFFF
 let too_large fmt = Printf.ksprintf (fun s -> raise (Too_large s)) fmt
 

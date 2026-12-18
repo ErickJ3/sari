@@ -11,7 +11,7 @@ type output = {
 }
 
 (* A cell the runtime's header cannot describe: a constructor with fields
-   past the first [0xFFFC] of its type, or more than [0xFFFF] fields or
+   past the first [0xFFFB] of its type, or more than [0xFFFF] fields or
    captures in one cell. The message names the type, constructor or
    function. *)
 exception Too_large of string

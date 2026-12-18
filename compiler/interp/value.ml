@@ -15,6 +15,7 @@ type value =
   | Int of int64
   | Float of float
   | Text of string
+  | Bytes of string
   | Unit
   | Tuple of value list
   | List of value list

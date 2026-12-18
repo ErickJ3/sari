@@ -5,7 +5,7 @@ let rec equal a b =
   match (a, b) with
   | Int a, Int b -> Int64.equal a b
   | Float a, Float b -> a = b
-  | Text a, Text b -> String.equal a b
+  | Text a, Text b | Bytes a, Bytes b -> String.equal a b
   | Unit, Unit -> true
   | Tuple a, Tuple b | List a, List b -> List.equal equal a b
   | Data a, Data b -> a.tag = b.tag && List.equal equal a.arguments b.arguments
@@ -126,19 +126,51 @@ let slice start stop text =
   in
   if start < 0L || stop < start then None else walk 0L 0 0
 
-let byte_slice start stop text =
-  let length = Int64.of_int (String.length text) in
-  let on_boundary offset =
-    offset = length || Char.code text.[Int64.to_int offset] land 0xC0 <> 0x80
-  in
+let byte_at offset s =
+  if offset >= 0L && offset < Int64.of_int (String.length s) then
+    Some (Int64.of_int (Char.code s.[Int64.to_int offset]))
+  else None
+
+let byte_range ?(on_boundary = fun _ -> true) start stop s =
   if
-    start >= 0L && stop >= start && stop <= length && on_boundary start
-    && on_boundary stop
+    start >= 0L && stop >= start
+    && stop <= Int64.of_int (String.length s)
+    && on_boundary start && on_boundary stop
   then
     Some
-      (String.sub text (Int64.to_int start)
-         (Int64.to_int (Int64.sub stop start)))
+      (String.sub s (Int64.to_int start) (Int64.to_int (Int64.sub stop start)))
   else None
+
+let byte_slice start stop text =
+  let on_boundary offset =
+    offset = Int64.of_int (String.length text)
+    || Char.code text.[Int64.to_int offset] land 0xC0 <> 0x80
+  in
+  byte_range ~on_boundary start stop text
+
+let first_invalid_utf_8 s =
+  let rec from index =
+    if index >= String.length s then None
+    else
+      let decoded = String.get_utf_8_uchar s index in
+      if Uchar.utf_decode_is_valid decoded then
+        from (index + Uchar.utf_decode_length decoded)
+      else Some index
+  in
+  from 0
+
+let bytes_of_list values =
+  if List.for_all (fun n -> n >= 0L && n <= 255L) values then
+    Some
+      (String.of_seq
+         (Seq.map (fun n -> Char.chr (Int64.to_int n)) (List.to_seq values)))
+  else None
+
+let hex s =
+  String.concat ""
+    (List.map
+       (fun c -> Printf.sprintf "%02x" (Char.code c))
+       (List.of_seq (String.to_seq s)))
 
 let lines text =
   let len = String.length text in
@@ -174,10 +206,15 @@ let function1 f =
 let function2 f =
   Function (2, function [ a; b ] -> Done (f a b) | _ -> assert false)
 
+let function3 f =
+  Function (3, function [ a; b; c ] -> Done (f a b c) | _ -> assert false)
+
+let maybe make = function Some x -> !just (make x) | None -> !nothing
 let int = function Int n -> n | _ -> assert false
 let float = function Float x -> x | _ -> assert false
 let text = function Text s -> s | _ -> assert false
 let list = function List items -> items | _ -> assert false
+let bytes = function Bytes s -> s | _ -> assert false
 
 let rec drop count items =
   match items with
@@ -228,12 +265,7 @@ let primitives =
       function1 (fun s -> Int (Int64.of_int (String.length (text s)))) );
     ( "Text.byte_at",
       function2 (fun offset s ->
-          let offset = int offset and s = text s in
-          if
-            Int64.compare offset 0L >= 0
-            && Int64.compare offset (Int64.of_int (String.length s)) < 0
-          then !just (Int (Int64.of_int (Char.code s.[Int64.to_int offset])))
-          else !nothing) );
+          maybe (fun n -> Int n) (byte_at (int offset) (text s))) );
     ( "Text.length",
       function1 (fun s -> Int (scalars (text s) 0L (fun n _ -> Int64.succ n)))
     );
@@ -283,6 +315,32 @@ let primitives =
     ( "Text.join",
       function2 (fun separator parts ->
           Text (String.concat (text separator) (List.map text (list parts)))) );
+    ( "Bytes.length",
+      function1 (fun b -> Int (Int64.of_int (String.length (bytes b)))) );
+    ( "Bytes.get",
+      function2 (fun offset b ->
+          maybe (fun n -> Int n) (byte_at (int offset) (bytes b))) );
+    ( "Bytes.slice",
+      function3 (fun start stop b ->
+          maybe (fun s -> Bytes s) (byte_range (int start) (int stop) (bytes b)))
+    );
+    ( "Bytes.from_list",
+      function1 (fun values ->
+          maybe (fun s -> Bytes s) (bytes_of_list (List.map int (list values))))
+    );
+    ( "Bytes.to_list",
+      function1 (fun b ->
+          List
+            (List.map
+               (fun c -> Int (Int64.of_int (Char.code c)))
+               (List.of_seq (String.to_seq (bytes b))))) );
+    ("Bytes.from_text", function1 (fun s -> Bytes (text s)));
+    ( "Bytes.to_text",
+      function1 (fun b ->
+          let s = bytes b in
+          match first_invalid_utf_8 s with
+          | None -> !ok (Text s)
+          | Some offset -> !err (Int (Int64.of_int offset))) );
   ]
 
 let primitive_method class_ type_ name f = ((class_, type_, name), f)
@@ -317,6 +375,12 @@ let instance_primitives =
         Int.compare (String.compare (text a) (text b)) 0);
     primitive_method "Prelude.Append" "Prelude.Text" "append"
       (function2 (fun a b -> Text (text a ^ text b)));
+    compare "Bytes.Bytes" (fun a b ->
+        Int.compare (String.compare (bytes a) (bytes b)) 0);
+    primitive_method "Prelude.Append" "Bytes.Bytes" "append"
+      (function2 (fun a b -> Bytes (bytes a ^ bytes b)));
+    primitive_method "Prelude.Show" "Bytes.Bytes" "show"
+      (function1 (fun b -> Text (hex (bytes b))));
     primitive_method "Prelude.Append" "Prelude.List" "append"
       (function2 (fun a b -> List (list a @ list b)));
     primitive_method "Prelude.Show" "Prelude.Int" "show"
