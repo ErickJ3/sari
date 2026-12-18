@@ -127,6 +127,7 @@ let check_module g (env : Resolve.env) : Typed.module_ =
                        name = qualify env name;
                        implicits = List.map entry_name scheme.context;
                        clauses;
+                       type_ = scheme.type_;
                      })
                   rest
             | _ -> walk rest)

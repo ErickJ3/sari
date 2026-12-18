@@ -32,9 +32,10 @@ type program = {
   instances : (string, string * string) Hashtbl.t;
   (* The C literal of each static Float and Int, by its atom. *)
   literals : (string, string) Hashtbl.t;
-  (* The Voxi name, implicits and clauses of each top-level function with a
-     context, by its C name. *)
-  generics : (string, string * string list * Typed.clause list) Hashtbl.t;
+  (* The Voxi name, implicits, type and clauses of each top-level function
+     with a context, by its C name. *)
+  generics :
+    (string, string * string list * Types.t * Typed.clause list) Hashtbl.t;
   (* The copies of a generic function with some of its dictionaries static:
      the static dictionary of each implicit, if any, and the copy's C name. *)
   specializations : (string, string option list * string) Hashtbl.t;
@@ -289,6 +290,22 @@ let type_head type_ =
   match fst (Types.spine type_) with
   | Types.Con id -> id
   | _ -> unsupported "a value whose type is not known"
+
+let scalar_type type_ =
+  let type_ = Types.repr type_ in
+  if type_ = Types.int then Some Int64
+  else if type_ = Types.float then Some Double
+  else None
+
+(* The scalar of each of the first [arity] parameters of a function of type
+   [type_], and of what it returns after them. *)
+let rec signature arity type_ =
+  match (arity, Types.repr type_) with
+  | 0, result -> ([], scalar_type result)
+  | _, Types.Arrow (parameter, rest) ->
+      let parameters, result = signature (arity - 1) rest in
+      (scalar_type parameter :: parameters, result)
+  | _ -> (List.init arity (Fun.const None), None)
 
 let record p type_ =
   match Hashtbl.find_opt p.records (type_head type_) with

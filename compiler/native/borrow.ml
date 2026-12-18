@@ -8,7 +8,8 @@
 
    A parameter stays owned when the function could reuse its cell (it reads
    its fields and allocates a cell of the same size), and when a self tail
-   call passes it something the function does not borrow itself. *)
+   call passes it something the function does not borrow itself. An unboxed
+   parameter is neither: it is outside reference counting. *)
 
 open Ir
 module SMap = Map.Make (String)
@@ -79,9 +80,8 @@ let step masks (f : fn) =
   | None -> masks
   | Some self ->
       let consumed = consumed masks f self in
-      SMap.add f.name
-        (List.map2 (fun p b -> b && not (List.mem p consumed)) f.params self)
-        masks
+      let lent p = not (List.mem p consumed || List.mem_assoc p f.unboxed) in
+      SMap.add f.name (List.map2 (fun p b -> b && lent p) f.params self) masks
 
 (* Starts from every parameter borrowed and gives up the ones some body
    consumes, until nothing changes. *)

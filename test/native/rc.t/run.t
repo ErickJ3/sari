@@ -41,13 +41,13 @@ A value is dropped where it is used for the last time, in each branch.
 A parameter passed on to another function moves there: no dup, no drop.
 
   $ voxi build --emit-rc pass.voxi
-  fn g1_pass_size(borrow v0)
+  fn g1_pass_size(borrow v0) -> int64
     if v0 is nil
-      return VX_INT_IMM((int64_t)0ULL)
+      return (int64_t)0ULL
     else
-      return VX_INT_IMM((int64_t)1ULL)
+      return (int64_t)1ULL
   
-  fn g2_pass_measure(v0)
+  fn g2_pass_measure(v0) -> int64
     tail g1_pass_size(v0)
   
   fn g3_pass_main(borrow v0)
@@ -64,33 +64,25 @@ its parameter stays owned, and the drop of the parameter gives the field
 that reference.
 
   $ voxi build --emit-rc borrow.voxi
-  fn g1_borrow_sum(borrow v0)
+  fn g1_borrow_sum(borrow v0) -> int64
     if v0 is #0
-      return VX_INT_IMM((int64_t)0ULL)
+      return (int64_t)0ULL
     else
       if v0 is #1
         let v1 = field v0.0 of 2 borrowed
         let v2 = field v0.1 of 2 borrowed
         let v3 = g1_borrow_sum(v2)
         let v4 = unboxed vx_int(v1)
-        let v5 = unboxed vx_int(v3)
-        drop v3
-        let v6 = unboxed vx_int64_add(v4, v5)
-        let v7 = prim vx_mkint(v6) borrows
-        return v7
+        let v5 = unboxed vx_int64_add(v4, v3)
+        return v5
       else
         unreachable
   
-  fn g2_borrow_twice(borrow v0)
+  fn g2_borrow_twice(borrow v0) -> int64
     let v1 = g1_borrow_sum(v0)
     let v2 = g1_borrow_sum(v0)
-    let v3 = unboxed vx_int(v1)
-    drop v1
-    let v4 = unboxed vx_int(v2)
-    drop v2
-    let v5 = unboxed vx_int64_add(v3, v4)
-    let v6 = prim vx_mkint(v5) borrows
-    return v6
+    let v3 = unboxed vx_int64_add(v1, v2)
+    return v3
   
   fn g3_borrow_rest(v0)
     if v0 is #0
@@ -231,7 +223,7 @@ which owns its arguments, so it drops the ones the function borrows.
     (void)self;
     (void)a;
     {
-    V r = g1_borrow_sum(a[0]);
+    V r = vx_mkint(g1_borrow_sum(a[0]));
     vx_drop(a[0]);
     return r;
     }

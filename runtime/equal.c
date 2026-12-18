@@ -34,6 +34,12 @@ static V vx_int_equal(V a, V b) { return VX_BOOL(vx_int(a) == vx_int(b)); }
 static V vx_int_not_equal(V a, V b) { return VX_BOOL(vx_int(a) != vx_int(b)); }
 static V vx_int64_equal(int64_t a, int64_t b) { return VX_BOOL(a == b); }
 static V vx_int64_not_equal(int64_t a, int64_t b) { return VX_BOOL(a != b); }
+static V vx_float_equal(V a, V b) { return VX_BOOL(vx_double(a) == vx_double(b)); }
+static V vx_float_not_equal(V a, V b) {
+  return VX_BOOL(vx_double(a) != vx_double(b));
+}
+static V vx_double_equal(double a, double b) { return VX_BOOL(a == b); }
+static V vx_double_not_equal(double a, double b) { return VX_BOOL(a != b); }
 static V vx_not(V a) { return VX_BOOL(a != VX_TRUE); }
 
 static V vx_int_compare(V a, V b) { return VX_INT_IMM(vx_int_order(a, b)); }

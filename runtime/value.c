@@ -102,6 +102,18 @@ static inline V vx_live_cell(V v) {
 
 static inline int vx_is_ptr(V v) { return (v & 7) == 0; }
 
+/* The scalar result of a call, hidden from the C compiler: it would turn a
+   recursion like [f n = 1 + f (n + 1)] into a loop with an accumulator, and
+   an endless one would never reach the stack check. */
+#define VX_OPAQUE_INT64(x) __asm__ volatile("" : "+r"(x))
+#if defined(__x86_64__)
+#define VX_OPAQUE_DOUBLE(x) __asm__ volatile("" : "+x"(x))
+#elif defined(__aarch64__)
+#define VX_OPAQUE_DOUBLE(x) __asm__ volatile("" : "+w"(x))
+#else
+#define VX_OPAQUE_DOUBLE(x) __asm__ volatile("" : "+m"(x))
+#endif
+
 /* Every generated function and recursive runtime routine checks the stack
    on entry: below [vx_stack_limit] it reports the overflow. */
 static uintptr_t vx_stack_limit;

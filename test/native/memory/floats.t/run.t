@@ -1,7 +1,6 @@
-The arithmetic of each step of `sum` runs on doubles: only the new `total`
-passed to the next step is boxed, one cell per step instead of three, and
-the text printed is the last cell.
+`sum` takes and returns its `Float` as a C double, so its loop allocates
+nothing: the one Float boxed is the result shown, then the text printed.
 
   $ voxi build --debug floats.voxi -o floats && VOXI_RC_STATS=1 ./floats
   2000.0
-  voxi: 1001 allocated, 0 reused, 0 dups, 1001 drops
+  voxi: 2 allocated, 0 reused, 0 dups, 2 drops

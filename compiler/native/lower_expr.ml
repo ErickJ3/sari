@@ -122,6 +122,8 @@ and closure p ctx env ?self (clauses : Typed.clause list) k =
       form = Code;
       params = self_var :: params;
       borrowed = [];
+      unboxed = [];
+      returns = None;
       body;
     }
     :: p.fns;
@@ -136,8 +138,10 @@ and closure p ctx env ?self (clauses : Typed.clause list) k =
         (fun atom -> k atom (code, arity))
 
 (* A top-level function: its implicits named in [dynamic] are parameters
-   before its own, the others are bound in [env]. *)
-and function_body p ~name ~dynamic ~env (clauses : Typed.clause list) =
+   before its own, the others are bound in [env]. Given its [type_], its
+   [Int] and [Float] parameters and result are C scalars, unless it takes
+   no parameter (a constant's getter returns a boxed value). *)
+and function_body p ~name ~dynamic ~env ?type_ (clauses : Typed.clause list) =
   let ctx = { name; outer = None; captured = [] } in
   let implicit_vars = List.map (fun _ -> fresh p) dynamic in
   let env =
@@ -150,12 +154,22 @@ and function_body p ~name ~dynamic ~env (clauses : Typed.clause list) =
     List.init (List.length (List.hd clauses).parameters) (fun _ -> fresh p)
   in
   let body = clauses_body p ctx env params clauses Tail in
+  let kinds, returns =
+    match type_ with
+    | Some type_ when params <> [] -> signature (List.length params) type_
+    | _ -> (List.map (Fun.const None) params, None)
+  in
   p.fns <-
     {
       name;
       form = Direct;
       params = implicit_vars @ params;
       borrowed = [];
+      unboxed =
+        List.filter_map
+          (fun (v, kind) -> Option.map (fun s -> (v, s)) kind)
+          (List.combine params kinds);
+      returns;
       body;
     }
     :: p.fns
@@ -181,7 +195,8 @@ and specialized p c implicits =
          implicits statics)
   in
   match Hashtbl.find_opt p.generics c with
-  | Some (name, names, clauses) when List.exists Option.is_some statics -> (
+  | Some (name, names, type_, clauses) when List.exists Option.is_some statics
+    -> (
       let copies = Hashtbl.find_all p.specializations c in
       let size =
         List.fold_left
@@ -213,7 +228,22 @@ and specialized p c implicits =
                 | None -> (env, implicit :: names))
               names statics (SMap.empty, [])
           in
-          function_body p ~name:copy ~dynamic:dynamic_names ~env clauses;
+          (* An implicit [Class a] whose instance is [Class T] makes [a]
+             stand for [T] in the copy's type. *)
+          let instance_types =
+            List.concat
+              (List.map2
+                 (fun implicit static ->
+                   match (static, String.split_on_char ' ' implicit) with
+                   | Some atom, [ _; variable ] ->
+                       let _, type_ = Hashtbl.find p.instances atom in
+                       [ (variable, Types.Con type_) ]
+                   | _ -> [])
+                 names statics)
+          in
+          function_body p ~name:copy ~dynamic:dynamic_names ~env
+            ~type_:(Types.substitute instance_types type_)
+            clauses;
           (copy, dynamic))
   | _ -> (c, implicits)
 
@@ -383,6 +413,7 @@ and value p ctx env (e : Typed.expression) k =
       let kind =
         match fst (Types.spine left.type_) with
         | Types.Con "Prelude.Int" -> "vx_int_"
+        | Types.Con "Prelude.Float" -> "vx_float_"
         | _ -> "vx_"
       in
       let name =

@@ -92,9 +92,15 @@ type constructor = {
 }
 
 (* An empty [clauses] or a method missing from [Instance.methods] in a
-   standard module is a primitive. *)
+   standard module is a primitive. [type_] is the function's signature, its
+   type variables rigid. *)
 type declaration =
-  | Function of { name : id; implicits : string list; clauses : clause list }
+  | Function of {
+      name : id;
+      implicits : string list;
+      clauses : clause list;
+      type_ : Types.t;
+    }
   | Class of {
       name : id;
       methods : string list;
