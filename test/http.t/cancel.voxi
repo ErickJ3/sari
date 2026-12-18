@@ -1,0 +1,21 @@
+shown : Result Net.Response Net.Problem -> Text
+shown result =
+  when result is
+    Ok response -> "{response.code} {response.body}"
+    Err problem -> Net.describe problem
+
+fetched : Fetch, Console => Int -> Maybe Clock.Duration -> List Text -> ()
+fetched limit deadline urls =
+  when Fetch.get_all limit deadline (List.map Fetch.Request urls) is
+    Ok results -> results |> List.each (shown >> Console.print)
+    Err problem -> Console.print (Fetch.describe problem)
+
+-- cancel STATE URL...: gets the URLs two at a time within a second, then
+-- STATE, in the same process.
+main : Fetch, Console => List Text -> ()
+main arguments =
+  when arguments is
+    [state | urls] ->
+      fetched 2 (Just (Clock.Duration 1000)) urls
+      fetched 1 Nothing [state]
+    [] -> ()
