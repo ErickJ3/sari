@@ -2,11 +2,13 @@
    and returns VX_TAILCALL; [vx_run] makes the pending calls until a value
    comes back, so tail calls do not grow the C stack. */
 
-static struct {
+typedef struct {
   V fn;
   int n;
   V args[VX_MAX_ARGS];
-} vx_pending;
+} vx_pending_call;
+
+VX_DECL vx_pending_call vx_pending;
 
 static V vx_tail(V fn, int n, const V *args) {
   vx_pending.fn = fn;

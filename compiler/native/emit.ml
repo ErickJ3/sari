@@ -343,19 +343,12 @@ let uses_net (_, implicits) =
 
 let net_flags = [ "-lcurl" ]
 
-let source ~debug ~net (lowered : Lower.output) fns =
-  let out = Buffer.create 65536 in
-  let settled = Ir.settled fns in
-  let returns = Ir.returns fns in
-  let lent = Hashtbl.create 256 in
-  List.iter
-    (fun (f : fn) ->
-      if f.borrowed <> [] then Hashtbl.replace lent f.name (Ir.borrows f))
-    fns;
+let configuration out ~debug ~net (lowered : Lower.output) fns =
   if net then
     Printf.bprintf out "/* Uses libcurl for Net: link with %s. */\n"
       (String.concat " " net_flags);
   Buffer.add_string out "#define _POSIX_C_SOURCE 200809L\n";
+  if net then Buffer.add_string out "#define VX_NET 1\n";
   if debug then Buffer.add_string out "#define VX_DEBUG 1\n";
   let most =
     List.fold_left
@@ -370,8 +363,28 @@ let source ~debug ~net (lowered : Lower.output) fns =
       Printf.bprintf out "#define VX_TAG_%s %d\n" macro
         (Option.value (Hashtbl.find_opt lowered.tags name) ~default:0))
     standard_tags;
-  Buffer.add_string out Runtime_source.source;
-  Buffer.add_char out '\n';
+  let configured =
+    "VX_MAX_ARGS" :: "VX_CONSTANTS"
+    :: List.map (fun (macro, _) -> "VX_TAG_" ^ macro) standard_tags
+  in
+  Printf.bprintf out "#define VX_CONFIG %s\n"
+    (List.fold_left
+       (fun name macro -> Printf.sprintf "VX_JOIN(%s, %s)" name macro)
+       "vx_config" configured)
+
+let source ~debug ~net (lowered : Lower.output) fns =
+  let out = Buffer.create 65536 in
+  let settled = Ir.settled fns in
+  let returns = Ir.returns fns in
+  let lent = Hashtbl.create 256 in
+  List.iter
+    (fun (f : fn) ->
+      if f.borrowed <> [] then Hashtbl.replace lent f.name (Ir.borrows f))
+    fns;
+  configuration out ~debug ~net lowered fns;
+  Buffer.add_string out "#define VX_SINGLE_UNIT 1\n";
+  Buffer.add_string out Runtime_source.header;
+  Buffer.add_string out Runtime_source.owner;
   if net then (
     Buffer.add_string out Runtime_source.net;
     Buffer.add_char out '\n');

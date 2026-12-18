@@ -2,7 +2,7 @@
 
 /* SIGPIPE is ignored so that Stdout.write sees EPIPE. Console.print cannot
    return it, so it dies as the signal would have. */
-static V vx_console_print(V text) {
+VX_DEF V vx_console_print(V text) {
   int error = vx_output(vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
   if (!error) error = vx_output("\n", 1);
   if (error == EPIPE) {
@@ -20,23 +20,23 @@ static V vx_stream_result(int error, int closed, int failed) {
                   vx_unary(failed, vx_text_of(message, strlen(message))));
 }
 
-static V vx_stdout_write(V text) {
+VX_DEF V vx_stdout_write(V text) {
   int error = vx_output(vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
   return vx_stream_result(error, VX_TAG_STDOUT_CLOSED, VX_TAG_STDOUT_FAILED);
 }
 
-static V vx_stdout_flush(V unit) {
+VX_DEF V vx_stdout_flush(V unit) {
   (void)unit;
   return vx_stream_result(vx_flush(), VX_TAG_STDOUT_CLOSED,
                           VX_TAG_STDOUT_FAILED);
 }
 
-static V vx_stderr_write(V text) {
+VX_DEF V vx_stderr_write(V text) {
   int error = vx_write_all(2, vx_txt(text)->bytes, (size_t)vx_txt(text)->len);
   return vx_stream_result(error, VX_TAG_STDERR_CLOSED, VX_TAG_STDERR_FAILED);
 }
 
-static V vx_clock_now(V unit) {
+VX_DEF V vx_clock_now(V unit) {
   (void)unit;
   struct timeval now;
   gettimeofday(&now, NULL);
@@ -44,7 +44,7 @@ static V vx_clock_now(V unit) {
   return vx_unary(VX_TAG_DURATION, vx_mkint((int64_t)millis));
 }
 
-static V vx_timer_elapsed(V unit) {
+VX_DEF V vx_timer_elapsed(V unit) {
   (void)unit;
   struct timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
@@ -54,7 +54,7 @@ static V vx_timer_elapsed(V unit) {
 
 /* nanosleep leaves the time still to wait in [rest] when a signal cuts it
    short, so the loop sleeps out the rest. */
-static V vx_timer_sleep(V span) {
+VX_DEF V vx_timer_sleep(V span) {
   int64_t millis = vx_int(VX_F(span, 0));
   if (millis <= 0) return VX_UNIT;
   struct timespec rest = {(time_t)(millis / 1000),
@@ -66,7 +66,7 @@ static V vx_timer_sleep(V span) {
 
 /* A name with = would match the value of another entry of environ: "A=B"
    finds "B=x" in the entry "A=B=x". */
-static V vx_env_get(V name) {
+VX_DEF V vx_env_get(V name) {
   vx_text *t = vx_txt(name);
   size_t len = (size_t)t->len;
   if (len == 0 || memchr(t->bytes, '=', len) || memchr(t->bytes, 0, len))
@@ -157,7 +157,7 @@ static int vx_read_all(V path, char **bytes, size_t *len) {
   return error;
 }
 
-static V vx_files_read(V path) {
+VX_DEF V vx_files_read(V path) {
   char *bytes;
   size_t len;
   int error = vx_read_all(path, &bytes, &len);
@@ -172,7 +172,7 @@ static V vx_files_read(V path) {
   return result;
 }
 
-static V vx_files_write(V path, V text) {
+VX_DEF V vx_files_write(V path, V text) {
   if (!vx_c_path(path)) return vx_files_error(ENOENT);
   int fd = open(vx_txt(path)->bytes, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
                 0666);
@@ -194,7 +194,7 @@ static V vx_files_write(V path, V text) {
   return vx_unary(VX_TAG_OK, VX_UNIT);
 }
 
-static V vx_blobs_read(V path) {
+VX_DEF V vx_blobs_read(V path) {
   char *bytes;
   size_t len;
   int error = vx_read_all(path, &bytes, &len);
@@ -204,7 +204,7 @@ static V vx_blobs_read(V path) {
   return result;
 }
 
-static V vx_blobs_fold(V path, V size, V state, V step) {
+VX_DEF V vx_blobs_fold(V path, V size, V state, V step) {
   int64_t chunk = vx_int(size);
   if (chunk <= 0)
     return vx_unary(VX_TAG_ERR,
@@ -256,7 +256,7 @@ static int vx_create_temporary(const char *path, char **temporary) {
   }
 }
 
-static V vx_blobs_replace(V path, V bytes) {
+VX_DEF V vx_blobs_replace(V path, V bytes) {
   if (!vx_c_path(path)) return vx_files_error(ENOENT);
   const char *target = vx_txt(path)->bytes;
   struct stat info;
@@ -323,7 +323,7 @@ static V vx_named(const char *name) {
   return vx_unary(VX_TAG_OK, vx_text_of(name, len));
 }
 
-static V vx_dirs_current(V unit) {
+VX_DEF V vx_dirs_current(V unit) {
   (void)unit;
   char *path = getcwd(NULL, 0);
   if (!path) return vx_files_error(errno);
@@ -336,7 +336,7 @@ static int vx_name_order(const void *a, const void *b) {
   return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
-static V vx_dirs_entries(V path) {
+VX_DEF V vx_dirs_entries(V path) {
   if (!vx_c_path(path)) return vx_files_error(ENOENT);
   DIR *directory = opendir(vx_txt(path)->bytes);
   if (!directory) return vx_files_error(errno);
@@ -385,7 +385,7 @@ static V vx_dirs_entries(V path) {
   return vx_unary(VX_TAG_OK, list);
 }
 
-static V vx_dirs_kind(V path) {
+VX_DEF V vx_dirs_kind(V path) {
   if (!vx_c_path(path)) return vx_files_error(ENOENT);
   struct stat info;
   if (lstat(vx_txt(path)->bytes, &info) != 0) return vx_files_error(errno);
@@ -405,7 +405,7 @@ static int vx_make_directory(const char *path) {
 }
 
 /* Each prefix that ends before a slash first, as `mkdir -p` does. */
-static V vx_dirs_create(V path) {
+VX_DEF V vx_dirs_create(V path) {
   if (!vx_c_path(path)) return vx_files_error(ENOENT);
   size_t len = (size_t)vx_txt(path)->len;
   char *prefix = malloc(len + 1);
@@ -450,7 +450,7 @@ static vx_span vx_span_of(V text) {
 }
 
 /* The fields of Process.Command, in their declared order. */
-static V vx_process_run_command(V command) {
+VX_DEF V vx_process_run_command(V command) {
   vx_command c;
   c.program = vx_span_of(VX_F(command, 0));
   size_t count = 0;
@@ -513,7 +513,7 @@ static V vx_stdin_failed(const char *reason) {
 
 /* A line without its LF, and without a CR right before that LF, as
    vx_text_lines splits. */
-static V vx_stdin_line(V unit) {
+VX_DEF V vx_stdin_line(V unit) {
   (void)unit;
   static char *line;
   static size_t cap;
@@ -540,8 +540,6 @@ static V vx_equal_code(V self, V *args) {
   return r;
 }
 
-static vx_closure vx_equal_closure = {VX_STATIC(VX_CLOSURE), vx_equal_code, 2};
-static struct {
-  vx_header h;
-  V f[1];
-} vx_eq_dictionary = {VX_STATIC(VX_CON), {(V)&vx_equal_closure}};
+VX_DEF vx_closure vx_equal_closure = {VX_STATIC(VX_CLOSURE), vx_equal_code, 2};
+VX_DEF vx_dictionary vx_eq_dictionary = {VX_STATIC(VX_CON),
+                                         {(V)&vx_equal_closure}};

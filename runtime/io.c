@@ -39,7 +39,7 @@ static int vx_output(const char *bytes, size_t len) {
   return 0;
 }
 
-static void vx_abort(const char *message) {
+VX_DEF void vx_abort(const char *message) {
   vx_flush();
   vx_write_all(2, message, strlen(message));
   exit(2);
@@ -47,11 +47,11 @@ static void vx_abort(const char *message) {
 
 /* Kept out of line: every generated function checks the stack, and an inlined
    copy at each check made clang -O2 about 10% slower on large programs. */
-__attribute__((noinline, cold)) static void vx_stack_overflow(void) {
+VX_DEF void vx_stack_overflow(void) {
   vx_abort("voxi: stack overflow\n");
 }
 
-static V vx_unreachable(void) {
+VX_DEF V vx_unreachable(void) {
   vx_flush();
   const char *message = "voxi: internal error: no case matches\n";
   vx_write_all(2, message, strlen(message));
