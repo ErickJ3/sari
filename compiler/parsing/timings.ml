@@ -21,11 +21,14 @@ let timed name f =
 
 let measure name f = if enabled then fst (timed name f) else f ()
 
+let print_each name seconds detail =
+  if enabled then Printf.eprintf "timing %s %.4f s %s\n%!" name seconds detail
+
 let measure_each name detail f =
   if not enabled then f ()
   else
     let result, seconds = timed name f in
-    Printf.eprintf "timing %s %.4f s %s\n%!" name seconds detail;
+    print_each name seconds detail;
     result
 
 let report () =

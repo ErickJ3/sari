@@ -1,6 +1,5 @@
-`voxi build` writes a program as one C file. VOXI_UNITS=N, a setting for
-tests and benchmarks that `voxi --help` leaves out, splits it into C units
-that compile one after another and link: runtime.h, which every unit
+`voxi build` writes a program as one C file. `--jobs N` splits it into C
+units that compile up to N at a time and link: runtime.h, which every unit
 includes, owner.c, the runtime's state, and at most N units of generated
 code. --emit-c keeps them in OUT.units, next to the one-file OUT.c.
 
@@ -10,7 +9,7 @@ code. --emit-c keeps them in OUT.units, next to the one-file OUT.c.
   net.voxi
   one
   one.c
-  $ VOXI_UNITS=1000 voxi build --debug --emit-c main.voxi -o split
+  $ voxi build --jobs 1000 --debug --emit-c main.voxi -o split
   $ ls split.units | grep -c 'unit.*\.c$'
   12
 
@@ -32,7 +31,7 @@ allocations, reuses, dups and drops.
   421 3145706
   421
   voxi: 117 allocated, 72 reused, 74 dups, 179 drops
-  $ VOXI_UNITS=4 voxi build main.voxi -o four && ./four
+  $ voxi build --jobs 4 main.voxi -o four && ./four
   6 13
   385 385
   False True
@@ -80,26 +79,28 @@ counts above show it built once.
 A program whose main uses Net links libcurl. The curl adapter goes into
 owner.c with the rest of the runtime, and the units only call it.
 
-  $ VOXI_UNITS=4 voxi build --emit-c net.voxi -o net
+  $ voxi build --jobs 4 --emit-c net.voxi -o net
   $ grep -l '^VX_DEF V vx_net_get(V url) {' net.units/*.c
   net.units/owner.c
   $ grep -l 'vx_net_get' net.units/unit*.c | wc -l | tr -d ' '
   1
   $ ./net
   Refused connection refused
-  $ VOXI_UNITS=4 voxi build net.voxi -o built && ./built
+  $ voxi build --jobs 4 net.voxi -o built && ./built
   Refused connection refused
 
 A later build with fewer units clears the units an earlier one left, and
 refuses to clear a directory holding files voxi did not write.
 
-  $ VOXI_UNITS=1 voxi build --emit-c net.voxi -o net && ls net.units
+  $ voxi build --jobs 2 --emit-c net.voxi -o net && ls net.units
   owner.c
   owner.o
   runtime.h
   unit1.c
   unit1.o
+  unit2.c
+  unit2.o
   $ touch net.units/notes.txt
-  $ VOXI_UNITS=1 voxi build --emit-c net.voxi -o net
+  $ voxi build --jobs 2 --emit-c net.voxi -o net
   voxi: net.units holds files voxi did not write
   [1]

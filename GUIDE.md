@@ -139,6 +139,12 @@ $ ./setting-debug port < examples/settings.txt
 8080
 ```
 
+A large program builds faster with `--jobs N`, which splits the C into units and runs up to N C compilers at once. The executable behaves the same, though a call between units can be slower, so the default stays one C file:
+
+```console
+$ voxi build --jobs 4 examples/setting.voxi
+```
+
 A program whose `main` names `Net` links libcurl: `voxi build` adds `-lcurl` to the C compiler's flags, and the first line of the `--emit-c` file says so, for compiling that file by hand:
 
 ```console

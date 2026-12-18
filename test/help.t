@@ -46,10 +46,12 @@ No line of the help is wider than 80 columns.
 `voxi COMMAND --help` prints the usage and flags of one command and exits 0.
 
   $ voxi build --help
-  usage: voxi build [--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]
+  usage: voxi build [--debug] [--jobs N] [--emit-c] FILE [-o OUT]
+         voxi build --emit-ir | --emit-rc FILE
   
     --debug    check memory at run time, compiling the C at -O1
-    --emit-c   keep the generated C file as OUT.c
+    --jobs N   split the C into units and run up to N compilers at once
+    --emit-c   keep the generated C as OUT.c, the units of --jobs in OUT.units
     --emit-ir  print the intermediate code and stop
     --emit-rc  print the code with reference counting and stop
     -o OUT     write the executable to OUT, by default FILE minus .voxi
@@ -73,11 +75,13 @@ A known command with bad arguments prints only its usage on stderr and
 exits 2: a missing FILE, an unknown flag or one argument too many.
 
   $ voxi build
-  usage: voxi build [--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]
+  usage: voxi build [--debug] [--jobs N] [--emit-c] FILE [-o OUT]
+         voxi build --emit-ir | --emit-rc FILE
   Run voxi --help for all commands.
   [2]
   $ voxi build --fast main.voxi
-  usage: voxi build [--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]
+  usage: voxi build [--debug] [--jobs N] [--emit-c] FILE [-o OUT]
+         voxi build --emit-ir | --emit-rc FILE
   Run voxi --help for all commands.
   [2]
   $ voxi check a.voxi b.voxi

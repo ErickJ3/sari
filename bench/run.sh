@@ -4,7 +4,7 @@
 set -eu
 
 usage() {
-  echo "usage: sh bench/run.sh [--results DIR] [--test-size] [--sanitize] [--no-interp] [NAME...]" >&2
+  echo "usage: sh bench/run.sh [--results DIR] [--test-size] [--sanitize] [--no-interp] [--jobs N] [NAME...]" >&2
   exit 2
 }
 
@@ -19,12 +19,14 @@ results=$here/results
 size_file=size
 sanitize=false
 interp=true
+jobs=1
 while [ $# -gt 0 ]; do
   case $1 in
     --results) [ $# -ge 2 ] || usage; results=$2; shift 2 ;;
     --test-size) size_file=test-size; shift ;;
     --sanitize) sanitize=true; size_file=test-size; shift ;;
     --no-interp) interp=false; shift ;;
+    --jobs) [ $# -ge 2 ] || usage; jobs=$2; shift 2 ;;
     -*) usage ;;
     *) break ;;
   esac
@@ -50,9 +52,9 @@ fi
 cc=${CC:-cc}
 
 build() {
-  "$VOXI" build "$here/$1/$1.voxi" -o "$work/$1.native" ||
+  "$VOXI" build --jobs "$jobs" "$here/$1/$1.voxi" -o "$work/$1.native" ||
     fail "$1: voxi build failed"
-  "$VOXI" build --debug "$here/$1/$1.voxi" -o "$work/$1.debug" ||
+  "$VOXI" build --debug --jobs "$jobs" "$here/$1/$1.voxi" -o "$work/$1.debug" ||
     fail "$1: voxi build --debug failed"
   $cc -O2 -o "$work/$1.c" "$here/$1/$1.c" -lm || fail "$1: cc failed"
 }

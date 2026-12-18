@@ -251,6 +251,7 @@ type build_options = {
   emit_ir : bool;
   emit_rc : bool;
   debug : bool;
+  jobs : int;
   output : string option;
 }
 
@@ -273,17 +274,7 @@ let build_one options modules ~main ~libraries ~output =
       Timings.measure "cc"
         (Cc.compile ~libraries ~debug:options.debug ~c_file ~output))
 
-(* VOXI_UNITS=N, left out of --help: build the program as several C units
-   (runtime.h, owner.c and at most N units of generated code), compiled one
-   after another with the same CC and flags, then linked. With --emit-c the
-   units stay in OUT.units, next to the one-file OUT.c. Unset, the program
-   is one C file. *)
-let units () =
-  match Option.bind (Sys.getenv_opt "VOXI_UNITS") int_of_string_opt with
-  | Some n when n > 0 -> Some n
-  | _ -> None
-
-(* The files that a build with VOXI_UNITS and --emit-c writes into
+(* The files that a build with --jobs above 1 and --emit-c writes into
    OUT.units: runtime.h, then owner and unitN as .c and .o. *)
 let unit_file name =
   let base = Filename.remove_extension name in
@@ -308,8 +299,13 @@ let clear_units directory =
      (Array.iter (fun file -> Sys.remove (Filename.concat directory file)) files;
       true)
 
-let build_units options modules ~main ~libraries ~output ~count =
-  let files = Emit.c_units ~debug:options.debug ~count modules ~main in
+(* --jobs N builds the program as runtime.h, owner.c and at most N units of
+   generated code, compiled N at a time, then linked. With --emit-c the
+   units stay in OUT.units, next to the one-file OUT.c. *)
+let build_units options modules ~main ~libraries ~output =
+  let files =
+    Emit.c_units ~debug:options.debug ~count:options.jobs modules ~main
+  in
   let directory =
     if options.emit_c then (
       Out_channel.with_open_bin (output ^ ".c") (fun channel ->
@@ -333,13 +329,15 @@ let build_units options modules ~main ~libraries ~output ~count =
           Out_channel.with_open_bin (Filename.concat directory name)
             (fun channel -> Out_channel.output_string channel text))
         files;
-      Cc.compile_units ~libraries ~debug:options.debug ~directory
-        ~units:
-          (List.filter_map
-             (fun (name, _) ->
-               if Filename.check_suffix name ".c" then Some name else None)
-             files)
-        ~output ())
+      Timings.measure "cc"
+        (Cc.compile_units ~libraries ~debug:options.debug ~jobs:options.jobs
+           ~directory
+           ~units:
+             (List.filter_map
+                (fun (name, _) ->
+                  if Filename.check_suffix name ".c" then Some name else None)
+                files)
+           ~output))
 
 let build_modules options path modules =
   match Emit.main_of modules with
@@ -363,8 +361,7 @@ let build_modules options path modules =
             Printf.eprintf "voxi: cannot write %s: %s\n" output reason;
             1
         | None
-          when options.emit_c
-               && Option.is_some (units ())
+          when options.emit_c && options.jobs > 1
                && not (clear_units (output ^ ".units")) ->
             Printf.eprintf "voxi: %s.units holds files voxi did not write\n"
               output;
@@ -372,10 +369,9 @@ let build_modules options path modules =
         | None -> (
             let libraries = if Emit.uses_net main then Emit.net_flags else [] in
             let result =
-              match units () with
-              | None -> build_one options modules ~main ~libraries ~output
-              | Some count ->
-                  build_units options modules ~main ~libraries ~output ~count
+              if options.jobs = 1 then
+                build_one options modules ~main ~libraries ~output
+              else build_units options modules ~main ~libraries ~output
             in
             match result with
             | Ok () -> 0
@@ -390,12 +386,17 @@ let build_modules options path modules =
 
 let build options path source =
   let modules = checked path source in
-  match build_modules options path modules with
+  match Cc.deferring_signals (fun () -> build_modules options path modules) with
   | status -> status
   | exception Lower.Too_large message ->
       Printf.eprintf "voxi: the native backend cannot build %s: %s\n" path
         message;
       1
+
+let positive text =
+  text <> ""
+  && String.for_all (fun c -> c >= '0' && c <= '9') text
+  && Option.fold ~none:false ~some:(fun n -> n > 0) (int_of_string_opt text)
 
 let build_arguments arguments =
   let rec go options path = function
@@ -403,6 +404,13 @@ let build_arguments arguments =
     | "--emit-ir" :: rest -> go { options with emit_ir = true } path rest
     | "--emit-rc" :: rest -> go { options with emit_rc = true } path rest
     | "--debug" :: rest -> go { options with debug = true } path rest
+    | "--jobs" :: rest -> (
+        match rest with
+        | jobs :: rest when positive jobs ->
+            go { options with jobs = int_of_string jobs } path rest
+        | _ ->
+            prerr_endline "voxi: --jobs needs a positive integer";
+            exit 2)
     | "-o" :: output :: rest ->
         go { options with output = Some output } path rest
     | file :: rest when path = None && not (String.starts_with ~prefix:"-" file)
@@ -417,6 +425,7 @@ let build_arguments arguments =
       emit_ir = false;
       emit_rc = false;
       debug = false;
+      jobs = 1;
       output = None;
     }
     None arguments
@@ -517,11 +526,17 @@ let commands =
           ("--list", "print the selected tests as FILE:LINE NAME, run none");
         ];
     command run "build" "compile a file to an executable with the C compiler"
-      [ "[--debug] [--emit-c | --emit-ir | --emit-rc] FILE [-o OUT]" ]
+      [
+        "[--debug] [--jobs N] [--emit-c] FILE [-o OUT]";
+        "--emit-ir | --emit-rc FILE";
+      ]
       ~flags:
         [
           ("--debug", "check memory at run time, compiling the C at -O1");
-          ("--emit-c", "keep the generated C file as OUT.c");
+          ( "--jobs N",
+            "split the C into units and run up to N compilers at once" );
+          ( "--emit-c",
+            "keep the generated C as OUT.c, the units of --jobs in OUT.units" );
           ("--emit-ir", "print the intermediate code and stop");
           ("--emit-rc", "print the code with reference counting and stop");
           ("-o OUT", "write the executable to OUT, by default FILE minus .voxi");
