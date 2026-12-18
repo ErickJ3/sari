@@ -1,6 +1,7 @@
 // Lenient grammar for highlighting: a file is a list of lines, each a flat run
 // of tokens, with a few line shapes recognised (signatures, definitions,
-// declarations, variants). Indentation is not tracked beyond "column 0 or not".
+// declarations, variants, match arms). Indentation is not tracked beyond
+// "column 0 or not".
 
 const operators = [
   '|>', '>>', '<<', '->', '=>', '==', '!=', '<=', '>=', '++',
@@ -18,6 +19,9 @@ module.exports = grammar({
     [$.definition, $._token],
     [$.signature, $._token],
     [$.member_signature, $._token],
+    [$.arm, $._token],
+    [$._parameter, $._token],
+    [$.definition, $._parameter, $._token],
   ],
 
   rules: {
@@ -41,7 +45,8 @@ module.exports = grammar({
 
     _inner_line: $ => choice(
       $.member_signature,
-      $.definition,
+      alias($.definition, $.local_definition),
+      $.arm,
       $.variant,
       $._tokens,
     ),
@@ -52,10 +57,29 @@ module.exports = grammar({
 
     definition: $ => prec.dynamic(1, seq(
       field('name', $.identifier),
-      repeat(field('parameter', $._token)),
+      repeat(field('parameter', $._parameter)),
       '=',
-      repeat($._token),
+      repeat($._body_token),
     )),
+
+    _parameter: $ => choice(
+      $.identifier,
+      $.constructor,
+      $.integer,
+      $.float,
+      $.string,
+      $.unit,
+      $.parenthesized,
+      $.bracketed,
+    ),
+
+    arm: $ => prec.dynamic(1, seq(
+      repeat1(field('pattern', choice($._parameter, '.'))),
+      '->',
+      repeat($._body_token),
+    )),
+
+    _body_token: $ => choice($._token, '=', ':'),
 
     declaration: $ => seq(
       choice('type', 'class', 'instance', 'capability'),
@@ -65,7 +89,7 @@ module.exports = grammar({
 
     variant: $ => prec(1, seq(choice('=', '|'), field('name', $.constructor), repeat($._token))),
 
-    _tokens: $ => repeat1(choice($._token, '=', ':')),
+    _tokens: $ => repeat1($._body_token),
 
     _token: $ => choice(
       $.identifier,
@@ -76,13 +100,15 @@ module.exports = grammar({
       $.keyword,
       $.operator,
       '.',
+      $.unit,
       $.parenthesized,
       $.bracketed,
     ),
 
+    unit: _ => '()',
     parenthesized: $ => seq('(', repeat($._nested), ')'),
     bracketed: $ => seq('[', repeat($._nested), ']'),
-    _nested: $ => choice($._token, '=', ':', $._newline, $._indented_newline),
+    _nested: $ => choice($._body_token, $._newline, $._indented_newline),
 
     keyword: _ => choice(
       'use', 'as', 'test', 'when', 'is', 'if', 'then', 'else', 'with', 'where',
@@ -107,7 +133,7 @@ module.exports = grammar({
     ),
     string_content: _ => token.immediate(prec(1, /[^"\\{\n]+/)),
     escape_sequence: _ => token.immediate(/\\./),
-    interpolation: $ => seq(token.immediate('{'), repeat(choice($._token, '=', ':')), '}'),
+    interpolation: $ => seq(token.immediate('{'), repeat($._body_token), '}'),
 
     comment: _ => token(seq('--', /[^\n]*/)),
   },

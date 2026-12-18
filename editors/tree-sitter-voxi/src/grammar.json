@@ -107,8 +107,17 @@
           "name": "member_signature"
         },
         {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "definition"
+          },
+          "named": true,
+          "value": "local_definition"
+        },
+        {
           "type": "SYMBOL",
-          "name": "definition"
+          "name": "arm"
         },
         {
           "type": "SYMBOL",
@@ -198,7 +207,7 @@
               "name": "parameter",
               "content": {
                 "type": "SYMBOL",
-                "name": "_token"
+                "name": "_parameter"
               }
             }
           },
@@ -210,11 +219,105 @@
             "type": "REPEAT",
             "content": {
               "type": "SYMBOL",
-              "name": "_token"
+              "name": "_body_token"
             }
           }
         ]
       }
+    },
+    "_parameter": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "identifier"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "constructor"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "integer"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "float"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "string"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "unit"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "parenthesized"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "bracketed"
+        }
+      ]
+    },
+    "arm": {
+      "type": "PREC_DYNAMIC",
+      "value": 1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "REPEAT1",
+            "content": {
+              "type": "FIELD",
+              "name": "pattern",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "_parameter"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "."
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "STRING",
+            "value": "->"
+          },
+          {
+            "type": "REPEAT",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_body_token"
+            }
+          }
+        ]
+      }
+    },
+    "_body_token": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_token"
+        },
+        {
+          "type": "STRING",
+          "value": "="
+        },
+        {
+          "type": "STRING",
+          "value": ":"
+        }
+      ]
     },
     "declaration": {
       "type": "SEQ",
@@ -314,21 +417,8 @@
     "_tokens": {
       "type": "REPEAT1",
       "content": {
-        "type": "CHOICE",
-        "members": [
-          {
-            "type": "SYMBOL",
-            "name": "_token"
-          },
-          {
-            "type": "STRING",
-            "value": "="
-          },
-          {
-            "type": "STRING",
-            "value": ":"
-          }
-        ]
+        "type": "SYMBOL",
+        "name": "_body_token"
       }
     },
     "_token": {
@@ -368,6 +458,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "unit"
+        },
+        {
+          "type": "SYMBOL",
           "name": "parenthesized"
         },
         {
@@ -375,6 +469,10 @@
           "name": "bracketed"
         }
       ]
+    },
+    "unit": {
+      "type": "STRING",
+      "value": "()"
     },
     "parenthesized": {
       "type": "SEQ",
@@ -421,15 +519,7 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_token"
-        },
-        {
-          "type": "STRING",
-          "value": "="
-        },
-        {
-          "type": "STRING",
-          "value": ":"
+          "name": "_body_token"
         },
         {
           "type": "SYMBOL",
@@ -670,21 +760,8 @@
         {
           "type": "REPEAT",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_token"
-              },
-              {
-                "type": "STRING",
-                "value": "="
-              },
-              {
-                "type": "STRING",
-                "value": ":"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_body_token"
           }
         },
         {
@@ -731,6 +808,19 @@
     ],
     [
       "member_signature",
+      "_token"
+    ],
+    [
+      "arm",
+      "_token"
+    ],
+    [
+      "_parameter",
+      "_token"
+    ],
+    [
+      "definition",
+      "_parameter",
       "_token"
     ]
   ],
