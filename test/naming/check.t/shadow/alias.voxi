@@ -1,0 +1,13 @@
+use Clock as StdClock
+
+capability Clock
+  now : () -> Int
+
+local : Clock => () -> Int
+local () = Clock.now ()
+
+wall : StdClock => () -> StdClock.Duration
+wall () = StdClock.now ()
+
+millis : StdClock.Duration -> Int
+millis (StdClock.Duration n) = n

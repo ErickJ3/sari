@@ -130,3 +130,51 @@ directory does not hide a standard module either.
   $ voxi check directory/main.voxi
   directory/main.voxi:1:5: unknown module Foo
   [1]
+
+A standard module needs no `use`: a qualified value, constructor or pattern
+(`Net.get`, `Clock.Duration`, `Net.Timeout`, `Text.Parse.int`), a qualified
+type (`Net.Response`), a capability named like its module in a context or a
+handler head (`Net`, `Timer`), a type named like its module (`Dict`) and a
+handler value in a `with` (`Net.offline`) all resolve. `report.status` starts
+with a lowercase name, so it reads a field and names no module.
+
+  $ voxi check implicit/main.voxi
+
+A type, capability or class the module declares comes before a standard
+module of the same name: here `Clock.now` is the local operation, which
+returns an `Int`, and `Dict` the local type.
+
+  $ voxi check shadow/main.voxi
+
+Once the module declares `Clock`, no name that starts with `Clock` reaches
+the standard module, not even one the local `Clock` lacks: `Clock.now` stays
+the local operation and `Clock.Duration` and `Clock.fixed` are errors.
+
+  $ voxi check shadow/mixed.voxi
+  shadow/mixed.voxi:7:8: the local Clock has no Duration
+  shadow/mixed.voxi:1:12: note: Clock is declared here; an alias such as `use Clock as StdClock` reaches the standard module Clock
+  shadow/mixed.voxi:11:9: the local Clock has no fixed
+  shadow/mixed.voxi:1:12: note: Clock is declared here; an alias such as `use Clock as StdClock` reaches the standard module Clock
+  [1]
+
+An alias reaches the standard module next to the local declaration.
+
+  $ voxi check shadow/alias.voxi
+
+A `use` without an alias that takes the name of a local declaration is a
+duplicate, and its module stays out of reach.
+
+  $ voxi check shadow/explicit.voxi
+  shadow/explicit.voxi:1:5: duplicate declaration of Clock
+  shadow/explicit.voxi:3:12: note: first declared here
+  shadow/explicit.voxi:9:8: unknown type Clock.Duration
+  [1]
+
+A file named like a standard module is an error when a program names that
+module, with or without a `use`, and goes unnoticed while no program names it.
+
+  $ voxi check clash/main.voxi
+  clash/main.voxi:1:9: Net is a standard module
+  [1]
+
+  $ voxi check clash/prelude.voxi

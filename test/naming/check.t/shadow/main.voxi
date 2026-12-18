@@ -1,0 +1,10 @@
+capability Clock
+  now : () -> Int
+
+type Dict = Dict Int
+
+later : Clock => () -> Int
+later () = Clock.now () + 1
+
+size : Dict -> Int
+size (Dict n) = n

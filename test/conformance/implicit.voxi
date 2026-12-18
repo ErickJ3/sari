@@ -1,0 +1,35 @@
+type Sample =
+  text : Text
+  took : Clock.Duration
+
+shown : Result Net.Response Net.Problem -> Text
+shown result =
+  when result is
+    Ok response -> "{response.code} {response.body}"
+    Err Net.Timeout -> "Timeout"
+    Err (Net.Refused reason) -> "Refused {reason}"
+
+answering : Net
+answering =
+  Net where
+    get url = Ok (Net.Response 200 url)
+
+measure : Text -> Sample
+measure text = Sample text (Clock.Duration (Text.length text))
+
+line : Sample -> Text
+line sample =
+  parsed = Maybe.with_default 0 (Text.Parse.int sample.text)
+  "{Text.byte_length sample.text} {sample.took.millis} {parsed}"
+
+main : Net, Console => List Text -> ()
+main _ =
+  ["", "a", "é", "€", "😀", "-12", "x7"]
+    |> List.map measure
+    |> List.each (line >> Console.print)
+  counts = Dict.insert "b" 2 (Dict.insert "a" 1 Dict.empty)
+  Console.print (show (Dict.size counts))
+  with Net.offline
+  Console.print (shown (Net.get "https://example.org"))
+  with answering
+  Console.print (shown (Net.get "é€😀"))

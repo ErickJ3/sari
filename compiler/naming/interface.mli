@@ -25,6 +25,8 @@ type module_ = {
   local_uses : (Span.t * Span.t) list ref;
   interface : interface;
   mutable imports : (Ast.import * module_ option) list;
+  mutable std_imports : (Ast.import * module_ option) list;
+      (** The standard modules the file names without a [use]. *)
 }
 
 val error :

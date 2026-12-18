@@ -13,6 +13,14 @@ A copy of links.voxi whose `line` prints, while its signature does not name
   links.voxi:24:1: note: line does not list Console in its context
   [1]
 
+Naming `Net` without a `use` grants no capability: `Net.get` in a function
+whose signature does not list `Net` is the same error.
+
+  $ voxi check net_context.voxi
+  net_context.voxi:3:8: Net.get needs capability Net, which is not in scope
+  net_context.voxi:1:1: note: fetch does not list Net in its context
+  [1]
+
 One error does not hide the others, and a wrong operand is reported once.
 
   $ voxi check several.voxi
