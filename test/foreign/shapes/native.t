@@ -101,3 +101,17 @@ count all abort after disposal.
   sari: out of memory
   blocks: 0
   [2]
+
+A borrowed text vector and every owned field in the returned cases are
+released after 1,000 batches and after a bad middle element.
+
+  $ ./shapes_test batch 0
+  blocks: 0
+  $ ./shapes_test batch 1
+  sari: a foreign function returned an invalid tag
+  blocks: 0
+  [2]
+  $ ./shapes_test batch 2
+  sari: out of memory
+  blocks: 0
+  [2]

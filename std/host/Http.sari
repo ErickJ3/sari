@@ -1,0 +1,40 @@
+type Reply =
+  code : Int
+  body : Bytes
+
+type Outcome
+  = Received Reply
+  | Expired
+  | Rejected Text
+
+foreign capability NetIO
+  get : Text -> Outcome = "sr_host_get"
+
+foreign capability FetchIO
+  get_all : Int -> Int -> List Text -> List Outcome = "sr_host_get_all"
+
+decode : Outcome -> Result Net.Response Net.Problem
+decode (Received reply) =
+  when Bytes.to_text reply.body is
+    Ok body -> Ok (Net.Response reply.code body)
+    Err _ -> Err (Net.Refused "body is not valid UTF-8")
+decode Expired = Err Net.Timeout
+decode (Rejected reason) = Err (Net.Refused reason)
+
+net : NetIO => () -> Net
+net () =
+  Net where
+    get url = decode (NetIO.get url)
+
+millis : Maybe Clock.Duration -> Int
+millis Nothing = -1
+millis (Just duration) = if duration.millis < 0 then 0 else duration.millis
+
+fetch : FetchIO => () -> Fetch
+fetch () =
+  Fetch where
+    get_all limit deadline requests =
+      if limit < 1 then Err (Fetch.BadLimit limit)
+      else
+        urls = List.map (\request -> request.url) requests
+        Ok (List.map decode (FetchIO.get_all limit (millis deadline) urls))

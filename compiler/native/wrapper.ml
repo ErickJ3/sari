@@ -36,6 +36,44 @@ let parameters kinds =
   String.concat ", "
     (List.mapi (fun i kind -> Printf.sprintf "%s a%d" (c_type kind) i) kinds)
 
+let with_vectors binding call =
+  let vectors =
+    List.mapi (fun i shape -> (i, shape)) binding.arguments
+    |> List.filter_map (function i, Vector Text -> Some i | _ -> None)
+  in
+  if vectors = [] then ("", call)
+  else
+    let out = Buffer.create 512 in
+    let line fmt = Printf.bprintf out (fmt ^^ "\n  ") in
+    line "\n  size_t count = 0;";
+    List.iter
+      (fun i ->
+        line "for (V l = a%d; l != SR_NIL; l = SR_F(l, 1)) {" i;
+        line
+          "  if (count == SIZE_MAX / sizeof(sr_in_text)) sr_abort(\"sari: out \
+           of memory\\n\");";
+        line "  count++;";
+        line "}")
+      vectors;
+    line "sr_in_text *items = malloc((count ? count : 1) * sizeof *items);";
+    line "if (!items) sr_abort(\"sari: out of memory\\n\");";
+    line "sr_in_text *p = items;";
+    List.iter
+      (fun i ->
+        line "sr_in_texts texts%d = {p, 0};" i;
+        line "for (V l = a%d; l != SR_NIL; l = SR_F(l, 1)) {" i;
+        line "  V text = SR_F(l, 0);";
+        line
+          "  *p++ = (sr_in_text){sr_txt(text)->bytes, \
+           (size_t)sr_txt(text)->len};";
+        line "  texts%d.len++;" i;
+        line "}")
+      vectors;
+    if binding.result = Unit then line "%s;" call
+    else line "%s result = %s;" (Foreign.c_type binding.result) call;
+    line "free(items);";
+    (Buffer.contents out, if binding.result = Unit then "(void)0" else "result")
+
 let helper binding =
   let arguments =
     List.concat
@@ -45,6 +83,7 @@ let helper binding =
            | Int | Float -> [ Printf.sprintf "a%d" i ]
            | Bool -> [ Printf.sprintf "(a%d == SR_TRUE)" i ]
            | Unit -> []
+           | Vector Text -> [ Printf.sprintf "texts%d" i ]
            | Text | Bytes ->
                [
                  Printf.sprintf
@@ -59,10 +98,12 @@ let helper binding =
   let call =
     Printf.sprintf "%s(%s)" binding.symbol (String.concat ", " arguments)
   in
-  Printf.sprintf "static %s %s(%s) { return %s; }\n"
+  let prepare, call = with_vectors binding call in
+  Printf.sprintf "static %s %s(%s) { %sreturn %s; }\n"
     (c_type (scalar binding.result))
     (scalar_form binding)
     (parameters (List.map scalar binding.arguments))
+    prepare
     (match binding.result with
     | Int | Float -> call
     | Bool -> "SR_BOOL(" ^ call ^ ")"
@@ -72,9 +113,9 @@ let helper binding =
     | Maybe Int -> "sr_foreign_maybe_int(" ^ call ^ ")"
     | Maybe Text -> "sr_foreign_maybe_text(" ^ call ^ ")"
     | Maybe Bytes -> "sr_foreign_maybe_bytes(" ^ call ^ ")"
-    | (Product _ | Vector _ | Result _) as shape ->
+    | (Product _ | Vector _ | Result _ | Sum _) as shape ->
         Printf.sprintf "sr_foreign_%s(%s)" (Foreign.c_name shape) call
-    | (Maybe _ | Sum _) as shape -> Foreign.c_type shape)
+    | Maybe _ as shape -> Foreign.c_type shape)
 
 let wrapper binding =
   let arguments =

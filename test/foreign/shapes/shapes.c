@@ -129,3 +129,27 @@ static sr_tuple_int_float_bool_text_bytes_int sr_host_product(int64_t key) {
                                  : sr_test_copy(key == 1 ? "\377" : "hi"),
       {(unsigned char *)bytes.data, bytes.len}, INT64_MAX};
 }
+
+static sr_vector_shapes_outcome sr_host_batch(int64_t key, sr_in_texts texts) {
+#ifdef CAML_NAME_SPACE
+  fail_copy = key == 5;
+#endif
+  size_t n = texts.len;
+  if (!n) return (sr_vector_shapes_outcome){0};
+  sr_shapes_outcome *items = malloc(n * sizeof *items);
+  if (!items) return (sr_vector_shapes_outcome){NULL, n};
+  for (size_t i = 0; i < n; i++) {
+    sr_in_text text = texts.data[i];
+    char *data = malloc(text.len + 1);
+    if (data) memcpy(data, text.data, text.len);
+    items[i] = (sr_shapes_outcome){
+        .tag = SR_SHAPES_OUTCOME_FOUND,
+        .found = {.f_index = (int64_t)i, .f_text = {data, text.len}}};
+  }
+  if (key == 1) items[n / 2].tag = 99;
+  if (key == 2) {
+    free(items[n / 2].found.f_text.data);
+    items[n / 2].found.f_text = (sr_owned_text){NULL, 1};
+  }
+  return (sr_vector_shapes_outcome){items, n};
+}

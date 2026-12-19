@@ -1,4 +1,8 @@
 set -eu
+if [ "$1" = --no-curl ]; then
+  shift
+  export CPATH="$PWD/no-curl"
+fi
 test "$1" = "$optimization"
 case " $* " in
   *" -c "*) curl=; expected=" -pthread " ;;

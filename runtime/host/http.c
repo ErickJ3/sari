@@ -1,12 +1,3 @@
-/* One HTTP GET through libcurl, the only HTTP client of Sari: `sari run`
-   calls it through OCaml stubs, and `sari build` pastes it into programs
-   whose main receives the real Net handler. It knows nothing of Sari
-   values; the caller turns the result into a Response or a Problem.
-
-   Certificates and host names are verified as libcurl does by default,
-   redirects are not followed, and every reason is one of a fixed set so
-   that both backends print the same text whatever libcurl says. */
-
 #include <curl/curl.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -17,17 +8,16 @@
 #define SR_HTTP_TIMEOUT_MS 10000L
 #define SR_HTTP_MAX_BODY ((size_t)8 << 20)
 
-enum { SR_HTTP_RESPONSE, SR_HTTP_TIMEOUT, SR_HTTP_REFUSED, SR_HTTP_NO_MEMORY };
+static const sr_http_outcome sr_http_oom = {
+    .tag = SR_HTTP_OUTCOME_REJECTED, .rejected = {NULL, 1}};
 
-/* [body] is malloc'd, for the caller to free, only for SR_HTTP_RESPONSE;
-   [reason] is a static string, only for SR_HTTP_REFUSED. */
-typedef struct {
-  int outcome;
-  long code;
-  char *body;
-  size_t length;
-  const char *reason;
-} sr_http_result;
+static sr_http_outcome sr_http_refused(const char *reason) {
+  size_t len = strlen(reason);
+  char *data = malloc(len);
+  if (data) memcpy(data, reason, len);
+  return (sr_http_outcome){.tag = SR_HTTP_OUTCOME_REJECTED,
+                           .rejected = {data, len}};
+}
 
 typedef struct {
   char *bytes;
@@ -88,31 +78,34 @@ static const char *sr_http_reason(CURLcode code) {
   }
 }
 
-static int sr_http_scheme(const char *url) {
-  return strncasecmp(url, "http://", 7) == 0 ||
-         strncasecmp(url, "https://", 8) == 0;
-}
-
-/* Gives a transfer of [url] that writes into [body], ready to perform, or
-   NULL with [out] set when the URL is refused before any connection. */
-static CURL *sr_http_easy(const char *url, size_t length, long timeout,
-                          sr_http_body *body, sr_http_result *out) {
-  memset(out, 0, sizeof *out);
-  out->outcome = SR_HTTP_REFUSED;
-  if (memchr(url, 0, length) != NULL) {
-    out->reason = "malformed URL";
+static CURL *sr_http_easy(sr_in_text url, long timeout, sr_http_body *body,
+                          sr_http_outcome *out) {
+  if (memchr(url.data, 0, url.len)) {
+    *out = sr_http_refused("malformed URL");
     return NULL;
   }
-  if (!sr_http_scheme(url)) {
-    out->reason = "unsupported scheme";
+  if ((url.len < 7 || strncasecmp(url.data, "http://", 7)) &&
+      (url.len < 8 || strncasecmp(url.data, "https://", 8))) {
+    *out = sr_http_refused("unsupported scheme");
     return NULL;
   }
+  char *terminated = url.len < SIZE_MAX ? malloc(url.len + 1) : NULL;
+  if (!terminated) {
+    *out = sr_http_oom;
+    return NULL;
+  }
+  memcpy(terminated, url.data, url.len);
+  terminated[url.len] = 0;
   CURL *curl = curl_easy_init();
-  if (!curl) {
-    out->outcome = SR_HTTP_NO_MEMORY;
+  CURLcode code = curl ? curl_easy_setopt(curl, CURLOPT_URL, terminated)
+                       : CURLE_OUT_OF_MEMORY;
+  free(terminated);
+  if (code != CURLE_OK) {
+    if (curl) curl_easy_cleanup(curl);
+    *out = code == CURLE_OUT_OF_MEMORY ? sr_http_oom
+                                       : sr_http_refused("malformed URL");
     return NULL;
   }
-  curl_easy_setopt(curl, CURLOPT_URL, url);
   curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
   curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, timeout);
@@ -126,40 +119,30 @@ static CURL *sr_http_easy(const char *url, size_t length, long timeout,
   return curl;
 }
 
-/* Sets [out] from a transfer that ended with [code], and cleans it up. */
-static void sr_http_finish(CURL *curl, CURLcode code, sr_http_body *body,
-                           sr_http_result *out) {
-  if (code == CURLE_OK) {
-    out->outcome = SR_HTTP_RESPONSE;
-    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &out->code);
-    out->body = body->bytes ? body->bytes : malloc(1);
-    out->length = body->length;
-    if (!out->body) out->outcome = SR_HTTP_NO_MEMORY;
-  } else {
-    free(body->bytes);
-    if (body->no_memory)
-      out->outcome = SR_HTTP_NO_MEMORY;
-    else if (body->too_large)
-      out->reason = "body too large";
-    else if (code == CURLE_OPERATION_TIMEDOUT)
-      out->outcome = SR_HTTP_TIMEOUT;
-    else
-      out->reason = sr_http_reason(code);
-  }
+static sr_http_outcome sr_http_finish(CURL *curl, CURLcode code,
+                                      sr_http_body *body) {
+  long status = 0;
+  if (code == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
   curl_easy_cleanup(curl);
+  if (code == CURLE_OK)
+    return (sr_http_outcome){
+        .tag = SR_HTTP_OUTCOME_RECEIVED,
+        .received = {.f_code = status,
+                     .f_body = {(unsigned char *)body->bytes, body->length}}};
+  free(body->bytes);
+  if (body->no_memory) return sr_http_oom;
+  if (body->too_large) return sr_http_refused("body too large");
+  if (code == CURLE_OPERATION_TIMEDOUT)
+    return (sr_http_outcome){.tag = SR_HTTP_OUTCOME_EXPIRED};
+  return sr_http_refused(sr_http_reason(code));
 }
 
-static void sr_http_get(const char *url, size_t length, long timeout,
-                        sr_http_result *out) {
+SR_HOST sr_http_outcome sr_host_get(sr_in_text url) {
   sr_http_body body = {0};
-  CURL *curl = sr_http_easy(url, length, timeout, &body, out);
-  if (curl) sr_http_finish(curl, curl_easy_perform(curl), &body, out);
+  sr_http_outcome out;
+  CURL *curl = sr_http_easy(url, sr_http_timeout(), &body, &out);
+  return curl ? sr_http_finish(curl, curl_easy_perform(curl), &body) : out;
 }
-
-typedef struct {
-  const char *url;
-  size_t length;
-} sr_http_request;
 
 static int64_t sr_http_now(void) {
   struct timespec now;
@@ -178,7 +161,7 @@ typedef struct {
    from [started] on, which never started. */
 static void sr_http_abandon(CURLM *multi, sr_http_transfer *transfers,
                             size_t started, size_t count, int outcome,
-                            sr_http_result *out) {
+                            sr_http_outcome *out) {
   for (size_t i = 0; i < count; i++) {
     if (transfers[i].curl) {
       curl_multi_remove_handle(multi, transfers[i].curl);
@@ -187,48 +170,50 @@ static void sr_http_abandon(CURLM *multi, sr_http_transfer *transfers,
       transfers[i].curl = NULL;
     } else if (i < started)
       continue;
-    out[i] = (sr_http_result){.outcome = outcome, .reason = "transfer failed"};
+    out[i] = outcome == SR_HTTP_OUTCOME_EXPIRED
+                 ? (sr_http_outcome){.tag = SR_HTTP_OUTCOME_EXPIRED}
+                 : sr_http_refused("transfer failed");
   }
 }
 
-/* Gets every request into [out], in the order of [requests], overlapping
-   at most [limit] transfers: the next one starts only once one has ended.
-   A negative [deadline] means none; once [deadline] milliseconds have
-   passed, the transfers still running are cancelled and those not started
-   never start, and each gives SR_HTTP_TIMEOUT. The clock is read before
-   each request starts and before each step of libcurl, so none starts and
-   libcurl sends nothing more once the deadline has passed; a request sent
-   just before it may still reach the server. Every transfer is over by the
-   time it returns. */
-static void sr_http_get_all(const sr_http_request *requests, size_t count,
-                            int64_t limit, int64_t deadline,
-                            sr_http_result *out) {
+SR_HOST sr_vector_http_outcome sr_host_get_all(int64_t limit, int64_t deadline,
+                                               sr_in_texts requests) {
+  size_t count = requests.len;
+  if (!count) return (sr_vector_http_outcome){0};
+  if (count > SIZE_MAX / sizeof(sr_http_outcome) ||
+      count > SIZE_MAX / sizeof(sr_http_transfer))
+    return (sr_vector_http_outcome){NULL, count};
+  sr_http_outcome *out = malloc(count * sizeof *out);
+  if (!out) return (sr_vector_http_outcome){NULL, count};
+  if (limit < 1) {
+    for (size_t i = 0; i < count; i++) out[i] = sr_http_refused("transfer failed");
+    return (sr_vector_http_outcome){out, count};
+  }
   long bound = sr_http_timeout();
   int64_t start = sr_http_now();
-  sr_http_transfer *transfers = calloc(count ? count : 1, sizeof *transfers);
+  sr_http_transfer *transfers = calloc(count, sizeof *transfers);
   CURLM *multi = curl_multi_init();
   if (!transfers || !multi) {
-    for (size_t i = 0; i < count; i++)
-      out[i] = (sr_http_result){.outcome = SR_HTTP_NO_MEMORY};
+    free(out);
     free(transfers);
     if (multi) curl_multi_cleanup(multi);
-    return;
+    return (sr_vector_http_outcome){NULL, count};
   }
   size_t next = 0;
   int64_t active = 0;
-  int abandoned = SR_HTTP_RESPONSE;
+  int abandoned = SR_HTTP_OUTCOME_RECEIVED;
   for (;;) {
     int64_t left = 1000;
     for (; active < limit && next < count; next++) {
       if (deadline >= 0 && sr_http_now() - start >= deadline) break;
       sr_http_transfer *t = &transfers[next];
-      CURL *curl = sr_http_easy(requests[next].url, requests[next].length,
-                                bound, &t->body, &out[next]);
+      CURL *curl = sr_http_easy(requests.data[next], bound, &t->body,
+                                &out[next]);
       if (!curl) continue;
       curl_easy_setopt(curl, CURLOPT_PRIVATE, (char *)t);
       if (curl_multi_add_handle(multi, curl) != CURLM_OK) {
         curl_easy_cleanup(curl);
-        out[next].outcome = SR_HTTP_NO_MEMORY;
+        out[next] = sr_http_oom;
         continue;
       }
       t->curl = curl;
@@ -236,13 +221,13 @@ static void sr_http_get_all(const sr_http_request *requests, size_t count,
     }
     if (deadline >= 0) left = deadline - (sr_http_now() - start);
     if (left <= 0) {
-      abandoned = SR_HTTP_TIMEOUT;
+      abandoned = SR_HTTP_OUTCOME_EXPIRED;
       break;
     }
     if (active == 0) break;
     int running, queued;
     if (curl_multi_perform(multi, &running) != CURLM_OK) {
-      abandoned = SR_HTTP_REFUSED;
+      abandoned = SR_HTTP_OUTCOME_REJECTED;
       break;
     }
     int ended = 0;
@@ -256,19 +241,24 @@ static void sr_http_get_all(const sr_http_request *requests, size_t count,
       sr_http_transfer *t = (sr_http_transfer *)private;
       curl_multi_remove_handle(multi, curl);
       t->curl = NULL;
-      sr_http_finish(curl, code, &t->body, &out[t - transfers]);
+      out[t - transfers] = sr_http_finish(curl, code, &t->body);
       active--;
       ended = 1;
     }
     if (ended) continue;
+    if (deadline >= 0) {
+      left = deadline - (sr_http_now() - start);
+      if (left <= 0) continue;
+    }
     if (curl_multi_poll(multi, NULL, 0, left < 1000 ? (int)left : 1000,
                         NULL) != CURLM_OK) {
-      abandoned = SR_HTTP_REFUSED;
+      abandoned = SR_HTTP_OUTCOME_REJECTED;
       break;
     }
   }
-  if (abandoned != SR_HTTP_RESPONSE)
+  if (abandoned != SR_HTTP_OUTCOME_RECEIVED)
     sr_http_abandon(multi, transfers, next, count, abandoned, out);
   curl_multi_cleanup(multi);
   free(transfers);
+  return (sr_vector_http_outcome){out, count};
 }

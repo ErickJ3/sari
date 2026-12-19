@@ -4,7 +4,6 @@ type t = {
   config : string;
   header : string list;
   owner : string list;
-  separator : string;
   flags : string list;
   unit_flags : string list;
   libraries : string list;
@@ -13,12 +12,16 @@ type t = {
 let create ~debug ~main =
   let _, handlers = main in
   let uses name = List.mem name handlers in
-  let http = uses "Net.Net" || uses "Fetch.Fetch" in
   let process = uses "Process.Process" in
   let raw = Bootstrap.raw_capabilities handlers in
   let files = Foreign.native_adapters Host.adapters ~raw in
+  let http = List.mem "http.c" files in
   let adapters =
-    List.map (fun file -> List.assoc file Runtime_source.host) files
+    List.filter_map
+      (fun file ->
+        if file = "http.c" then None
+        else Some (List.assoc file Runtime_source.host))
+      files
   in
   let types =
     List.concat_map (fun file -> List.assoc file Host.types) files
@@ -38,7 +41,6 @@ let create ~debug ~main =
           "#define _DEFAULT_SOURCE 1\n#define _DARWIN_C_SOURCE 1\n";
           "#define _POSIX_C_SOURCE 200809L\n";
         ]
-      @ select http [ "#define SR_NET 1\n" ]
       @ select debug [ "#define SR_DEBUG 1\n" ])
   in
   let open Runtime_source in
@@ -46,9 +48,7 @@ let create ~debug ~main =
     [ value_c; memory_c; call_c; int_c; float_c; Foreign.abi ]
     @ types @ adapters @ [ equal_c; primitives_h ]
     @ select process [ process_handler_h ]
-    @ [ stdin_h; "\n" ]
-    @ select http [ net_h; "\n" ]
-    @ [ config_h ]
+    @ [ stdin_h; "\n"; config_h ]
   in
   let owner =
     [ io_c; free_c; text_c; list_c; bytes_c ]
@@ -56,16 +56,17 @@ let create ~debug ~main =
     @ [ handlers_c; "\n" ]
     @ select process [ process_handler_c; "\n" ]
     @ [ stdin_c; "\n"; eq_dictionary_c; main_c ]
-    @ select http [ http_c; net_c ]
+    @ select http [ http_c ]
   in
   let unit_flags = [ "-pthread" ] in
   {
     main;
     preamble;
-    config = (if process then "sr_config" else "sr_config_no_process");
+    config =
+      ((if process then "sr_config" else "sr_config_no_process")
+      ^ if http then "_http" else "");
     header;
     owner;
-    separator = (if http then "\n" else "");
     flags =
       [
         (if debug then "-O1" else "-O2"); "-std=c11"; "-ffp-contract=off"; "-w";
