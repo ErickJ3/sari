@@ -115,8 +115,6 @@ let method_primitives =
 let handlers =
   [
     ("Console.Console", [ ("print", ("sr_console_print", 1)) ]);
-    ("Net.Net", [ ("get", ("sr_net_get", 1)) ]);
-    ("Fetch.Fetch", [ ("get_all", ("sr_fetch_get_all", 3)) ]);
     ( "Blobs.Blobs",
       [
         ("read", ("sr_blobs_read", 1));

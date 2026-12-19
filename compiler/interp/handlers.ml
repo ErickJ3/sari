@@ -307,32 +307,6 @@ let standard_error () =
                 (String.length s))) );
   ]
 
-(* One GET through runtime/http.c, the client native programs use. *)
-type http = Response of int * string | Timeout | Refused of string
-
-external http_get : string -> http = "sari_http_get"
-
-(* The GETs of the URLs through runtime/http.c, at most [limit] at a time;
-   a negative [deadline] in milliseconds means none. *)
-external http_get_all : string array -> int -> int -> http array
-  = "sari_http_get_all"
-
-(* The Net.get result of an [http]. *)
-let net_result () =
-  let response = std "Net.Response" 2 in
-  let timeout = constant "Net.Timeout" in
-  let refused = unary "Net.Refused" in
-  function
-  | Response (code, body) when String.is_valid_utf_8 body ->
-      !ok (response [ Int (Int64.of_int code); Text body ])
-  | Response _ -> !err (refused (Text "body is not valid UTF-8"))
-  | Timeout -> !err timeout
-  | Refused reason -> !err (refused (Text reason))
-
-let net () =
-  let result = net_result () in
-  [ ("get", function1 (fun url -> result (http_get (text url)))) ]
-
 (* Int64.to_int drops the top bit, so a value out of range is capped
    first. *)
 let small n =
@@ -350,23 +324,6 @@ let deadline_millis value =
   match optional value with
   | Some duration -> max 0 (small (int (field duration "millis")))
   | None -> -1
-
-let fetch () =
-  let result = net_result () in
-  let bad_limit = unary "Fetch.BadLimit" in
-  let get_all limit deadline requests =
-    if int limit < 1L then !err (bad_limit limit)
-    else
-      let urls =
-        Array.of_list
-          (List.map (fun request -> text (field request "url")) (list requests))
-      in
-      let results =
-        http_get_all urls (small (int limit)) (deadline_millis deadline)
-      in
-      !ok (List (List.map result (Array.to_list results)))
-  in
-  [ ("get_all", function3 get_all) ]
 
 (* One child through runtime/process.c, the runner native programs use. *)
 type command = {
@@ -499,8 +456,6 @@ let process () =
 let handlers =
   [
     ("Console.Console", console);
-    ("Net.Net", net);
-    ("Fetch.Fetch", fetch);
     ("Blobs.Blobs", blobs);
     ("Process.Process", process);
     ("Stdin.Stdin", standard_input);

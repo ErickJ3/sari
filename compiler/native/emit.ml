@@ -312,10 +312,6 @@ let standard_tags =
     ("OK", "Prelude.Ok");
     ("ERR", "Prelude.Err");
     ("DURATION", "Clock.Duration");
-    ("REFUSED", "Net.Refused");
-    ("TIMEOUT", "Net.Timeout");
-    ("RESPONSE", "Net.Response");
-    ("BAD_LIMIT", "Fetch.BadLimit");
     ("MISSING", "Files.Missing");
     ("DENIED", "Files.Denied");
     ("FAILED", "Files.Failed");
@@ -452,7 +448,6 @@ let source plan (lowered : Lower.output) fns =
   List.iter (Buffer.add_string out) plan.header;
   Buffer.add_string out (Wrapper.definitions lowered.foreign);
   List.iter (Buffer.add_string out) plan.owner;
-  Buffer.add_string out plan.separator;
   body (program lowered fns)
     ~linkage:(fun _ -> "static ")
     out fns lowered.statics;

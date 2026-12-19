@@ -3,7 +3,6 @@
    wrappers must all free. */
 #include "count.h"
 #include "wrappers.c"
-#include "shapes.c"
 
 static V sr_test_bytes(const char *data, size_t len) {
   V bytes = sr_text_of(data, len);
@@ -98,6 +97,30 @@ static void sr_test_flat(int key) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 3 && !strcmp(argv[1], "batch")) {
+    V key = sr_mkint(atoi(argv[2]));
+    assert(sr_foreign_sr_host_batch(key, SR_NIL) == SR_NIL);
+    V urls = sr_cons(0, sr_text_of("a\0b", 3),
+                     sr_cons(0, sr_text_of("", 0),
+                             sr_cons(0, sr_text_of("z", 1), SR_NIL)));
+    for (int i = 0; i < 1000; i++) {
+      V batch = sr_foreign_sr_host_batch(key, urls);
+      V l = batch;
+      int index = 0;
+      for (V u = urls; u != SR_NIL; u = SR_F(u, 1)) {
+        V found = SR_F(l, 0);
+        assert(sr_tag(found) == 4);
+        V entry = SR_F(found, 0);
+        assert(sr_int(SR_F(entry, 0)) == index++);
+        assert(sr_text_order(SR_F(entry, 1), SR_F(u, 0)) == 0);
+        l = SR_F(l, 1);
+      }
+      assert(l == SR_NIL);
+      sr_drop(batch);
+    }
+    sr_drop(urls);
+    return 0;
+  }
   if (argc == 3 && !strcmp(argv[1], "flat")) {
     for (int i = 0; i < 1000; i++) sr_test_flat(atoi(argv[2]));
     assert(sr_foreign_sr_host_range(sr_mkint(0)) == SR_NIL);

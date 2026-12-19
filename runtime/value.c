@@ -38,8 +38,8 @@
      owner.c     io.c ... main.c            shared state and cold helpers;
                                             in exactly one unit
 
-   SR_DECL declares in runtime.h what owner.c, or net.c for Net and Fetch,
-   defines with SR_DEF. A program built as one unit defines SR_SINGLE_UNIT
+   SR_DECL declares in runtime.h what owner.c defines with SR_DEF.
+   A program built as one unit defines SR_SINGLE_UNIT
    and keeps all of it static, so that clang sees every helper as local. */
 #ifdef SR_SINGLE_UNIT
 #define SR_DECL static

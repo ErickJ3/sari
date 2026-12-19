@@ -1,0 +1,12 @@
+grow : Int -> Text -> Text
+grow n text = if n == 0 then text else grow (n - 1) (text ++ text)
+
+main : Net, Fetch, Console => List Text -> ()
+main _ =
+  url = "http://127.0.0.1:1/?" ++ grow 23 "a"
+  when Net.get url is
+    Err problem -> Console.print (Net.describe problem)
+    _ -> Console.print "unexpected response"
+  when Fetch.get_all 1 Nothing [Fetch.Request url] is
+    Ok [Err problem] -> Console.print (Net.describe problem)
+    _ -> Console.print "unexpected batch"

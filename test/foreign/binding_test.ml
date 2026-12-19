@@ -64,6 +64,27 @@ let () =
       grants
         "math.c trusted_pure sqrt : Float -> Float\n\
          math.c trusted_pure sqrt : Float -> Float");
+  expect
+    "foreign argument 1 of f has type List Text: this type cannot cross the C \
+     boundary"
+    (private_source {|foreign trusted_pure f : List Text -> Int = "sr_host_f"|});
+  let cases n =
+    let variants =
+      List.init n (Printf.sprintf "Case%d") |> String.concat " | "
+    in
+    private_source
+      (Printf.sprintf
+         {|type Outcome = %s
+foreign capability Raw
+  f : Int -> Outcome = "sr_host_f"
+|}
+         variants)
+  in
+  expect_all [] (cases 256);
+  expect
+    "foreign result of f has type Outcome: this type cannot cross the C \
+     boundary"
+    (cases 257);
   expect "signature of sqrt has no equations"
     (private_source "sqrt : Float -> Float");
   expect_schema_error "sqrt must have type Float -> Float" pure
@@ -165,7 +186,9 @@ foreign capability Raw
         (private_source
            (Printf.sprintf
               {|type Why = Gone | Code Int | Two Int Int | Nested (Maybe Int)
-type Fine = Absent | Other Text
+type Item =
+  body : Bytes
+type Fine = Absent | Other Text | Got Item
 foreign capability Raw
   f : %s = "sr_host_f"
 |}
@@ -207,10 +230,18 @@ foreign capability Raw
           "foreign result of f has type Result (Maybe Int) Fine: this type \
            cannot cross the C boundary";
         ] );
-      ( "Int -> Fine",
+      ("Int -> Fine", []);
+      ("List Text -> List Fine", []);
+      ("List Text -> List Item", []);
+      ( "Int -> List Why",
         [
-          "foreign result of f has type Fine: this type cannot cross the C \
+          "foreign result of f has type List Why: this type cannot cross the C \
            boundary";
+        ] );
+      ( "List Fine -> Int",
+        [
+          "foreign argument 1 of f has type List Fine: this type cannot cross \
+           the C boundary";
         ] );
       ( "Result Int Fine -> Int",
         [

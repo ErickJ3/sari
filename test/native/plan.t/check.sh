@@ -2,11 +2,15 @@ set -eu
 exec </dev/null
 export CC="sh cc.sh" optimization curl
 
+mkdir -p no-curl/curl
+echo '#error unexpected curl dependency' > no-curl/curl/curl.h
+
 check() {
   name=$1
   shift
   curl=
   case $name in net|fetch|forward|both) curl=-lcurl ;; esac
+  if [ -z "$curl" ]; then CC="sh cc.sh --no-curl"; else CC="sh cc.sh"; fi
   sari build --emit-c "$@" "$name.sari" -o one
   sari build --emit-c "$@" --jobs 2 "$name.sari" -o split
   cmp one.c split.c
@@ -17,7 +21,7 @@ check() {
 
   set -- one.c split.units/*.c split.units/runtime.h
   if [ -z "$curl" ]; then
-    if grep -E 'curl|sr_http_|sr_net_get|sr_fetch_get_all' "$@"; then exit 1; fi
+    if grep -E 'curl|sr_http_|sr_host_get\(|sr_host_get_all\(' "$@"; then exit 1; fi
   else
     test "$(sed -n '1p' one.c)" = '/* Uses libcurl for Net: link with -lcurl. */'
     test "$(grep -l 'curl/curl.h' split.units/*.[ch])" = split.units/owner.c

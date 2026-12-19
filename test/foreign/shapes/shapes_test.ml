@@ -38,7 +38,7 @@ let () =
       let constructor = "<host>.Shapes." ^ case in
       Hashtbl.replace constructors constructor
         { constructor; tag; arity; fields = [] })
-    [ ("Gone", 0); ("Code", 1); ("Note", 1); ("Blob", 1) ];
+    [ ("Gone", 0); ("Code", 1); ("Note", 1); ("Blob", 1); ("Found", 1) ];
   let outcome case arguments =
     match std ("<host>.Shapes." ^ case) (List.length arguments) arguments with
     | Data { name; tag; arguments; _ } -> (name, tag, arguments)
@@ -109,6 +109,43 @@ let () =
   | _ -> assert false);
   assert (blocks () = before);
   (match invoke "words" 5L with
+  | exception Out_of_memory -> ()
+  | _ -> assert false);
+  Gc.full_major ();
+  Gc.full_major ();
+  assert (blocks () = before)
+
+let () =
+  let constructor = "<host>.Shapes.Entry" in
+  Hashtbl.replace constructors constructor
+    { constructor; tag = 0; arity = 2; fields = [] };
+  let before = blocks () in
+  let batch key texts = call "batch" [ Int key; List texts ] in
+  assert (batch 0L [] = List []);
+  let texts = [ Text "a\000b"; Text ""; Text "é" ] in
+  for _ = 1 to 1000 do
+    match batch 0L texts with
+    | List items ->
+        List.iteri
+          (fun i -> function
+            | Data
+                {
+                  tag = 4;
+                  arguments = [ Data { arguments = [ Int index; text ]; _ } ];
+                  _;
+                } ->
+                assert (index = Int64.of_int i && text = List.nth texts i)
+            | _ -> assert false)
+          items;
+        assert (List.length items = 3)
+    | _ -> assert false
+  done;
+  (match batch 1L texts with exception Failure _ -> () | _ -> assert false);
+  (match batch 2L texts with
+  | exception Out_of_memory -> ()
+  | _ -> assert false);
+  assert (blocks () = before);
+  (match batch 5L texts with
   | exception Out_of_memory -> ()
   | _ -> assert false);
   Gc.full_major ();

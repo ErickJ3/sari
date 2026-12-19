@@ -1,8 +1,6 @@
 open Ast
 open Printf
 
-(* A [Sum] is a type of the provider itself, each case with at most one
-   field of a scalar, text or bytes; [name] is its id. *)
 type shape =
   | Int
   | Float
@@ -95,12 +93,8 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
     then Some (Product { name; fields = flat_fields })
     else None
   in
-  let output = function
-    | Types.App (Con "Prelude.List", item) ->
-        Option.map (fun shape -> Vector shape) (element item)
-    | Tuple items ->
-        product None (List.mapi (fun i t -> ("f" ^ string_of_int i, t)) items)
-    | Con name
+  let record = function
+    | Types.Con name
       when env.module_.origin = Private
            && Globals.module_of name = env.module_.name -> (
         match Hashtbl.find_opt types name with
@@ -108,7 +102,10 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
             product (Some name)
               (List.map (fun (field, t) -> ("f_" ^ field, t)) fields)
         | _ -> None)
-    | type_ -> flat type_
+    | _ -> None
+  in
+  let payload type_ =
+    match record type_ with Some _ as shape -> shape | None -> element type_
   in
   let private_sum = function
     | Types.Con name
@@ -118,7 +115,7 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
         | Some { parameters = []; definition = Sum variants; _ } ->
             let field = function
               | [] -> Some None
-              | [ type_ ] -> Option.map Option.some (element type_)
+              | [ type_ ] -> Option.map Option.some (payload type_)
               | _ -> None
             in
             let cases =
@@ -127,11 +124,32 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
                   Option.map (fun field -> (case, field)) (field fields))
                 variants
             in
-            if List.length cases = List.length variants then
-              Some (Sum { name; cases })
+            if
+              List.length cases <= 256
+              && List.length cases = List.length variants
+            then Some (Sum { name; cases })
             else None
         | _ -> None)
     | _ -> None
+  in
+  let output = function
+    | Types.App (Con "Prelude.List", item) ->
+        let shape =
+          match private_sum item with
+          | Some _ as sum -> sum
+          | None -> payload item
+        in
+        Option.map (fun shape -> Vector shape) shape
+    | Tuple items ->
+        product None (List.mapi (fun i t -> ("f" ^ string_of_int i, t)) items)
+    | Con "()" -> Some Unit
+    | type_ -> payload type_
+  in
+  let input = function
+    | Types.App (Con "Prelude.List", Con "Prelude.Text")
+      when trust <> Trusted_pure ->
+        Some (Vector Text)
+    | type_ -> flat type_
   in
   let shape position span type_ =
     let invalid other =
@@ -145,7 +163,7 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
            (Types.show other) reason)
     in
     let result = position = "result" in
-    match ((if result then output else flat) type_, type_) with
+    match ((if result then output else input) type_, type_) with
     | Some shape, _ -> shape
     | None, App (App (Con "Prelude.Result", ok), error) when result -> (
         match (output ok, private_sum error) with
@@ -155,6 +173,8 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
         match flat inner with
         | Some ((Int | Text | Bytes) as inner) -> Maybe inner
         | _ -> invalid type_)
+    | None, other when result -> (
+        match private_sum other with Some sum -> sum | None -> invalid other)
     | None, other -> invalid other
   in
   let rec split index (source : type_) type_ =

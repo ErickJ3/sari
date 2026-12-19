@@ -1,10 +1,16 @@
+type Entry =
+  index : Int
+  text : Text
+
 type Outcome
   = Gone
   | Code Int
   | Note Text
   | Blob Bytes
+  | Found Entry
 
 foreign capability ShapesIO
+  batch : Int -> List Text -> List Outcome = "sr_host_batch"
   join : Text -> Bytes -> Bytes = "sr_host_join"
   find : Bytes -> Maybe Text = "sr_host_find"
   fetch : Bytes -> Result Text Outcome = "sr_host_fetch"

@@ -13,6 +13,9 @@ env.c <host>.Env.EnvIO sr_host_getenv : Text -> Maybe Bytes
 files.c <host>.Files.FileIO sr_host_read_file : Text -> Result Bytes Failure
 files.c <host>.Files.FileIO sr_host_write_file : Text -> Text -> Result () Failure
 
+http.c <host>.Http.NetIO sr_host_get : Text -> Outcome
+http.c <host>.Http.FetchIO sr_host_get_all : Int -> Int -> List Text -> List Outcome
+
 math.c trusted_pure sqrt : Float -> Float
 math.c trusted_pure sr_host_ceil : Float -> Maybe Int
 math.c trusted_pure sr_host_fixed : Int -> Float -> Text

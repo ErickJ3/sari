@@ -80,9 +80,9 @@ A program whose main uses Net links libcurl. The curl adapter goes into
 owner.c with the rest of the runtime, and the units only call it.
 
   $ sari build --jobs 4 --emit-c net.sari -o net
-  $ grep -l '^SR_DEF V sr_net_get(V url) {' net.units/*.c
+  $ grep -l '^SR_HOST sr_http_outcome sr_host_get(sr_in_text url) {' net.units/*.c
   net.units/owner.c
-  $ grep -l 'sr_net_get' net.units/unit*.c | wc -l | tr -d ' '
+  $ grep -l 'sr_foreign_sr_host_get' net.units/unit*.c | wc -l | tr -d ' '
   1
   $ ./net
   Refused connection refused

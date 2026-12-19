@@ -15,14 +15,7 @@
 #else
 #define SR_CONFIG_POOL 0
 #endif
-#ifdef SR_NET
-#define SR_CONFIG_NET 1
-#else
-#define SR_CONFIG_NET 0
-#endif
-#define SR_CONFIG_SYMBOL                                                       \
-  SR_JOIN(SR_JOIN(SR_JOIN(SR_CONFIG, SR_CONFIG_DEBUG), SR_CONFIG_POOL),        \
-          SR_CONFIG_NET)
+#define SR_CONFIG_SYMBOL SR_JOIN(SR_JOIN(SR_CONFIG, SR_CONFIG_DEBUG), SR_CONFIG_POOL)
 extern const char SR_CONFIG_SYMBOL;
 __attribute__((used)) static const char *const sr_config_check =
     &SR_CONFIG_SYMBOL;
