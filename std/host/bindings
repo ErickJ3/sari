@@ -24,6 +24,8 @@ math.c trusted_pure sr_host_floor : Float -> Maybe Int
 math.c trusted_pure sr_host_is_nan : Float -> Bool
 math.c trusted_pure sr_host_round : Float -> Maybe Int
 
+process.c <host>.Process.ProcessIO sr_host_run_process : Command -> Result Finished Failure
+
 time.c <host>.Time.TimeIO sr_host_monotonic_ms : () -> Int
 time.c <host>.Time.TimeIO sr_host_sleep_ms : Int -> ()
 time.c <host>.Time.TimeIO sr_host_wall_ms : () -> Int

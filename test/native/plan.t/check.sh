@@ -28,9 +28,9 @@ check() {
   fi
   case $name in
     process|callback|both)
-      test "$(grep -l 'sr_process_run(' split.units/*.[ch])" = split.units/owner.c ;;
+      test "$(grep -l 'wait4(' split.units/*.[ch])" = split.units/owner.c ;;
     *)
-      if grep -E 'sr_process_|sr_span_of|wait4' "$@"; then exit 1; fi ;;
+      if grep -E 'sr_process_|sr_host_run_process|wait4' "$@"; then exit 1; fi ;;
   esac
   cc -std=c11 -O0 -w split.units/*.c -o low -lm -pthread $curl
   ./low > actual

@@ -459,6 +459,16 @@ let native_adapters adapters ~raw =
     adapters
   |> List.sort_uniq String.compare
 
+(* The interpreter's sr_abort, which an adapter calls on a defect, as in a
+   native program. An adapter runs without the OCaml runtime lock, so it
+   cannot raise an exception. *)
+let interp_abort =
+  {|static __attribute__((noreturn, unused)) void sr_abort(const char *message) {
+  fputs(message, stderr);
+  exit(2);
+}
+|}
+
 let stub_name binding = "sari_foreign_" ^ binding.symbol
 
 (* An OCaml allocation failure ends the run, so the buffer needs no cleanup
@@ -913,8 +923,10 @@ let interp_stubs bindings =
        "#include <caml/mlvalues.h>\n";
        "#include <caml/signals.h>\n";
        "#include <stdlib.h>\n";
+       "#include <stdio.h>\n";
        "#include <string.h>\n";
        abi;
+       interp_abort;
        types bindings;
      ]
     @ List.map (Printf.sprintf "#include \"%s\"\n") adapters
