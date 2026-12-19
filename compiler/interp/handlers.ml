@@ -1,7 +1,7 @@
 open Value
 open Primitives
 
-(* What [Files.read] and [Files.write] return on failure. *)
+(* What [Blobs] and [Dirs] operations return on failure. *)
 type file_problems = { system : Unix.error -> value; failed : string -> value }
 
 (* A path with a zero byte names no file. runtime/handlers.c rejects it before
@@ -21,19 +21,6 @@ let open_file path =
     Unix.close descriptor;
     raise (Unix.Unix_error (Unix.EISDIR, "read", path)));
   descriptor
-
-let read_file problems path =
-  match
-    let descriptor = open_file path in
-    let channel = Unix.in_channel_of_descr descriptor in
-    Fun.protect
-      ~finally:(fun () -> close_in_noerr channel)
-      (fun () -> In_channel.input_all channel)
-  with
-  | contents when String.is_valid_utf_8 contents -> !ok (Text contents)
-  | _ -> !err (problems.failed "not valid UTF-8")
-  | exception Unix.Unix_error (error, _, _) -> !err (problems.system error)
-  | exception Sys_error reason -> !err (problems.failed reason)
 
 let write_file problems path contents =
   match
@@ -67,15 +54,6 @@ let file_problems () =
     | error -> failed (Unix.error_message error)
   in
   { system; failed }
-
-let files () =
-  let problems = file_problems () in
-  [
-    ("read", function1 (fun path -> read_file problems (text path)));
-    ( "write",
-      function2 (fun path contents ->
-          write_file problems (text path) (text contents)) );
-  ]
 
 let with_file path f =
   let descriptor = open_file path in
@@ -605,7 +583,6 @@ let handlers =
     ("Console.Console", console);
     ("Net.Net", net);
     ("Fetch.Fetch", fetch);
-    ("Files.Files", files);
     ("Dirs.Dirs", dirs);
     ("Blobs.Blobs", blobs);
     ("Process.Process", process);

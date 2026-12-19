@@ -10,7 +10,7 @@ let boxed binding = "sr_foreign_" ^ binding.symbol
 let scalar = function
   | Int -> Some Ir.Int64
   | Float -> Some Ir.Double
-  | Bool | Unit | Text | Bytes | Maybe _ -> None
+  | Bool | Unit | Text | Bytes | Maybe _ | Result _ | Sum _ -> None
 
 let direct binding =
   scalar binding.result <> None
@@ -50,7 +50,7 @@ let helper binding =
                     (size_t)sr_txt(a%d)->len}"
                    (Foreign.c_argument shape) i i;
                ]
-           | Maybe _ -> [ Foreign.c_argument shape ])
+           | Maybe _ | Result _ | Sum _ -> [ Foreign.c_argument shape ])
          binding.arguments)
   in
   let call =
@@ -69,7 +69,9 @@ let helper binding =
     | Maybe Int -> "sr_foreign_maybe_int(" ^ call ^ ")"
     | Maybe Text -> "sr_foreign_maybe_text(" ^ call ^ ")"
     | Maybe Bytes -> "sr_foreign_maybe_bytes(" ^ call ^ ")"
-    | Maybe _ as shape -> Foreign.c_type shape)
+    | Result _ as shape ->
+        Printf.sprintf "sr_foreign_%s(%s)" (Foreign.c_name shape) call
+    | (Maybe _ | Sum _) as shape -> Foreign.c_type shape)
 
 let wrapper binding =
   let arguments =
@@ -141,12 +143,91 @@ let conversions =
     );
   ]
 
+(* A sum's Sari value has the tag of its case's position in the type, as
+   the C tag does. A result checks its composite, builds the value, and
+   disposes of the composite on every path before it returns or aborts. *)
+let composites bindings =
+  let payload source = function
+    | Int -> Printf.sprintf "sr_mkint(%s)" source
+    | Float -> Printf.sprintf "%s(%s)" (Unbox.boxer Ir.Double) source
+    | Bool -> Printf.sprintf "SR_BOOL(%s)" source
+    | Unit -> "SR_UNIT"
+    | Text ->
+        Printf.sprintf "sr_text_of(%s.len ? %s.data : \"\", %s.len)" source
+          source source
+    | Bytes -> Printf.sprintf "sr_foreign_copy_bytes(%s)" source
+    | Sum _ as sum ->
+        Printf.sprintf "sr_foreign_build_%s(&%s)" (Foreign.c_name sum) source
+    | shape -> invalid_arg ("Wrapper.composites: " ^ show_shape shape)
+  in
+  let build = function
+    | Sum { cases; _ } as sum ->
+        Printf.sprintf
+          "static V sr_foreign_build_%s(const %s *v) {\n\
+          \  switch (v->tag) {\n\
+           %s  default: return SR_UNIT;\n\
+          \  }\n\
+           }\n"
+          (Foreign.c_name sum) (Foreign.c_name sum)
+          (String.concat ""
+             (List.mapi
+                (fun index (case, field) ->
+                  Printf.sprintf "  case %s: return %s;\n"
+                    (Foreign.case_tag sum case)
+                    (match field with
+                    | None -> Printf.sprintf "SR_ENUM(%d)" index
+                    | Some shape ->
+                        Printf.sprintf "sr_unary(%d, %s)" index
+                          (payload ("v->" ^ Foreign.case_field case) shape)))
+                cases))
+    | Result (ok, error) as result ->
+        let name = Foreign.c_name result in
+        Printf.sprintf
+          "static V sr_foreign_%s(%s r) {\n\
+          \  int defect = %s_check(&r);\n\
+          \  V v = defect ? SR_UNIT\n\
+          \        : r.tag == SR_FOREIGN_OK ? sr_unary(SR_TAG_OK, %s)\n\
+          \        : sr_unary(SR_TAG_ERR, %s);\n\
+          \  %s_dispose(&r);\n\
+          \  if (defect) sr_foreign_defect(defect);\n\
+          \  return v;\n\
+           }\n"
+          name name name (payload "r.ok" ok) (payload "r.err" error) name
+    | _ -> ""
+  in
+  match Foreign.composites bindings with
+  | [] -> []
+  | shapes ->
+      {|static int sr_foreign_check_text(sr_owned_text t) {
+  if (t.len && !t.data) return SR_FOREIGN_NO_MEMORY;
+  return sr_valid_utf8((const unsigned char *)(t.len ? t.data : ""), t.len)
+             ? 0
+             : SR_FOREIGN_BAD_TEXT;
+}
+static int sr_foreign_check_bytes(sr_owned_bytes b) {
+  return b.len && !b.data ? SR_FOREIGN_NO_MEMORY : 0;
+}
+static V sr_foreign_copy_bytes(sr_owned_bytes b) {
+  V bytes = sr_text_of(b.len ? (const char *)b.data : "", b.len);
+  ((sr_header *)bytes)->tag = SR_BYTES;
+  return bytes;
+}
+static void sr_foreign_defect(int defect) {
+  if (defect == SR_FOREIGN_NO_MEMORY) sr_abort("sari: out of memory\n");
+  if (defect == SR_FOREIGN_BAD_TEXT)
+    sr_abort("sari: a foreign function returned invalid UTF-8\n");
+  sr_abort("sari: a foreign function returned an invalid tag\n");
+}
+|}
+      :: Foreign.checks bindings :: List.map build shapes
+
 let definitions bindings =
   let bindings = Foreign.distinct bindings in
   String.concat ""
     (Foreign.prototypes bindings
      :: Foreign.used_conversions conversions
           (List.map (fun binding -> binding.result) bindings)
+    @ composites bindings
     @ List.map
         (fun binding ->
           (if direct binding then "" else helper binding) ^ wrapper binding)

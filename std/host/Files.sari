@@ -1,0 +1,30 @@
+-- Why the adapter could not read or write a file: its errno, with the
+-- message of any other.
+type Failure
+  = Absent
+  | Forbidden
+  | Directory
+  | Other Text
+
+foreign capability FileIO
+  read : Text -> Result Bytes Failure = "sr_host_read_file"
+  write : Text -> Text -> Result () Failure = "sr_host_write_file"
+
+files : FileIO => () -> Files
+files () =
+  Files where
+    read path = decoded (FileIO.read path)
+    write path text = Result.map_error problem (FileIO.write path text)
+
+problem : Failure -> Files.Problem
+problem Absent = Files.Missing
+problem Forbidden = Files.Denied
+problem Directory = Files.Failed "is a directory"
+problem (Other reason) = Files.Failed reason
+
+decoded : Result Bytes Failure -> Result Text Files.Problem
+decoded (Ok bytes) =
+  when Bytes.to_text bytes is
+    Ok text -> Ok text
+    Err _ -> Err (Files.Failed "not valid UTF-8")
+decoded (Err failure) = Err (problem failure)

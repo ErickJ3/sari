@@ -1,3 +1,4 @@
+shapes.c <host>.Shapes.ShapesIO sr_host_fetch : Bytes -> Result Text Outcome
 shapes.c <host>.Shapes.ShapesIO sr_host_find : Bytes -> Maybe Text
 shapes.c <host>.Shapes.ShapesIO sr_host_join : Text -> Bytes -> Bytes
 shapes.c trusted_pure sr_host_zeros : Text -> Bytes -> Int

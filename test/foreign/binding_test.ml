@@ -139,6 +139,53 @@ foreign capability FileIO
   x : Int
 foreign capability Raw
   f : Point -> Int = "sr_host_f"|});
+  (* A Result crosses as a result only, of a flat Ok and of a sum of the
+     provider whose cases hold at most one flat field. *)
+  List.iter
+    (fun (type_, error) ->
+      expect_all error
+        (private_source
+           (Printf.sprintf
+              {|type Why = Gone | Code Int | Two Int Int | Nested (Maybe Int)
+type Fine = Absent | Other Text
+foreign capability Raw
+  f : %s = "sr_host_f"
+|}
+              type_)))
+    [
+      ("Int -> Result Bytes Fine", []);
+      ("Int -> Result () Fine", []);
+      ( "Int -> Result Int Why",
+        [
+          "foreign result of f has type Result Int Why: this type cannot cross \
+           the C boundary";
+        ] );
+      ( "Int -> Result Int Text",
+        [
+          "foreign result of f has type Result Int Text: this type cannot \
+           cross the C boundary";
+        ] );
+      ( "Int -> Result Int Files.Problem",
+        [
+          "foreign result of f has type Result Int Problem: this type cannot \
+           cross the C boundary";
+        ] );
+      ( "Int -> Result (Maybe Int) Fine",
+        [
+          "foreign result of f has type Result (Maybe Int) Fine: this type \
+           cannot cross the C boundary";
+        ] );
+      ( "Int -> Fine",
+        [
+          "foreign result of f has type Fine: this type cannot cross the C \
+           boundary";
+        ] );
+      ( "Result Int Fine -> Int",
+        [
+          "foreign argument 1 of f has type Result Int Fine: this type cannot \
+           cross the C boundary";
+        ] );
+    ];
   expect
     "foreign argument 1 of f has type Raw: this type cannot cross the C \
      boundary"

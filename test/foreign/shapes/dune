@@ -25,13 +25,17 @@
   shapes_table.ml
   (run %{exe:generate.exe} table)))
 
+(copy_files %{project_root}/test/native/owned.t/count.h)
+
 (test
  (name shapes_test)
  (modules shapes_test shapes_table)
  (foreign_stubs
   (language c)
   (names stubs)
-  (extra_deps shapes.c))
+  (flags
+   (:standard -DSR_TEST_SILENT -include count.h))
+  (extra_deps shapes.c count.h))
  (libraries interp))
 
 (rule
