@@ -1,5 +1,6 @@
-/* Counts the blocks taken from malloc and not yet freed, reported at exit,
-   and fails every allocation of FAIL_SIZE bytes. */
+/* Counts the blocks taken from malloc and not yet freed, reported at exit
+   unless SR_TEST_SILENT is defined, and fails every allocation of
+   FAIL_SIZE bytes. */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -11,6 +12,9 @@ static void sr_test_report(void) {
 
 static void *sr_test_malloc(size_t size) {
   static int started;
+#ifdef SR_TEST_SILENT
+  started = 1;
+#endif
   if (!started) {
     started = 1;
     atexit(sr_test_report);

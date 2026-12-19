@@ -5,6 +5,9 @@
 # line here, a line with no declaration, or a declaration of another type.
 env.c <host>.Env.EnvIO sr_host_getenv : Text -> Maybe Bytes
 
+files.c <host>.Files.FileIO sr_host_read_file : Text -> Result Bytes Failure
+files.c <host>.Files.FileIO sr_host_write_file : Text -> Text -> Result () Failure
+
 math.c trusted_pure sqrt : Float -> Float
 math.c trusted_pure sr_host_ceil : Float -> Maybe Int
 math.c trusted_pure sr_host_fixed : Int -> Float -> Text

@@ -23,10 +23,17 @@ let create ~debug ~main =
           (List.assoc_opt capability Host.entries))
       handlers
   in
+  let files = Foreign.native_adapters Host.adapters ~raw in
   let adapters =
-    List.map
-      (fun file -> List.assoc file Runtime_source.host)
-      (Foreign.native_adapters Host.adapters ~raw)
+    List.map (fun file -> List.assoc file Runtime_source.host) files
+  in
+  let types =
+    List.concat_map (fun file -> List.assoc file Host.types) files
+    |> List.fold_left
+         (fun kept (name, code) ->
+           if List.mem_assoc name kept then kept else kept @ [ (name, code) ])
+         []
+    |> List.map snd
   in
   let select enabled pieces = if enabled then pieces else [] in
   let curl = "-lcurl" in
@@ -44,7 +51,7 @@ let create ~debug ~main =
   let open Runtime_source in
   let header =
     [ value_c; memory_c; call_c; int_c; float_c; Foreign.abi ]
-    @ adapters @ [ equal_c; primitives_h ]
+    @ types @ adapters @ [ equal_c; primitives_h ]
     @ select process [ process_handler_h ]
     @ [ stdin_h; "\n" ]
     @ select http [ net_h; "\n" ]

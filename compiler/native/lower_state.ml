@@ -117,8 +117,6 @@ let handlers =
     ("Console.Console", [ ("print", ("sr_console_print", 1)) ]);
     ("Net.Net", [ ("get", ("sr_net_get", 1)) ]);
     ("Fetch.Fetch", [ ("get_all", ("sr_fetch_get_all", 3)) ]);
-    ( "Files.Files",
-      [ ("read", ("sr_files_read", 1)); ("write", ("sr_files_write", 2)) ] );
     ( "Dirs.Dirs",
       [
         ("current", ("sr_dirs_current", 1));
@@ -129,7 +127,7 @@ let handlers =
     ( "Blobs.Blobs",
       [
         ("read", ("sr_blobs_read", 1));
-        ("write", ("sr_files_write", 2));
+        ("write", ("sr_blobs_write", 2));
         ("fold", ("sr_blobs_fold", 4));
         ("replace", ("sr_blobs_replace", 2));
       ] );

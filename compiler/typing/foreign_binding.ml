@@ -1,7 +1,19 @@
 open Ast
 open Printf
 
-type shape = Int | Float | Bool | Unit | Text | Bytes | Maybe of shape
+(* A [Sum] is a type of the provider itself, each case with at most one
+   field of a scalar, text or bytes; [name] is its id. *)
+type shape =
+  | Int
+  | Float
+  | Bool
+  | Unit
+  | Text
+  | Bytes
+  | Maybe of shape
+  | Result of shape * shape
+  | Sum of { name : string; cases : (string * shape option) list }
+
 type trust = Trusted_pure | Operation of string
 
 type t = {
@@ -20,6 +32,8 @@ let rec show_shape = function
   | Text -> "Text"
   | Bytes -> "Bytes"
   | Maybe shape -> "Maybe " ^ show_shape shape
+  | Result (ok, error) -> "Result " ^ show_shape ok ^ " " ^ show_shape error
+  | Sum { name; _ } -> Types.short name
 
 let show_shapes (arguments, result) =
   String.concat " -> " (List.map show_shape (arguments @ [ result ]))
@@ -32,35 +46,68 @@ let rec contains_error type_ =
   | Tuple types -> List.exists contains_error types
   | Var _ | Con _ | Rigid _ -> false
 
-let check env trust (signature : signature) (symbol : name) type_ =
+let check ~(types : (string, Globals.data) Hashtbl.t) env trust
+    (signature : signature) (symbol : name) type_ =
   let name = signature.value.subject.value in
   let exception Invalid in
   let reject span message =
     Resolve.report env span message;
     raise Invalid
   in
-  let shape position span = function
-    | Types.Con "Prelude.Int" -> Int
-    | Con "Prelude.Float" -> Float
-    | Con "Prelude.Bool" -> Bool
-    | Con "Prelude.Text" -> Text
-    | Con "Bytes.Bytes" -> Bytes
-    | Con "()" -> Unit
-    | App (Con "Prelude.Maybe", Con "Prelude.Int") when position = "result" ->
-        Maybe Int
-    | App (Con "Prelude.Maybe", Con "Prelude.Text") when position = "result" ->
-        Maybe Text
-    | App (Con "Prelude.Maybe", Con "Bytes.Bytes") when position = "result" ->
-        Maybe Bytes
-    | other ->
-        let reason =
-          match other with
-          | Arrow _ -> "functions cannot cross the C boundary"
-          | _ -> "this type cannot cross the C boundary"
-        in
-        reject span
-          (sprintf "foreign %s of %s has type %s: %s" position name
-             (Types.show other) reason)
+  let flat = function
+    | Types.Con "Prelude.Int" -> Some Int
+    | Con "Prelude.Float" -> Some Float
+    | Con "Prelude.Bool" -> Some Bool
+    | Con "Prelude.Text" -> Some Text
+    | Con "Bytes.Bytes" -> Some Bytes
+    | Con "()" -> Some Unit
+    | _ -> None
+  in
+  let private_sum = function
+    | Types.Con name when Globals.module_of name = env.module_.name -> (
+        match Hashtbl.find_opt types name with
+        | Some { parameters = []; definition = Sum variants; _ } ->
+            let field = function
+              | [] -> Some None
+              | [ type_ ] when flat type_ <> Some Unit ->
+                  Option.map Option.some (flat type_)
+              | _ -> None
+            in
+            let cases =
+              List.filter_map
+                (fun (case, fields) ->
+                  Option.map (fun field -> (case, field)) (field fields))
+                variants
+            in
+            if List.length cases = List.length variants then
+              Some (Sum { name; cases })
+            else None
+        | _ -> None)
+    | _ -> None
+  in
+  let shape position span type_ =
+    let invalid other =
+      let reason =
+        match other with
+        | Types.Arrow _ -> "functions cannot cross the C boundary"
+        | _ -> "this type cannot cross the C boundary"
+      in
+      reject span
+        (sprintf "foreign %s of %s has type %s: %s" position name
+           (Types.show other) reason)
+    in
+    let result = position = "result" in
+    match (flat type_, type_) with
+    | Some shape, _ -> shape
+    | None, App (App (Con "Prelude.Result", ok), error) when result -> (
+        match (flat ok, private_sum error) with
+        | Some ok, Some error -> Result (ok, error)
+        | _ -> invalid type_)
+    | None, App (Con "Prelude.Maybe", inner) when result -> (
+        match flat inner with
+        | Some ((Int | Text | Bytes) as inner) -> Maybe inner
+        | _ -> invalid type_)
+    | None, other -> invalid other
   in
   let rec split index (source : type_) type_ =
     match (source.value, type_) with

@@ -80,3 +80,69 @@ The interpreter gives the same sizes.
   SARI_BAD: 0
   SARI_SET=x: 0
   zero byte: 0
+
+Files.read and Files.write copy the path into a C string, and the adapter
+returns the file in a buffer, or a failure with a copied errno message,
+inside a Result. A thousand reads and writes of a file, a file that is not
+UTF-8, a missing file, a directory and a file without permissions leave as
+many blocks as one of each does. Writing PATH/out fails with Not a
+directory for a file and succeeds in the directory.
+
+  $ printf 'abcd' > text.txt && printf 'a\377' > bad.txt && mkdir folder
+  $ printf 's' > locked.txt && chmod 000 locked.txt
+  $ CC="cc -include $PWD/count.h" sari build files.sari -o files
+  $ ./files 1 text.txt bad.txt missing.txt folder locked.txt
+  text.txt: 19
+  bad.txt: 30
+  missing.txt: 14
+  folder: 15
+  locked.txt: 21
+  blocks: 9
+  $ ./files 1000 text.txt bad.txt missing.txt folder locked.txt
+  text.txt: 19000
+  bad.txt: 30000
+  missing.txt: 14000
+  folder: 15000
+  locked.txt: 21000
+  blocks: 9
+
+The adapter cannot copy the path text.txt (9 bytes) or text.txt/out (13
+bytes), the contents abcd (a buffer of 5 bytes) or the message Not a
+directory (15 bytes): the run aborts like any other allocation failure.
+
+  $ FAIL_SIZE=9 ./files 1 text.txt
+  sari: out of memory
+  blocks: 5
+  [2]
+  $ FAIL_SIZE=13 ./files 1 text.txt
+  sari: out of memory
+  blocks: 7
+  [2]
+  $ FAIL_SIZE=5 ./files 1 text.txt
+  sari: out of memory
+  blocks: 5
+  [2]
+  $ FAIL_SIZE=15 ./files 1 text.txt
+  sari: out of memory
+  blocks: 7
+  [2]
+
+The interpreter gives the same sizes.
+
+  $ sari run files.sari 1000 text.txt bad.txt missing.txt folder locked.txt
+  text.txt: 19000
+  bad.txt: 30000
+  missing.txt: 14000
+  folder: 15000
+  locked.txt: 21000
+
+Only a program whose main names Files carries the adapter and its result
+types.
+
+  $ sari build --emit-c files.sari -o files > /dev/null
+  $ grep -c 'sr_files_failure;\|sr_host_read_file(sr_in_text' files.c
+  3
+  $ sari build --emit-c env.sari -o env > /dev/null
+  $ grep -c 'sr_files_failure\|sr_host_read_file' env.c
+  0
+  [1]

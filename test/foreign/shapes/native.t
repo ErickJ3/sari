@@ -31,3 +31,41 @@ that cannot allocate took no buffer, and the run aborts.
   $ ./shapes_test oom
   sari: out of memory
   [2]
+
+A Result of Text or of a private sum, Outcome, whose cases hold nothing, an
+Int, a Text and a Bytes. The adapter returns a struct with a field for each
+case; the wrapper converts the case its tag names and frees every buffer in
+the struct.
+
+  $ ./shapes_test fetch ok gone code note blob
+  fetch ok: Ok "fine"
+  fetch gone: Err Gone
+  fetch code: Err Code -9223372036854775808
+  fetch note: Err Note text "why"
+  fetch blob: Err Blob bytes "a\xff"
+  blocks: 0
+
+Text that is not valid UTF-8, in the Ok or in a case, and a tag that is not
+one of the result's or of the sum's, are defects: the run aborts after
+freeing every buffer, including those of the cases the tag does not name.
+A buffer that could not be allocated aborts as any allocation failure does.
+
+  $ ./shapes_test fetch bad
+  sari: a foreign function returned invalid UTF-8
+  blocks: 0
+  [2]
+  $ ./shapes_test fetch badnote
+  sari: a foreign function returned invalid UTF-8
+  blocks: 0
+  [2]
+  $ ./shapes_test fetch tag
+  sari: a foreign function returned an invalid tag
+  blocks: 0
+  [2]
+  $ ./shapes_test fetch case
+  sari: a foreign function returned an invalid tag
+  blocks: 0
+  [2]
+  $ ./shapes_test fetch oom
+  sari: out of memory
+  [2]

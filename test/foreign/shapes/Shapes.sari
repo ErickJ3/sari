@@ -1,5 +1,12 @@
+type Outcome
+  = Gone
+  | Code Int
+  | Note Text
+  | Blob Bytes
+
 foreign capability ShapesIO
   join : Text -> Bytes -> Bytes = "sr_host_join"
   find : Bytes -> Maybe Text = "sr_host_find"
+  fetch : Bytes -> Result Text Outcome = "sr_host_fetch"
 
 foreign trusted_pure zeros : Text -> Bytes -> Int = "sr_host_zeros"

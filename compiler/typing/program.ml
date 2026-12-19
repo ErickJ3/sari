@@ -153,7 +153,7 @@ let check_module g requirements (env : Resolve.env) : Typed.module_ =
     if env.module_.origin <> User then
       Option.iter
         (fun item -> foreign := item :: !foreign)
-        (Foreign_binding.check env trust signature symbol type_)
+        (Foreign_binding.check ~types:g.types env trust signature symbol type_)
   in
   let names = ref [] in
   let checked g env context check = checked names g env context check in

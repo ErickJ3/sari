@@ -17,6 +17,10 @@ shown problem =
     Files.Denied -> "Denied"
     Files.Failed reason -> "Failed {reason}"
 
+-- A path with a zero byte names no file, and no prefix of it is created.
+nul : Text
+nul = "nul" ++ Maybe.with_default "" (Text.from_scalar 0) ++ ".txt"
+
 main : Files, Console => List Text -> ()
 main _ =
   path = "conformance-files.txt"
@@ -33,3 +37,6 @@ main _ =
   Console.print (describe (Files.read "binary.txt"))
   Console.print (describe (Files.read "binary.txt/inner"))
   Console.print (written (Files.write "binary.txt/inner" "x"))
+  Console.print (describe (Files.read nul))
+  Console.print (written (Files.write nul "x"))
+  Console.print (describe (Files.read "nul"))

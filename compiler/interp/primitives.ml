@@ -157,7 +157,7 @@ let first_invalid_utf_8 s =
         from (index + Uchar.utf_decode_length decoded)
       else Some index
   in
-  from 0
+  if String.is_valid_utf_8 s then None else from 0
 
 let bytes_of_list values =
   if List.for_all (fun n -> n >= 0L && n <= 255L) values then

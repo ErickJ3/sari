@@ -2,8 +2,8 @@
    built program. count.h counts only the adapters' buffers, which the
    wrappers must all free. */
 #include "count.h"
-#include "shapes.c"
 #include "wrappers.c"
+#include "shapes.c"
 
 static V sr_test_bytes(const char *data, size_t len) {
   V bytes = sr_text_of(data, len);
@@ -31,12 +31,51 @@ static void sr_test_print(const char *label, V value) {
   fflush(stdout);
 }
 
+static void sr_test_text(V value) {
+  putchar('"');
+  for (int64_t i = 0; i < sr_txt(value)->len; i++) {
+    unsigned char c = (unsigned char)sr_txt(value)->bytes[i];
+    if (c >= 32 && c < 127) putchar(c);
+    else printf("\\x%02x", c);
+  }
+  putchar('"');
+}
+
+/* Ok text, or Err with an Outcome: Gone, Code Int, Note Text, Blob Bytes. */
+static void sr_test_fetch(const char *key) {
+  V k = sr_test_bytes(key, strlen(key));
+  V result = sr_foreign_sr_host_fetch(k);
+  sr_drop(k);
+  printf("fetch %s: ", key);
+  if (sr_tag(result) == SR_TAG_OK) {
+    printf("Ok ");
+    sr_test_text(SR_F(result, 0));
+  } else {
+    V outcome = SR_F(result, 0);
+    printf("Err ");
+    if (outcome == SR_ENUM(0)) printf("Gone");
+    else if (sr_tag(outcome) == 1)
+      printf("Code %lld", (long long)sr_int(SR_F(outcome, 0)));
+    else {
+      printf(sr_tag(outcome) == 2 ? "Note text " : "Blob bytes ");
+      sr_test_text(SR_F(outcome, 0));
+    }
+  }
+  putchar('\n');
+  fflush(stdout);
+  sr_drop(result);
+}
+
 static void sr_test_call(const char *label, V result) {
   sr_test_print(label, result);
   sr_drop(result);
 }
 
 int main(int argc, char **argv) {
+  if (argc > 2 && !strcmp(argv[1], "fetch")) {
+    for (int i = 2; i < argc; i++) sr_test_fetch(argv[i]);
+    return 0;
+  }
   V ab = sr_text_of("ab", 2), empty = sr_text_of("", 0);
   V nul = sr_test_bytes("c\0d", 3), none = sr_test_bytes("none", 4);
   V e = sr_test_bytes("\xc3\xa9", 2), nothing = sr_test_bytes("", 0);

@@ -103,6 +103,29 @@ let write channel { adapter; arity; binding } =
     (show_shapes (binding.arguments, binding.result))
     binding.symbol
 
+let provider_prefix = "<host>."
+
+(* <host>.Files.Failure is sr_files_failure, and a Result of Bytes or of
+   Failure is sr_result_bytes_files_failure. *)
+let rec c_name = function
+  | Sum { name; _ } ->
+      let local =
+        if String.starts_with ~prefix:provider_prefix name then
+          String.sub name
+            (String.length provider_prefix)
+            (String.length name - String.length provider_prefix)
+        else name
+      in
+      "sr_"
+      ^ String.lowercase_ascii
+          (String.map (function '.' -> '_' | c -> c) local)
+  | Result (ok, error) ->
+      let ok = match ok with Unit -> "unit" | ok -> show_shape ok in
+      let error = c_name error in
+      "sr_result_" ^ String.lowercase_ascii ok ^ "_"
+      ^ String.sub error 3 (String.length error - 3)
+  | shape -> invalid_arg ("Foreign.c_name: " ^ show_shape shape)
+
 let c_type = function
   | Int -> "int64_t"
   | Float -> "double"
@@ -111,13 +134,14 @@ let c_type = function
   | Text | Maybe Text -> "sr_owned_text"
   | Bytes | Maybe Bytes -> "sr_owned_bytes"
   | Maybe Int -> "sr_maybe_int"
+  | (Result _ | Sum _) as shape -> c_name shape
   | Maybe _ as shape ->
       failwith (show_shape shape ^ " cannot cross the C boundary yet")
 
 let c_argument = function
   | Text -> "sr_in_text"
   | Bytes -> "sr_in_bytes"
-  | Maybe _ as shape ->
+  | (Maybe _ | Result _ | Sum _) as shape ->
       failwith (show_shape shape ^ " cannot be a foreign argument yet")
   | shape -> c_type shape
 
@@ -135,13 +159,139 @@ let c_argument = function
 let abi =
   {|#include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 typedef struct { const char *data; size_t len; } sr_in_text;
 typedef struct { const unsigned char *data; size_t len; } sr_in_bytes;
 typedef struct { char *data; size_t len; } sr_owned_text;
 typedef struct { unsigned char *data; size_t len; } sr_owned_bytes;
 enum { SR_FOREIGN_NOTHING = 0, SR_FOREIGN_JUST = 1 };
 typedef struct { uint8_t tag; int64_t value; } sr_maybe_int;
+enum { SR_FOREIGN_OK = 0, SR_FOREIGN_ERR = 1 };
+enum { SR_FOREIGN_NO_MEMORY = 1, SR_FOREIGN_BAD_TAG, SR_FOREIGN_BAD_TEXT };
 |}
+
+(* The sums and results of the bindings' results, each sum before the
+   results that hold it. *)
+let composites bindings =
+  List.concat_map
+    (fun binding ->
+      match binding.result with
+      | Result (_, error) as result -> [ error; result ]
+      | _ -> [])
+    bindings
+  |> List.fold_left
+       (fun found shape ->
+         if List.exists (fun seen -> c_name seen = c_name shape) found then
+           found
+         else found @ [ shape ])
+       []
+
+let case_tag sum case = String.uppercase_ascii (c_name sum ^ "_" ^ case)
+let case_field = String.uncapitalize_ascii
+
+(* The fields of a composite, each with its shape and C type. *)
+let fields = function
+  | Sum { cases; _ } ->
+      List.filter_map
+        (fun (case, field) ->
+          Option.map (fun shape -> (case_field case, shape)) field)
+        cases
+  | Result (ok, error) ->
+      (if ok = Unit then [] else [ ("ok", ok) ]) @ [ ("err", error) ]
+  | _ -> []
+
+(* The C type of each sum and result, shared by the adapters and both
+   backends' wrappers. A sum is its case's tag, in the order the type
+   declares its cases, and a field for each case that has one; a result is
+   SR_FOREIGN_OK or SR_FOREIGN_ERR and a field for each side. The adapter
+   zeroes the fields of the cases it does not return, so that disposing of
+   a value frees every buffer in it whatever its tag. *)
+let type_definitions bindings =
+  let composite shape =
+    let name = c_name shape in
+    let fields = fields shape in
+    let enum =
+      match shape with
+      | Sum { cases; _ } ->
+          Printf.sprintf "enum { %s };\n"
+            (String.concat ", "
+               (List.mapi
+                  (fun index (case, _) ->
+                    Printf.sprintf "%s = %d" (case_tag shape case) index)
+                  cases))
+      | _ -> ""
+    in
+    let dispose (field, shape) =
+      match shape with
+      | Text | Bytes -> [ Printf.sprintf "free(v->%s.data);" field ]
+      | Sum _ -> [ Printf.sprintf "%s_dispose(&v->%s);" (c_name shape) field ]
+      | _ -> []
+    in
+    Printf.sprintf
+      "%stypedef struct {\n\
+      \  uint8_t tag;\n\
+       %s} %s;\n\
+       static inline void %s_dispose(%s *v) {\n\
+      \  %s\n\
+       }\n"
+      enum
+      (String.concat ""
+         (List.map
+            (fun (field, shape) ->
+              Printf.sprintf "  %s %s;\n" (c_type shape) field)
+            fields))
+      name name name
+      (String.concat "\n  "
+         (match List.concat_map dispose fields with
+         | [] -> [ "(void)v;" ]
+         | lines -> lines))
+  in
+  List.map (fun shape -> (c_name shape, composite shape)) (composites bindings)
+
+let types bindings = String.concat "" (List.map snd (type_definitions bindings))
+
+(* Whether a composite returned by an adapter can be converted: 0, or
+   SR_FOREIGN_NO_MEMORY, SR_FOREIGN_BAD_TAG or SR_FOREIGN_BAD_TEXT. Each
+   backend defines sr_foreign_check_text and sr_foreign_check_bytes. *)
+let checks bindings =
+  let check shape =
+    let field_check field = function
+      | Text -> Printf.sprintf "sr_foreign_check_text(v->%s)" field
+      | Bytes -> Printf.sprintf "sr_foreign_check_bytes(v->%s)" field
+      | Sum _ as sum -> Printf.sprintf "%s_check(&v->%s)" (c_name sum) field
+      | _ -> "0"
+    in
+    let cases =
+      match shape with
+      | Sum { cases; _ } ->
+          List.map
+            (fun (case, field) ->
+              ( case_tag shape case,
+                match field with
+                | Some field -> field_check (case_field case) field
+                | None -> "0" ))
+            cases
+      | Result (ok, error) ->
+          [
+            ("SR_FOREIGN_OK", field_check "ok" ok);
+            ("SR_FOREIGN_ERR", field_check "err" error);
+          ]
+      | _ -> []
+    in
+    Printf.sprintf
+      "static int %s_check(const %s *v) {\n\
+      \  switch (v->tag) {\n\
+       %s  default: return SR_FOREIGN_BAD_TAG;\n\
+      \  }\n\
+       }\n"
+      (c_name shape) (c_name shape)
+      (String.concat ""
+         (List.map
+            (fun (tag, check) ->
+              Printf.sprintf "  case %s: return %s;\n" tag check)
+            cases))
+  in
+  String.concat "" (List.map check (composites bindings))
 
 (* A unit argument has no C value: a function of only unit takes void. *)
 let c_arguments binding = List.filter (( <> ) Unit) binding.arguments
@@ -245,6 +395,89 @@ let interp_conversions =
     );
   ]
 
+(* The OCaml value of a sum is a value of a variant type of the same cases,
+   declared by [interp_table]; of a result, an OCaml result. They are built
+   from a composite that passed its check, and the stub of the result
+   disposes of the composite on every path before it returns or raises. *)
+let interp_composites bindings =
+  let payload source = function
+    | Int -> Printf.sprintf "caml_copy_int64(%s)" source
+    | Float -> Printf.sprintf "caml_copy_double(%s)" source
+    | Bool -> Printf.sprintf "Val_bool(%s)" source
+    | Unit -> "Val_unit"
+    | Text | Bytes ->
+        Printf.sprintf "sari_foreign_copy(%s.data, %s.len)" source source
+    | Sum _ as sum -> Printf.sprintf "sari_build_%s(&%s)" (c_name sum) source
+    | shape -> invalid_arg ("Foreign.interp_composites: " ^ show_shape shape)
+  in
+  let block tag field =
+    Printf.sprintf
+      "field = %s;\n\
+      \    block = caml_alloc(1, %s);\n\
+      \    Store_field(block, 0, field);\n\
+      \    CAMLreturn(block);\n"
+      field tag
+  in
+  let build = function
+    | Sum { cases; _ } as sum ->
+        let constant = ref 0 and boxed = ref 0 in
+        let case (name, field) =
+          let counter = if field = None then constant else boxed in
+          let index = !counter in
+          incr counter;
+          Printf.sprintf "  case %s:\n    %s" (case_tag sum name)
+            (match field with
+            | None -> Printf.sprintf "CAMLreturn(Val_int(%d));\n" index
+            | Some shape ->
+                block (string_of_int index)
+                  (payload ("v->" ^ case_field name) shape))
+        in
+        Printf.sprintf
+          "static value sari_build_%s(const %s *v) {\n\
+          \  CAMLparam0();\n\
+          \  CAMLlocal2(block, field);\n\
+          \  switch (v->tag) {\n\
+           %s  default: CAMLreturn(Val_unit);\n\
+          \  }\n\
+           }\n"
+          (c_name sum) (c_name sum)
+          (String.concat "" (List.map case cases))
+    | Result (ok, error) as result ->
+        let name = c_name result in
+        Printf.sprintf
+          "static value sari_foreign_%s(%s r) {\n\
+          \  CAMLparam0();\n\
+          \  CAMLlocal2(block, field);\n\
+          \  int defect = %s_check(&r);\n\
+          \  if (!defect) {\n\
+          \    field = r.tag == SR_FOREIGN_OK ? %s : %s;\n\
+          \    block = caml_alloc(1, r.tag);\n\
+          \    Store_field(block, 0, field);\n\
+          \  }\n\
+          \  %s_dispose(&r);\n\
+          \  if (defect == SR_FOREIGN_NO_MEMORY) caml_raise_out_of_memory();\n\
+          \  if (defect)\n\
+          \    caml_failwith(\"a foreign function returned an invalid tag\");\n\
+          \  CAMLreturn(block);\n\
+           }\n"
+          name name name (payload "r.ok" ok) (payload "r.err" error) name
+    | _ -> ""
+  in
+  match composites bindings with
+  | [] -> []
+  | shapes ->
+      {|static int sr_foreign_check_text(sr_owned_text t) {
+  return t.len && !t.data ? SR_FOREIGN_NO_MEMORY : 0;
+}
+static int sr_foreign_check_bytes(sr_owned_bytes b) {
+  return b.len && !b.data ? SR_FOREIGN_NO_MEMORY : 0;
+}
+static value sari_foreign_copy(const void *data, size_t len) {
+  return caml_alloc_initialized_string(len, len ? data : "");
+}
+|}
+      :: checks bindings :: List.map build shapes
+
 (* The conversions that some binding's result needs, in their order. *)
 let used_conversions conversions results =
   List.filter_map
@@ -288,7 +521,7 @@ let interp_stubs bindings =
                 Printf.sprintf "(%s){(const void *)(%s), %s}" (c_argument shape)
                   (string i) (length i);
               ]
-          | Maybe _ -> [ c_argument shape ])
+          | Maybe _ | Result _ | Sum _ -> [ c_argument shape ])
         indexed
     in
     let lengths =
@@ -310,7 +543,9 @@ let interp_stubs bindings =
       | Maybe Text -> "return sari_foreign_maybe_text(" ^ call ^ ")"
       | Maybe Bytes -> "return sari_foreign_maybe_bytes(" ^ call ^ ")"
       | Maybe Int -> "return sari_foreign_maybe_int(" ^ call ^ ")"
-      | Maybe _ as shape -> c_type shape
+      | Result _ as shape ->
+          Printf.sprintf "return sari_foreign_%s(%s)" (c_name shape) call
+      | (Maybe _ | Sum _) as shape -> c_type shape
     in
     let body =
       match binding.trust with
@@ -381,19 +616,21 @@ let interp_stubs bindings =
        "#define CAML_NAME_SPACE\n";
        "#include <caml/alloc.h>\n";
        "#include <caml/fail.h>\n";
+       "#include <caml/memory.h>\n";
        "#include <caml/mlvalues.h>\n";
        "#include <caml/signals.h>\n";
        "#include <stdlib.h>\n";
        "#include <string.h>\n";
        abi;
+       types bindings;
      ]
     @ List.map (Printf.sprintf "#include \"%s\"\n") adapters
     @ prototypes bindings
       :: used_conversions interp_conversions
            (List.map (fun binding -> binding.result) bindings)
-    @ List.map stub bindings)
+    @ interp_composites bindings @ List.map stub bindings)
 
-let ocaml_type = function
+let rec ocaml_type = function
   | Int -> "int64"
   | Float -> "float"
   | Bool -> "bool"
@@ -401,7 +638,57 @@ let ocaml_type = function
   | Text | Bytes -> "string"
   | Maybe Int -> "int64 option"
   | Maybe (Text | Bytes) -> "string option"
+  | Result (ok, error) ->
+      Printf.sprintf "(%s, %s) Stdlib.result" (ocaml_type ok) (ocaml_type error)
+  | Sum _ as sum -> c_name sum
   | Maybe _ as shape -> c_type shape
+
+(* An OCaml value of a flat shape as a Sari value. *)
+let sari_value symbol source = function
+  | Int -> "Int " ^ source
+  | Float -> "Float " ^ source
+  | Bool -> "bool " ^ source
+  | Unit -> "Unit"
+  | Text -> Printf.sprintf "checked_text %s %s" symbol source
+  | Bytes -> "Bytes " ^ source
+  | Sum _ as sum -> Printf.sprintf "%s %s %s" (c_name sum) symbol source
+  | shape -> invalid_arg ("Foreign.sari_value: " ^ show_shape shape)
+
+(* The variant type of each sum, as the stubs build it, and its conversion
+   to the Sari value. A Sari case may be named Ok, so results are matched
+   as Stdlib.Ok and Stdlib.Error. *)
+let interp_sums bindings =
+  List.filter_map
+    (function
+      | Sum { name; cases } as sum ->
+          let constructor case = Globals.module_of name ^ "." ^ case in
+          let texts = List.exists (fun (_, field) -> field = Some Text) cases in
+          Some
+            (Printf.sprintf "type %s = %s\n\nlet %s %s = function\n%s\n"
+               (c_name sum)
+               (String.concat " | "
+                  (List.map
+                     (fun (case, field) ->
+                       match field with
+                       | None -> case
+                       | Some shape -> case ^ " of " ^ ocaml_type shape)
+                     cases))
+               (c_name sum)
+               (if texts then "symbol" else "_")
+               (String.concat ""
+                  (List.map
+                     (fun (case, field) ->
+                       match field with
+                       | None ->
+                           Printf.sprintf "  | %s -> std %S 0 []\n" case
+                             (constructor case)
+                       | Some shape ->
+                           Printf.sprintf "  | %s x -> std %S 1 [ %s ]\n" case
+                             (constructor case)
+                             (sari_value "symbol" "x" shape))
+                     cases)))
+      | _ -> None)
+    (composites bindings)
 
 (* The interpreter's function of each binding, by its Sari name. *)
 let interp_table bindings =
@@ -432,7 +719,7 @@ let interp_table bindings =
           | Unit -> "()"
           | Text -> Printf.sprintf "(Primitives.text a%d)" i
           | Bytes -> Printf.sprintf "(Primitives.bytes a%d)" i
-          | Maybe _ -> c_argument shape)
+          | Maybe _ | Result _ | Sum _ -> c_argument shape)
         binding.arguments
     in
     let call =
@@ -460,14 +747,25 @@ let interp_table bindings =
           Printf.sprintf "Primitives.maybe (checked_text %S) (%s)"
             binding.symbol call
       | Maybe Bytes -> "Primitives.maybe (fun s -> Bytes s) (" ^ call ^ ")"
-      | Maybe _ as shape -> c_type shape)
+      | Result (ok, error) ->
+          let symbol = Printf.sprintf "%S" binding.symbol in
+          Printf.sprintf
+            "match %s with\n\
+            \                 | Stdlib.Ok %s -> !ok (%s)\n\
+            \                 | Stdlib.Error x -> !err (%s)"
+            call
+            (if ok = Unit then "()" else "x")
+            (sari_value symbol "x" ok)
+            (sari_value symbol "x" error)
+      | (Maybe _ | Sum _) as shape -> c_type shape)
   in
   String.concat ""
     ("open Value\n\n"
      :: "let checked_text symbol text =\n\
         \  if String.is_valid_utf_8 text then Text text\n\
         \  else failwith (symbol ^ \" returned invalid UTF-8\")\n\n"
-     :: List.map external_ (distinct bindings)
+     :: interp_sums bindings
+    @ List.map external_ (distinct bindings)
     @ [ "\nlet functions =\n  [\n" ]
     @ List.map entry bindings @ [ "  ]\n" ])
 
@@ -481,8 +779,6 @@ type entry = {
   function_ : Typed.id;
   raw : Typed.id;
 }
-
-let provider_prefix = "<host>."
 
 let rec handler_literal (body : Typed.expression) =
   match body.kind with
@@ -542,8 +838,9 @@ let entries (modules : Typed.module_ list) =
   |> List.sort (fun a b -> String.compare a.capability b.capability)
 
 (* The OCaml module of the embedded providers: their sources, the entry of
-   each standard capability they implement, and the adapter file of each
-   binding by its trust. *)
+   each standard capability they implement, the adapter file of each
+   binding by its trust, and the C types that each adapter file's bindings
+   return, by name. *)
 let host roots modules bindings =
   let sources =
     List.filter_map
@@ -581,6 +878,20 @@ let host roots modules bindings =
               (fun ({ adapter; binding; _ } : binding) ->
                 (binding.trust, adapter))
               bindings))
+    @ [ "  ]\n\nlet types =\n  [\n" ]
+    @ List.map
+        (fun adapter ->
+          Printf.sprintf "    (%S, [ %s ]);\n" adapter
+            (String.concat "; "
+               (List.map
+                  (fun (name, code) -> Printf.sprintf "(%S, %S)" name code)
+                  (type_definitions
+                     (List.filter_map
+                        (fun { adapter = file; binding; _ } ->
+                          if file = adapter then Some binding else None)
+                        bindings)))))
+        (List.sort_uniq String.compare
+           (List.map (fun ({ adapter; _ } : binding) -> adapter) bindings))
     @ [ "  ]\n" ])
 
 let generate ~adapters ~bindings:text roots =

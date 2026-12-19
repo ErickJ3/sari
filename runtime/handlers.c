@@ -114,22 +114,7 @@ static int sr_read_all(V path, char **bytes, size_t *len) {
   return error;
 }
 
-SR_DEF V sr_files_read(V path) {
-  char *bytes;
-  size_t len;
-  int error = sr_read_all(path, &bytes, &len);
-  if (error) return sr_files_error(error);
-  V result;
-  if (sr_valid_utf8((const unsigned char *)bytes, len))
-    result = sr_unary(SR_TAG_OK, sr_text_of(bytes, len));
-  else
-    result = sr_unary(SR_TAG_ERR,
-                      sr_unary(SR_TAG_FAILED, sr_text_of("not valid UTF-8", 15)));
-  free(bytes);
-  return result;
-}
-
-SR_DEF V sr_files_write(V path, V text) {
+SR_DEF V sr_blobs_write(V path, V text) {
   if (!sr_c_path(path)) return sr_files_error(ENOENT);
   int fd = open(sr_txt(path)->bytes, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
                 0666);
