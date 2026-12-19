@@ -1,0 +1,96 @@
+-- A Process.Command as the runner reads it: the environment split into
+-- whether to inherit and the names and values in order, and the deadline
+-- in milliseconds.
+type Command =
+  program : Text
+  arguments : List Text
+  directory : Maybe Text
+  inherit : Bool
+  names : List Text
+  values : List Text
+  input : Bytes
+  limit : Int
+  deadline : Maybe Int
+  discard_stdout : Bool
+  discard_stderr : Bool
+
+type Usage =
+  wall_ms : Int
+  user_ms : Int
+  system_ms : Int
+  peak_bytes : Int
+  minor_faults : Int
+  major_faults : Int
+  voluntary_switches : Int
+  involuntary_switches : Int
+
+-- Status is the exit status, or the signal when signaled.
+type Finished =
+  signaled : Bool
+  status : Int
+  stdout : Bytes
+  stderr : Bytes
+  truncated : Bool
+  timed_out : Bool
+  usage : Usage
+
+-- Why the program, or else its working directory, failed. Failed and
+-- FailedDirectory carry the system message.
+type Failure
+  = Missing
+  | Denied
+  | Failed Text
+  | MissingDirectory
+  | DeniedDirectory
+  | FailedDirectory Text
+
+foreign capability ProcessIO
+  run : Command -> Result Finished Failure = "sr_host_run_process"
+
+process : ProcessIO => () -> Process
+process () =
+  Process where
+    run command = ProcessIO.run (raw command)
+      |> Result.map finished
+      |> Result.map_error problem
+
+raw : Process.Command -> Command
+raw command =
+  inherit = when command.environment is
+    Process.Inherit _ -> True
+    Process.Only _ -> False
+  pairs = when command.environment is
+    Process.Inherit pairs -> pairs
+    Process.Only pairs -> pairs
+  names = List.map (\(name, _) -> name) pairs
+  values = List.map (\(_, value) -> value) pairs
+  deadline = Maybe.map (\duration -> duration.millis) command.deadline
+  stdout = discarded command.stdout
+  stderr = discarded command.stderr
+  Command command.program command.arguments command.directory inherit names values command.input command.limit deadline stdout stderr
+
+discarded : Process.Output -> Bool
+discarded Process.Discard = True
+discarded Process.Capture = False
+
+finished : Finished -> Process.Finished
+finished result =
+  ending = if result.signaled then Process.Signaled result.status
+    else Process.Exited result.status
+  measured = usage result.usage
+  Process.Finished ending result.stdout result.stderr result.truncated result.timed_out measured
+
+usage : Usage -> Process.Usage
+usage raw =
+  wall = Clock.Duration raw.wall_ms
+  user = Clock.Duration raw.user_ms
+  system = Clock.Duration raw.system_ms
+  Process.Usage wall user system raw.peak_bytes raw.minor_faults raw.major_faults raw.voluntary_switches raw.involuntary_switches
+
+problem : Failure -> Process.Problem
+problem Missing = Process.Missing
+problem Denied = Process.Denied
+problem (Failed reason) = Process.Failed reason
+problem MissingDirectory = Process.Directory Files.Missing
+problem DeniedDirectory = Process.Directory Files.Denied
+problem (FailedDirectory reason) = Process.Directory (Files.Failed reason)

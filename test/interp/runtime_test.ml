@@ -91,6 +91,7 @@ main _ =
 |}
   in
   let modules = (Program.program "discard.sari" source).modules in
+  let modules = Bootstrap.with_providers ~main:[ "Process.Process" ] modules in
   if Eval.run_main modules [] <> 0 then failwith "Process.Discard"
 
 (* Each standard capability with a provider has one, and every operation of

@@ -122,7 +122,6 @@ let handlers =
         ("fold", ("sr_blobs_fold", 4));
         ("replace", ("sr_blobs_replace", 2));
       ] );
-    ("Process.Process", [ ("run", ("sr_process_run_command", 1)) ]);
     ("Stdin.Stdin", [ ("line", ("sr_stdin_line", 1)) ]);
     ( "Stdout.Stdout",
       [ ("write", ("sr_stdout_write", 1)); ("flush", ("sr_stdout_flush", 1)) ]

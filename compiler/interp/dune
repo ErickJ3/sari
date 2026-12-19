@@ -3,15 +3,12 @@
  (wrapped false)
  (foreign_stubs
   (language c)
-  (names foreign_stubs process_stubs)
+  (names foreign_stubs)
   (extra_deps
    (glob_files *.c)
    (glob_files *.h)))
  (libraries host typing unix)
  (c_library_flags -lcurl))
-
-(rule
- (copy %{project_root}/runtime/process.c process.c))
 
 (copy_files %{project_root}/runtime/host/*.c)
 

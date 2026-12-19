@@ -1,0 +1,32 @@
+size : Result Process.Finished Process.Problem -> Int
+size result =
+  when result is
+    Ok f -> Bytes.length f.stdout + Bytes.length f.stderr
+    Err (Process.Failed reason) -> Text.byte_length reason
+    Err (Process.Directory (Files.Failed reason)) -> Text.byte_length reason
+    Err _ -> 0
+
+total : Process => Int -> Process.Command -> Int -> Int
+total n command sum =
+  if n == 0 then sum
+  else total (n - 1) command (sum + size (Process.run command))
+
+main : Process, Console => List Text -> ()
+main args =
+  n =
+    when args is
+      [count | _] -> Maybe.with_default 0 (Text.Parse.int count)
+      [] -> 0
+  each label command = Console.print "{label}: {total n command 0}"
+  true = Process.command "true" []
+  each "captured" (Process.command "sh" ["-c", "printf out; printf error >&2"])
+  env = Process.command "/usr/bin/env" []
+  each "only" (env with environment = Process.Only [("A", "1"), ("B", "22")])
+  each "missing" (Process.command "sari-no-such-program" ["a"])
+  each "negative limit" (true with limit = 0 - 1)
+  each "no directory" (true with directory = Just "nowhere")
+  each "file as directory" (true with directory = Just "process.sari")
+  each "truncated" (Process.command "yes" [] with limit = 10)
+  sleep = Process.command "sleep" ["5"]
+  each "deadline" (sleep with deadline = Just (Clock.Duration 0))
+  each "large" (Process.command "head" ["-c", "100000", "/dev/zero"])

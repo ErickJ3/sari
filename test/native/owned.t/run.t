@@ -197,3 +197,74 @@ the partial vector. A thousand calls can still open the directory.
   $ ./partial 1000 large
   -1000
   blocks: 4
+
+Process.run copies the program, the arguments and the environment into C
+strings and returns each captured stream in a buffer, or a failure with a
+copied message. A thousand runs of each path leave as many blocks as one
+run does: captured streams, an Only environment, a missing program, a
+negative limit, a missing directory, a file as directory, a stream past the
+limit, a passed deadline and a stream that grows its buffer. An empty
+environment keeps the sizes of the copies the same on every machine.
+
+  $ CC="cc -include $PWD/count.h" sari build process.sari -o process
+  $ env -i ./process 1
+  captured: 8
+  only: 9
+  missing: 0
+  negative limit: 28
+  no directory: 0
+  file as directory: 15
+  truncated: 10
+  deadline: 0
+  large: 100000
+  blocks: 23
+  $ env -i ./process 1000
+  captured: 8000
+  only: 9000
+  missing: 0
+  negative limit: 28000
+  no directory: 0
+  file as directory: 15000
+  truncated: 10000
+  deadline: 0
+  large: 100000000
+  blocks: 23
+
+The runner cannot copy the message Not a directory (15 bytes) or grow the
+buffer of a stream: the child is killed and reaped and the run aborts like
+any other allocation failure.
+
+  $ env -i FAIL_SIZE=15 ./process 1
+  captured: 8
+  only: 9
+  missing: 0
+  negative limit: 28
+  no directory: 0
+  sari: out of memory
+  blocks: 23
+  [2]
+  $ env -i FAIL_GROW=1 ./process 1
+  captured: 8
+  only: 9
+  missing: 0
+  negative limit: 28
+  no directory: 0
+  file as directory: 15
+  truncated: 10
+  deadline: 0
+  sari: out of memory
+  blocks: 24
+  [2]
+
+The interpreter gives the same sizes.
+
+  $ env -i "$(command -v sari)" run process.sari 1000
+  captured: 8000
+  only: 9000
+  missing: 0
+  negative limit: 28000
+  no directory: 0
+  file as directory: 15000
+  truncated: 10000
+  deadline: 0
+  large: 100000000

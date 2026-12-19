@@ -11,18 +11,14 @@ type t = {
 
 let create ~debug ~main =
   let _, handlers = main in
-  let uses name = List.mem name handlers in
-  let process = uses "Process.Process" in
   let raw = Bootstrap.raw_capabilities handlers in
   let files = Foreign.native_adapters Host.adapters ~raw in
   let http = List.mem "http.c" files in
-  let adapters =
-    List.filter_map
-      (fun file ->
-        if file = "http.c" then None
-        else Some (List.assoc file Runtime_source.host))
-      files
+  let process = List.mem "process.c" files in
+  let owned, adapters =
+    List.partition (fun file -> file = "http.c" || file = "process.c") files
   in
+  let source file = List.assoc file Runtime_source.host in
   let types =
     List.concat_map (fun file -> List.assoc file Host.types) files
     |> List.fold_left
@@ -46,17 +42,13 @@ let create ~debug ~main =
   let open Runtime_source in
   let header =
     [ value_c; memory_c; call_c; int_c; float_c; Foreign.abi ]
-    @ types @ adapters @ [ equal_c; primitives_h ]
-    @ select process [ process_handler_h ]
-    @ [ stdin_h; "\n"; config_h ]
+    @ types @ List.map source adapters
+    @ [ equal_c; primitives_h; stdin_h; "\n"; config_h ]
   in
   let owner =
-    [ io_c; free_c; text_c; list_c; bytes_c ]
-    @ select process [ process_c ]
-    @ [ handlers_c; "\n" ]
-    @ select process [ process_handler_c; "\n" ]
+    [ io_c; free_c; text_c; list_c; bytes_c; handlers_c; "\n" ]
     @ [ stdin_c; "\n"; eq_dictionary_c; main_c ]
-    @ select http [ http_c ]
+    @ List.map source owned
   in
   let unit_flags = [ "-pthread" ] in
   {
