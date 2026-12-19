@@ -37,11 +37,11 @@ must still return a fully initialized, disposable result for every URL.
   > int main(void) {
   >   sr_in_text urls[] = {{"a", 1}, {"b", 1}};
   >   for (int limit = -1; limit <= 0; limit++) {
-  >     sr_vector_http_outcome out = sr_host_get_all(limit, -1, (sr_in_texts){urls, 2});
-  >     assert(out.len == 2 && !sr_vector_http_outcome_check(&out));
+  >     sr_vector_http__outcome out = sr_host_get_all(limit, -1, (sr_in_texts){urls, 2});
+  >     assert(out.len == 2 && !sr_vector_http__outcome_check(&out));
   >     for (size_t i = 0; i < out.len; i++)
-  >       assert(out.data[i].tag == SR_HTTP_OUTCOME_REJECTED);
-  >     sr_vector_http_outcome_dispose(&out);
+  >       assert(out.data[i].tag == SR_HTTP__OUTCOME_REJECTED);
+  >     sr_vector_http__outcome_dispose(&out);
   >   }
   > }
   > C

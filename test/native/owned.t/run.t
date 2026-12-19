@@ -139,10 +139,10 @@ The interpreter gives the same sizes.
 Only a program whose main names Files carries the file read adapter.
 
   $ sari build --emit-c files.sari -o files > /dev/null
-  $ grep -c 'sr_files_failure;\|sr_host_read_file(sr_in_text' files.c
+  $ grep -c 'sr_files__failure;\|sr_host_read_file(sr_in_text' files.c
   3
   $ sari build --emit-c env.sari -o env > /dev/null
-  $ grep -c 'sr_files_failure\|sr_host_read_file' env.c
+  $ grep -c 'sr_files__failure\|sr_host_read_file' env.c
   0
   [1]
 

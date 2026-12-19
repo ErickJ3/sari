@@ -6,29 +6,29 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static sr_files_failure sr_host_files_failure(int error) {
+static sr_files__failure sr_host_files_failure(int error) {
   switch (error) {
   case ENOENT:
-    return (sr_files_failure){.tag = SR_FILES_FAILURE_ABSENT};
+    return (sr_files__failure){.tag = SR_FILES__FAILURE_ABSENT};
   case EACCES:
   case EPERM:
-    return (sr_files_failure){.tag = SR_FILES_FAILURE_FORBIDDEN};
+    return (sr_files__failure){.tag = SR_FILES__FAILURE_FORBIDDEN};
   case EISDIR:
-    return (sr_files_failure){.tag = SR_FILES_FAILURE_DIRECTORY};
+    return (sr_files__failure){.tag = SR_FILES__FAILURE_DIRECTORY};
   default: {
     const char *message = strerror(error);
     size_t len = strlen(message);
     char *data = malloc(len ? len : 1);
     if (data) memcpy(data, message, len);
-    return (sr_files_failure){.tag = SR_FILES_FAILURE_OTHER,
-                              .other = {data, data ? len : 1}};
+    return (sr_files__failure){.tag = SR_FILES__FAILURE_OTHER,
+                               .c_other = {data, data ? len : 1}};
   }
   }
 }
 
 /* An Other whose message could not be allocated, which aborts the run. */
-static const sr_files_failure sr_host_files_no_memory = {
-    .tag = SR_FILES_FAILURE_OTHER, .other = {NULL, 1}};
+static const sr_files__failure sr_host_files_no_memory = {
+    .tag = SR_FILES__FAILURE_OTHER, .c_other = {NULL, 1}};
 
 /* The path as a C string for the caller to free. A path with a zero byte
    names no file: NULL with *error ENOENT. A failed copy: NULL and 0. */

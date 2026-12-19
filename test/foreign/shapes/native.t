@@ -8,7 +8,7 @@ calls them in place of its main.
   > main _ = Console.print "hi"
   > SARI
   $ sari build --debug --emit-c hello.sari -o hello
-  $ grep -v '^int main(' hello.c > shapes_test.c
+  $ sed '/^int main(/d; s/void \*p = malloc(size);/void *p = sr_pending_result \&\& tag == SR_TEXT \&\& size == sizeof(sr_text) + 9 \&\& getenv("FAIL_ECHO") ? NULL : malloc(size);/' hello.c > shapes_test.c
   $ cat native.c >> shapes_test.c
   $ cc -std=c11 -w -I../../native/owned.t shapes_test.c -o shapes_test
   $ ./shapes_test
@@ -115,3 +115,43 @@ released after 1,000 batches and after a bad middle element.
   sari: out of memory
   blocks: 0
   [2]
+
+The command never starts a child. Both endings, empty and large input,
+an empty directory and an error release all input views and output buffers.
+A nested invalid string, bad ending tag and failed allocations do too.
+
+  $ for key in 0 1 2 6 7 8; do ./shapes_test command $key; done
+  blocks: 0
+  blocks: 0
+  blocks: 0
+  blocks: 0
+  blocks: 0
+  blocks: 0
+  $ ./shapes_test command 3
+  sari: a foreign function returned invalid UTF-8
+  blocks: 0
+  [2]
+  $ ./shapes_test command 4
+  sari: a foreign function returned an invalid tag
+  blocks: 0
+  [2]
+  $ FAIL_ECHO=1 ./shapes_test command 2
+  sari: out of memory
+  blocks: 0
+  [2]
+  $ for size in 64 3 4 5 8; do FAIL_SIZE=$size ./shapes_test command 2 || echo $?; done
+  sari: out of memory
+  blocks: 0
+  2
+  sari: out of memory
+  blocks: 0
+  2
+  sari: out of memory
+  blocks: 0
+  2
+  sari: out of memory
+  blocks: 0
+  2
+  sari: out of memory
+  blocks: 0
+  2

@@ -105,8 +105,10 @@ let write channel { adapter; arity; binding } =
 
 let provider_prefix = "<host>."
 
-(* <host>.Files.Failure is sr_files_failure, and a Result of Bytes or of
-   Failure is sr_result_bytes_files_failure. *)
+(* <host>.Files.Failure is sr_files__failure, and a Result of Bytes or of
+   Failure is sr_result_bytes_files__failure. A C name with a double
+   underscore comes from a Sari name, so it cannot be one of the fixed names
+   of the generated C or of an adapter. *)
 let rec c_name shape =
   let suffix item =
     let name = c_name item in
@@ -123,7 +125,7 @@ let rec c_name shape =
       in
       "sr_"
       ^ String.lowercase_ascii
-          (String.map (function '.' -> '_' | c -> c) local)
+          (String.concat "__" (String.split_on_char '.' local))
   | Vector ((Sum _ | Product _) as item) -> "sr_vector_" ^ suffix item
   | Vector item -> "sr_vector_" ^ String.lowercase_ascii (show_shape item)
   | Product { fields; _ } ->
@@ -154,11 +156,17 @@ let c_type = function
   | Maybe _ as shape ->
       failwith (show_shape shape ^ " cannot cross the C boundary yet")
 
+(* A Maybe Text or Maybe Bytes argument is a view whose data is NULL for
+   Nothing, and never NULL for Just, even when empty. *)
 let c_argument = function
-  | Text -> "sr_in_text"
-  | Bytes -> "sr_in_bytes"
+  | Text | Maybe Text -> "sr_in_text"
+  | Bytes | Maybe Bytes -> "sr_in_bytes"
+  | Maybe Int -> "sr_maybe_int"
   | Vector Text -> "sr_in_texts"
-  | (Maybe _ | Result _ | Sum _ | Vector _ | Product _) as shape ->
+  | (Product _ | Sum _) as shape ->
+      let name = c_name shape in
+      "sr_in_" ^ String.sub name 3 (String.length name - 3)
+  | (Maybe _ | Result _ | Vector _) as shape ->
       failwith (show_shape shape ^ " cannot be a foreign argument yet")
   | shape -> c_type shape
 
@@ -193,21 +201,30 @@ enum { SR_FOREIGN_OK = 0, SR_FOREIGN_ERR = 1 };
 enum { SR_FOREIGN_NO_MEMORY = 1, SR_FOREIGN_BAD_TAG, SR_FOREIGN_BAD_TEXT };
 |}
 
-let composites bindings =
+let dependencies shapes =
   let rec add found = function
-    | (Vector _ | Product _ | Sum _ | Result _) as shape ->
+    | (Vector _ | Product _ | Sum _ | Result _) as shape
+      when not (List.exists (fun known -> compare known shape = 0) found) ->
         let found =
           match shape with
+          | Product { fields; _ } ->
+              List.fold_left add found (List.map snd fields)
           | Vector item -> add found item
           | Sum { cases; _ } ->
               List.fold_left add found (List.filter_map snd cases)
           | Result (ok, error) -> add (add found ok) error
           | _ -> found
         in
-        if List.mem shape found then found else found @ [ shape ]
+        found @ [ shape ]
     | _ -> found
   in
-  List.fold_left (fun found binding -> add found binding.result) [] bindings
+  List.fold_left add [] shapes
+
+let composites bindings = dependencies (List.map (fun b -> b.result) bindings)
+
+let inputs bindings =
+  dependencies (List.concat_map (fun b -> b.arguments) bindings)
+  |> List.filter (function Product _ | Sum _ -> true | _ -> false)
 
 let outputs bindings =
   List.map (fun binding -> binding.result) bindings
@@ -217,7 +234,8 @@ let outputs bindings =
     | _ -> false)
 
 let case_tag sum case = String.uppercase_ascii (c_name sum ^ "_" ^ case)
-let case_field = String.uncapitalize_ascii
+let case_field case = "c_" ^ String.uncapitalize_ascii case
+let ocaml_case case = "C_" ^ case
 
 (* The fields of a composite, each with its shape and C type. *)
 let fields = function
@@ -238,8 +256,9 @@ let fields = function
    zeroes the fields of the cases it does not return, so that disposing of
    a value frees every buffer in it whatever its tag. *)
 let type_definitions bindings =
-  let composite shape =
-    let name = c_name shape in
+  let composite ~input shape =
+    let type_ = if input then c_argument else c_type in
+    let name = type_ shape in
     let fields = fields shape in
     let enum =
       match shape with
@@ -248,7 +267,9 @@ let type_definitions bindings =
             (String.concat ", "
                (List.mapi
                   (fun index (case, _) ->
-                    Printf.sprintf "%s = %d" (case_tag shape case) index)
+                    Printf.sprintf "%s = %d"
+                      (String.uppercase_ascii (name ^ "_" ^ case))
+                      index)
                   cases))
       | _ -> ""
     in
@@ -279,26 +300,51 @@ let type_definitions bindings =
            }\n"
           (c_type item) name name name each
     | _ ->
-        Printf.sprintf
-          "%stypedef struct {\n\
-           %s%s} %s;\n\
-           static inline void %s_dispose(%s *v) {\n\
-          \  %s\n\
-           }\n"
-          enum
-          (match shape with Product _ -> "" | _ -> "  uint8_t tag;\n")
-          (String.concat ""
-             (List.map
-                (fun (field, shape) ->
-                  Printf.sprintf "  %s %s;\n" (c_type shape) field)
-                fields))
-          name name name
-          (String.concat "\n  "
-             (match List.concat_map dispose fields with
-             | [] -> [ "(void)v;" ]
-             | lines -> lines))
+        let declaration =
+          Printf.sprintf "%stypedef struct {\n%s%s} %s;\n" enum
+            (match shape with Product _ -> "" | _ -> "  uint8_t tag;\n")
+            (String.concat ""
+               (List.map
+                  (fun (field, shape) ->
+                    Printf.sprintf "  %s %s;\n" (type_ shape) field)
+                  fields))
+            name
+        in
+        if input then declaration
+        else
+          declaration
+          ^ Printf.sprintf "static inline void %s_dispose(%s *v) {\n  %s\n}\n"
+              name name
+              (String.concat "\n  "
+                 (match List.concat_map dispose fields with
+                 | [] -> [ "(void)v;" ]
+                 | lines -> lines))
   in
-  List.map (fun shape -> (c_name shape, composite shape)) (composites bindings)
+  let owners = Hashtbl.create 64 in
+  let claim name owner =
+    match Hashtbl.find_opt owners name with
+    | Some other when other <> owner ->
+        failwith
+          (Printf.sprintf "%s and %s have the same C name %s" other owner name)
+    | _ -> Hashtbl.replace owners name owner
+  in
+  let define ~input shape =
+    let name = (if input then c_argument else c_name) shape in
+    let owner = (if input then "argument " else "") ^ show_shapes ([], shape) in
+    claim name owner;
+    (match shape with
+    | Sum { name = sum; cases } ->
+        List.iter
+          (fun (case, _) ->
+            claim
+              (String.uppercase_ascii (name ^ "_" ^ case))
+              (owner ^ " case " ^ sum ^ "." ^ case))
+          cases
+    | _ -> ());
+    (name, composite ~input shape)
+  in
+  List.map (define ~input:true) (inputs bindings)
+  @ List.map (define ~input:false) (composites bindings)
 
 let types bindings = String.concat "" (List.map snd (type_definitions bindings))
 
@@ -471,6 +517,18 @@ let interp_conversions =
     );
   ]
 
+(* OCaml numbers the constant and the non-constant cases of a variant
+   apart, in the order of declaration. *)
+let ocaml_cases cases =
+  let constant = ref 0 and boxed = ref 0 in
+  List.map
+    (fun (name, field) ->
+      let counter = if field = None then constant else boxed in
+      let index = !counter in
+      incr counter;
+      (name, field, index))
+    cases
+
 (* The OCaml value of a sum is a value of a variant type of the same cases,
    declared by [interp_table]; of a result, an OCaml result. They are built
    from a composite that passed its check, and the stub of the result
@@ -497,11 +555,7 @@ let interp_composites bindings =
   in
   let build = function
     | Sum { cases; _ } as sum ->
-        let constant = ref 0 and boxed = ref 0 in
-        let case (name, field) =
-          let counter = if field = None then constant else boxed in
-          let index = !counter in
-          incr counter;
+        let case (name, field, index) =
           Printf.sprintf "  case %s:\n    %s" (case_tag sum name)
             (match field with
             | None -> Printf.sprintf "CAMLreturn(Val_int(%d));\n" index
@@ -518,7 +572,7 @@ let interp_composites bindings =
           \  }\n\
            }\n"
           (c_name sum) (c_name sum)
-          (String.concat "" (List.map case cases))
+          (String.concat "" (List.map case (ocaml_cases cases)))
     | Vector item as shape ->
         Printf.sprintf
           "static value sari_build_%s(const %s *v) {\n\
@@ -615,57 +669,171 @@ let used_conversions conversions results =
       else None)
     conversions
 
-let copy_arguments strings vectors =
-  if strings = [] && vectors = [] then ""
-  else
-    let out = Buffer.create 512 in
-    let line fmt = Printf.bprintf out (fmt ^^ "\n  ") in
-    line "size_t size = 1;";
-    List.iter
-      (fun i ->
-        line "if (n%d > SIZE_MAX - size) caml_raise_out_of_memory();" i;
-        line "size += n%d;" i)
-      strings;
-    List.iter
-      (fun i ->
-        line "size_t n%d = 0;" i;
-        line "for (value l = a%d; l != Val_emptylist; l = Field(l, 1)) {" i;
-        line "  size_t len = caml_string_length(Field(l, 0));";
-        line "  if (len > SIZE_MAX - size) caml_raise_out_of_memory();";
-        line "  size += len;";
-        line
-          "  if (sizeof(sr_in_text) > SIZE_MAX - size) \
-           caml_raise_out_of_memory();";
-        line "  size += sizeof(sr_in_text);";
-        line "  n%d++;" i;
-        line "}")
-      vectors;
-    line "char *copy = malloc(size);";
-    line "if (!copy) caml_raise_out_of_memory();";
-    line "char *p = copy;";
-    List.iter
-      (fun i ->
-        line "sr_in_text *items%d = (sr_in_text *)p;" i;
-        line "sr_in_texts texts%d = {items%d, n%d};" i i i;
-        line "p += n%d * sizeof(sr_in_text);" i)
-      vectors;
-    List.iter
-      (fun i ->
-        line "char *s%d = p;" i;
-        line "memcpy(p, String_val(a%d), n%d);" i i;
-        line "p += n%d;" i)
-      strings;
-    List.iter
-      (fun i ->
-        line "for (value l = a%d; l != Val_emptylist; l = Field(l, 1)) {" i;
-        line "  value text = Field(l, 0);";
-        line "  size_t len = caml_string_length(text);";
-        line "  memcpy(p, String_val(text), len);";
-        line "  *items%d++ = (sr_in_text){p, len};" i;
-        line "  p += len;";
-        line "}")
-      vectors;
-    Buffer.contents out
+(* The C arguments of a call, read from the Sari values a0, a1 and so on.
+   Each composite argument becomes a local x0, x1 and so on. The views of
+   every text vector, and in the interpreter a copy of every string, share
+   one malloc block that the caller frees after the call:
+
+     copy -> [ views of all vectors | bytes of all strings (interpreter) ]
+
+   A first pass over the same branches and loops measures that block. *)
+let pack_arguments ~native binding =
+  let open Printf in
+  let sizes = Buffer.create 256 and values = Buffer.create 512 in
+  let depth = ref 0 in
+  let line out fmt =
+    Buffer.add_string out (String.make (2 * !depth) ' ');
+    bprintf out (fmt ^^ "\n  ")
+  in
+  let set fmt = line values fmt in
+  let nested f =
+    incr depth;
+    f ();
+    decr depth
+  in
+  let oom =
+    if native then "sr_abort(\"sari: out of memory\\n\")"
+    else "caml_raise_out_of_memory()"
+  in
+  let field src i =
+    sprintf "%s(%s, %d)" (if native then "SR_F" else "Field") src i
+  in
+  let view src =
+    if native then
+      sprintf "(const void *)sr_txt(%s)->bytes, (size_t)sr_txt(%s)->len" src src
+    else sprintf "(const void *)String_val(%s), caml_string_length(%s)" src src
+  in
+  let copy_strings = (not native) && binding.trust <> Trusted_pure in
+  let vectors = ref false in
+  let rec pack src dst shape =
+    let branch test body =
+      let start = Buffer.length sizes in
+      line sizes "if (%s) {" test;
+      let inside = Buffer.length sizes in
+      set "if (%s) {" test;
+      nested body;
+      set "}";
+      if Buffer.length sizes = inside then Buffer.truncate sizes start
+      else line sizes "}"
+    in
+    let string dst src shape =
+      set "%s = (%s){%s};" dst (c_argument shape) (view src);
+      if copy_strings then (
+        line sizes "{ size_t n = caml_string_length(%s);" src;
+        line sizes "  if (n > SIZE_MAX - size) %s;" oom;
+        line sizes "  size += n; }";
+        set "memcpy(p, %s.data, %s.len);" dst dst;
+        set "%s.data = (const void *)p;" dst;
+        set "p += %s.len;" dst)
+    in
+    match shape with
+    | Product { fields; _ } ->
+        List.iteri
+          (fun i (name, t) -> pack (field src i) (dst ^ "." ^ name) t)
+          fields
+    | Sum { cases; _ } ->
+        List.iteri
+          (fun i (name, payload, index) ->
+            let test =
+              if native then sprintf "sr_tag(%s) == %d" src i
+              else
+                match payload with
+                | None ->
+                    sprintf "Is_long(%s) && Long_val(%s) == %d" src src index
+                | Some _ ->
+                    sprintf "Is_block(%s) && Tag_val(%s) == %d" src src index
+            in
+            branch test (fun () ->
+                set "%s.tag = %d;" dst i;
+                Option.iter
+                  (pack (field src 0) (dst ^ "." ^ case_field name))
+                  payload))
+          (ocaml_cases cases)
+    | Maybe inner ->
+        branch
+          (if native then sprintf "sr_tag(%s) == SR_TAG_JUST" src
+           else sprintf "Is_block(%s)" src)
+          (fun () ->
+            let target =
+              if inner = Int then (
+                set "%s.tag = SR_FOREIGN_JUST;" dst;
+                dst ^ ".value")
+              else dst
+            in
+            pack (field src 0) target inner)
+    | Vector Text ->
+        vectors := true;
+        let loop =
+          sprintf "for (%s l = %s; l != %s; l = %s) {"
+            (if native then "V" else "value")
+            src
+            (if native then "SR_NIL" else "Val_emptylist")
+            (field "l" 1)
+        in
+        line sizes "%s" loop;
+        set "%s.data = items;" dst;
+        set "%s" loop;
+        nested (fun () ->
+            line sizes "if (count == SIZE_MAX / sizeof(sr_in_text)) %s;" oom;
+            line sizes "count++;";
+            string "items[0]" (field "l" 0) Text;
+            set "items++;";
+            set "%s.len++;" dst);
+        line sizes "}";
+        set "}"
+    | Text | Bytes -> string dst src shape
+    | Bool ->
+        set "%s = %s;" dst
+          (if native then sprintf "(%s == SR_TRUE)" src
+           else sprintf "Bool_val(%s)" src)
+    | Int ->
+        set "%s = %s(%s);" dst (if native then "sr_int" else "Int64_val") src
+    | Float ->
+        set "%s = %s(%s);" dst
+          (if native then "sr_double" else "Double_val")
+          src
+    | _ -> invalid_arg (show_shape shape)
+  in
+  let arguments =
+    List.mapi
+      (fun i shape ->
+        let src = sprintf "a%d" i and dst = sprintf "x%d" i in
+        match shape with
+        | Unit -> None
+        | (Int | Float) when native -> Some src
+        | (Text | Bytes) when native ->
+            Some (sprintf "(%s){%s}" (c_argument shape) (view src))
+        | Bool when native -> Some (sprintf "(%s == SR_TRUE)" src)
+        | _ ->
+            set "%s %s = {0};" (c_argument shape) dst;
+            pack src dst shape;
+            Some dst)
+      binding.arguments
+    |> List.filter_map Fun.id
+  in
+  let allocated = Buffer.length sizes > 0 in
+  let out = Buffer.create 512 in
+  if allocated then (
+    if !vectors then line out "size_t count = 0;";
+    if copy_strings then line out "size_t size = 1;";
+    Buffer.add_buffer out sizes;
+    (match (native, !vectors) with
+    | true, _ ->
+        line out
+          "sr_in_text *copy = malloc((count ? count : 1) * sizeof *copy);"
+    | false, false -> line out "char *copy = malloc(size);"
+    | false, true ->
+        line out "if (count > (SIZE_MAX - size) / sizeof(sr_in_text)) %s;" oom;
+        line out "sr_in_text *copy = malloc(size + count * sizeof *copy);");
+    line out "if (!copy) %s;" oom;
+    if !vectors then line out "sr_in_text *items = copy;";
+    if copy_strings then
+      line out "char *p = (char *)%s;"
+        (if !vectors then "(copy + count)" else "copy"));
+  Buffer.add_buffer out values;
+  ( Buffer.contents out,
+    sprintf "%s(%s)" binding.symbol (String.concat ", " arguments),
+    if allocated then "free(copy);\n  " else "" )
 
 (* A text or bytes argument is an OCaml string, which the GC may move or
    free whenever the runtime lock is released, and OCaml cannot pin it. A
@@ -678,39 +846,6 @@ let interp_stubs bindings =
       List.mapi (fun i _ -> Printf.sprintf "value a%d" i) binding.arguments
     in
     let indexed = List.mapi (fun i shape -> (i, shape)) binding.arguments in
-    let strings =
-      List.filter_map
-        (fun (i, shape) ->
-          if shape = Text || shape = Bytes then Some i else None)
-        indexed
-    in
-    let length i = Printf.sprintf "n%d" i in
-    let arguments string =
-      List.concat_map
-        (fun (i, shape) ->
-          match shape with
-          | Int -> [ Printf.sprintf "Int64_val(a%d)" i ]
-          | Float -> [ Printf.sprintf "Double_val(a%d)" i ]
-          | Bool -> [ Printf.sprintf "Bool_val(a%d)" i ]
-          | Unit -> []
-          | Vector Text -> [ Printf.sprintf "texts%d" i ]
-          | Text | Bytes ->
-              [
-                Printf.sprintf "(%s){(const void *)(%s), %s}" (c_argument shape)
-                  (string i) (length i);
-              ]
-          | Maybe _ | Result _ | Sum _ | Vector _ | Product _ ->
-              [ c_argument shape ])
-        indexed
-    in
-    let lengths =
-      String.concat ""
-        (List.map
-           (fun i ->
-             Printf.sprintf "size_t %s = caml_string_length(a%d);\n  "
-               (length i) i)
-           strings)
-    in
     let return_ call =
       match binding.result with
       | Int -> "return caml_copy_int64(" ^ call ^ ")"
@@ -743,48 +878,21 @@ let interp_stubs bindings =
             name name name
       | _ -> ""
     in
+    let prepare, call, free = pack_arguments ~native:false binding in
     let body =
       match binding.trust with
-      | Trusted_pure ->
-          lengths
-          ^ return_
-              (Printf.sprintf "%s(%s)" binding.symbol
-                 (String.concat ", "
-                    (arguments (Printf.sprintf "String_val(a%d)"))))
+      | Trusted_pure -> prepare ^ return_ call
       | Operation _ ->
-          (* An operation may block, as a sleep does, so it runs outside
-             the OCaml runtime lock, on arguments already read into C. *)
-          let vectors =
-            List.filter_map
-              (function i, Vector Text -> Some i | _ -> None)
-              indexed
-          in
-          let offset i = Printf.sprintf "s%d" i in
-          let copy = copy_arguments strings vectors in
-          let free = if copy = "" then "" else "free(copy);\n  " in
-          let shapes = List.filter (( <> ) Unit) binding.arguments in
-          let locals = List.mapi (fun i _ -> Printf.sprintf "x%d" i) shapes in
-          let call =
-            Printf.sprintf "%s(%s)" binding.symbol (String.concat ", " locals)
-          in
           String.concat ""
-            (lengths :: copy
-             :: List.map2
-                  (fun (shape, local) argument ->
-                    Printf.sprintf "%s %s = %s;\n  " (c_argument shape) local
-                      argument)
-                  (List.combine shapes locals)
-                  (arguments offset)
-            @ [
-                "caml_enter_blocking_section();\n  ";
-                (if binding.result = Unit then call ^ ";\n  "
-                 else
-                   Printf.sprintf "%s r = %s;\n  " (c_type binding.result) call);
-                free;
-                "caml_leave_blocking_section();\n  ";
-                (if binding.result = Unit then "return Val_unit"
-                 else return_ "r");
-              ])
+            [
+              prepare;
+              "caml_enter_blocking_section();\n  ";
+              (if binding.result = Unit then call ^ ";\n  "
+               else Printf.sprintf "%s r = %s;\n  " (c_type binding.result) call);
+              free;
+              "caml_leave_blocking_section();\n  ";
+              (if binding.result = Unit then "return Val_unit" else return_ "r");
+            ]
     in
     Printf.sprintf "value %s(%s) {\n  %s;\n}\n" (stub_name binding)
       (String.concat ", " parameters)
@@ -846,9 +954,82 @@ let rec sari_value symbol source = function
   | Sum _ as sum -> Printf.sprintf "%s %s %s" (c_name sum) symbol source
   | shape -> invalid_arg ("Foreign.sari_value: " ^ show_shape shape)
 
-(* The variant type of each sum, as the stubs build it, and its conversion
-   to the Sari value. A Sari case may be named Ok, so results are matched
-   as Stdlib.Ok and Stdlib.Error. *)
+let interp_types bindings =
+  List.filter_map
+    (function
+      | Product { fields; _ } as shape ->
+          let id = c_name shape in
+          Some
+            (Printf.sprintf "type %s = %s of %s\n" id
+               (String.capitalize_ascii id)
+               (String.concat " * "
+                  (List.map (fun (_, t) -> ocaml_type t) fields)))
+      | Sum { cases; _ } as shape ->
+          Some
+            (Printf.sprintf "type %s = %s\n" (c_name shape)
+               (String.concat " | "
+                  (List.map
+                     (function
+                       | case, None -> ocaml_case case
+                       | case, Some t -> ocaml_case case ^ " of " ^ ocaml_type t)
+                     cases)))
+      | _ -> None)
+    (dependencies (List.concat_map (fun b -> b.result :: b.arguments) bindings))
+
+let rec ocaml_argument arg = function
+  | Int -> "(Primitives.int " ^ arg ^ ")"
+  | Float -> "(Primitives.float " ^ arg ^ ")"
+  | Bool -> "(truth " ^ arg ^ ")"
+  | Unit -> "()"
+  | Text -> "(Primitives.text " ^ arg ^ ")"
+  | Bytes -> "(Primitives.bytes " ^ arg ^ ")"
+  | Vector Text -> "(List.map Primitives.text (Primitives.list " ^ arg ^ "))"
+  | Maybe t ->
+      Printf.sprintf
+        {|(match %s with
+      | Data {name = "Prelude.Nothing"; _} -> None
+      | Data {name = "Prelude.Just"; arguments = [x]; _} -> Some %s
+      | _ -> assert false)|}
+        arg (ocaml_argument "x" t)
+  | (Product _ | Sum _) as t -> Printf.sprintf "(pack_%s %s)" (c_name t) arg
+  | t -> invalid_arg (show_shape t)
+
+let interp_inputs bindings =
+  let open Printf in
+  List.map
+    (fun shape ->
+      let patterns =
+        match shape with
+        | Product { name = Some name; fields } ->
+            let args = List.mapi (fun i _ -> sprintf "x%d" i) fields in
+            sprintf "  | Data {name = %S; arguments = [%s]; _} -> %s (%s)\n"
+              name (String.concat "; " args)
+              (String.capitalize_ascii (c_name shape))
+              (String.concat ", "
+                 (List.map2
+                    (fun arg (_, t) -> ocaml_argument arg t)
+                    args fields))
+        | Sum { name; cases } ->
+            String.concat ""
+              (List.map
+                 (fun (case, payload) ->
+                   let arg, value =
+                     match payload with
+                     | None -> ("", "")
+                     | Some t -> ("x", " " ^ ocaml_argument "x" t)
+                   in
+                   sprintf "  | Data {name = %S; arguments = [%s]; _} -> %s%s\n"
+                     (Globals.module_of name ^ "." ^ case)
+                     arg (ocaml_case case) value)
+                 cases)
+        | _ -> assert false
+      in
+      sprintf
+        "let pack_%s : value -> %s = function\n%s  | _ -> assert false\n\n"
+        (c_name shape) (c_name shape) patterns)
+    (inputs bindings)
+
+(* The conversion of each record and sum result to its Sari value. *)
 let interp_sums bindings =
   List.filter_map
     (function
@@ -857,19 +1038,13 @@ let interp_sums bindings =
           let args = List.mapi (fun i _ -> "x" ^ string_of_int i) fields in
           let values =
             List.map2
-              (fun arg (_, shape) -> sari_value "symbol" arg shape)
+              (fun arg (_, shape) -> sari_value "_symbol" arg shape)
               args fields
           in
           let ctor = String.capitalize_ascii id in
           Some
-            (Printf.sprintf
-               "type %s = %s of %s\nlet %s %s (%s (%s)) = %s [ %s ]\n\n" id ctor
-               (String.concat " * "
-                  (List.map (fun (_, t) -> ocaml_type t) fields))
-               id
-               (if List.exists (fun (_, t) -> t = Text) fields then "symbol"
-                else "_")
-               ctor (String.concat ", " args)
+            (Printf.sprintf "let %s _symbol (%s (%s)) = %s [ %s ]\n\n" id ctor
+               (String.concat ", " args)
                (match name with
                | None -> "Tuple"
                | Some name ->
@@ -877,33 +1052,20 @@ let interp_sums bindings =
                (String.concat "; " values))
       | Sum { name; cases } as sum ->
           let constructor case = Globals.module_of name ^ "." ^ case in
-          let needs_symbol = function
-            | _, Some (Text | Product _) -> true
-            | _ -> false
-          in
           Some
-            (Printf.sprintf "type %s = %s\n\nlet %s %s = function\n%s\n"
-               (c_name sum)
-               (String.concat " | "
-                  (List.map
-                     (fun (case, field) ->
-                       match field with
-                       | None -> case
-                       | Some shape -> case ^ " of " ^ ocaml_type shape)
-                     cases))
-               (c_name sum)
-               (if List.exists needs_symbol cases then "symbol" else "_")
+            (Printf.sprintf "let %s _symbol : %s -> value = function\n%s\n"
+               (c_name sum) (c_name sum)
                (String.concat ""
                   (List.map
                      (fun (case, field) ->
                        match field with
                        | None ->
-                           Printf.sprintf "  | %s -> std %S 0 []\n" case
-                             (constructor case)
+                           Printf.sprintf "  | %s -> std %S 0 []\n"
+                             (ocaml_case case) (constructor case)
                        | Some shape ->
-                           Printf.sprintf "  | %s x -> std %S 1 [ %s ]\n" case
-                             (constructor case)
-                             (sari_value "symbol" "x" shape))
+                           Printf.sprintf "  | %s x -> std %S 1 [ %s ]\n"
+                             (ocaml_case case) (constructor case)
+                             (sari_value "_symbol" "x" shape))
                      cases)))
       | _ -> None)
     (composites bindings)
@@ -929,19 +1091,7 @@ let interp_table bindings =
     in
     let arguments =
       List.mapi
-        (fun i shape ->
-          match shape with
-          | Int -> Printf.sprintf "(Primitives.int a%d)" i
-          | Float -> Printf.sprintf "(Primitives.float a%d)" i
-          | Bool -> Printf.sprintf "(truth a%d)" i
-          | Unit -> "()"
-          | Text -> Printf.sprintf "(Primitives.text a%d)" i
-          | Bytes -> Printf.sprintf "(Primitives.bytes a%d)" i
-          | Vector Text ->
-              Printf.sprintf "(List.map Primitives.text (Primitives.list a%d))"
-                i
-          | Maybe _ | Result _ | Sum _ | Vector _ | Product _ ->
-              c_argument shape)
+        (fun i shape -> ocaml_argument (Printf.sprintf "a%d" i) shape)
         binding.arguments
     in
     let call =
@@ -991,7 +1141,8 @@ let interp_table bindings =
      :: "let checked_text symbol text =\n\
         \  if String.is_valid_utf_8 text then Text text\n\
         \  else failwith (symbol ^ \" returned invalid UTF-8\")\n\n"
-     :: interp_sums bindings
+     :: interp_types bindings
+    @ interp_inputs bindings @ interp_sums bindings
     @ List.map external_ (distinct bindings)
     @ [ "\nlet functions =\n  [\n" ]
     @ List.map entry bindings @ [ "  ]\n" ])

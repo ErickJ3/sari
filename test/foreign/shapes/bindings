@@ -6,3 +6,4 @@ shapes.c trusted_pure sr_host_zeros : Text -> Bytes -> Int
 shapes.c <host>.Shapes.ShapesIO sr_host_range : Int -> List Int
 shapes.c <host>.Shapes.ShapesIO sr_host_words : Int -> Result (List Text) Outcome
 shapes.c <host>.Shapes.ShapesIO sr_host_product : Int -> (Int, Float, Bool, Text, Bytes, Int)
+shapes.c <host>.Shapes.ShapesIO sr_host_run : Int -> Command -> Result Finished Outcome

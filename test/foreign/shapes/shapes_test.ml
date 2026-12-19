@@ -151,3 +151,138 @@ let () =
   Gc.full_major ();
   Gc.full_major ();
   assert (blocks () = before)
+
+let () =
+  let source = In_channel.with_open_bin "Shapes.sari" In_channel.input_all in
+  let fixture = Program.providers [ Loader.Provider ("Shapes", source) ] in
+  List.iter
+    (fun (m : Typed.module_) ->
+      List.iter
+        (function
+          | Typed.Type { constructors = declared; _ } ->
+              List.iter
+                (fun (c : Typed.constructor) ->
+                  Hashtbl.replace constructors c.constructor c)
+                declared
+          | _ -> ())
+        m.declarations)
+    fixture.modules;
+  set_prelude ();
+  let make name fields =
+    std ("<host>.Shapes." ^ name) (List.length fields) fields
+  in
+  let usage =
+    make "Usage"
+      (List.map
+         (fun n -> Int n)
+         [ Int64.min_int; 12L; -13L; Int64.max_int; 15L; 16L; 17L; 18L ])
+  in
+  let run key =
+    let full = key <> 0 in
+    let args =
+      if key = 1 then List.init 10000 (fun i -> Text (string_of_int i)) else []
+    in
+    let bytes =
+      match key with
+      | 0 -> ""
+      | 1 -> "a\000\xff" ^ String.make 1048573 '\000' ^ "z"
+      | _ -> "a\000\xff"
+    in
+    let vars =
+      make "Variables"
+        [ List [ Text "X"; Text "Y" ]; List [ Text ""; Text "é" ] ]
+    in
+    let mode discard = make (if discard then "Discard" else "Capture") [] in
+    let kind =
+      match key with
+      | 0 -> make "Int" []
+      | 1 -> make "Struct" [ Bytes "s\000t" ]
+      | 2 -> make "Case" [ Text "" ]
+      | 7 -> make "Tag" [ Int (-9L) ]
+      | 8 -> make "Default" []
+      | _ -> make "Case" [ Text "case" ]
+    in
+    let extra = if key = 2 then "" else "m\000b" in
+    let command =
+      make "Command"
+        [
+          Text "no-spawn";
+          List args;
+          (if full then !just (Text (if key = 2 then "" else "dir"))
+           else !nothing);
+          (if full then make "Only" [ vars ] else make "Inherit" []);
+          Bytes bytes;
+          Int 42L;
+          (if full then !just (Int (-57L)) else !nothing);
+          mode full;
+          mode (not full);
+          usage;
+          Float (-0.);
+          bool full;
+          (if full then !just (Bytes extra) else !nothing);
+          kind;
+        ]
+    in
+    match call "run" [ Int (Int64.of_int key); command ] with
+    | result when key = 6 ->
+        assert (result = !err (make "Note" [ Text "failed" ]))
+    | Data { arguments = [ finished ]; _ } as result ->
+        let marker = field (field finished "echo") "marker" in
+        assert (Float.sign_bit (Primitives.float marker));
+        let ending =
+          if full then make "Signaled" [ Int (-57L) ]
+          else make "Exited" [ Int 42L ]
+        in
+        assert (
+          result
+          = !ok
+              (make "Finished"
+                 [
+                   ending;
+                   Bytes bytes;
+                   Bytes "err!";
+                   bool full;
+                   bool (not full);
+                   usage;
+                   make "Echo"
+                     [
+                       Text "no-spawn";
+                       Float (-0.);
+                       Bytes (if full then "just:" ^ extra else "nothing");
+                       kind;
+                     ];
+                 ]))
+    | _ -> assert false
+  in
+  let before = blocks () in
+  List.iter
+    (fun key ->
+      for _ = 1 to if key = 1 then 1 else 1000 do
+        run key
+      done;
+      assert (blocks () = before))
+    [ 0; 1; 2; 6; 7; 8 ];
+  List.iter
+    (fun (key, expected) ->
+      (match run key with
+      | exception Failure message -> assert (message = expected)
+      | _ -> assert false);
+      assert (blocks () = before))
+    [
+      (3, "sr_host_run returned invalid UTF-8");
+      (4, "a foreign function returned an invalid tag");
+    ];
+  let oom key =
+    match run key with exception Out_of_memory -> () | _ -> assert false
+  in
+  List.iter
+    (fun size ->
+      Unix.putenv "FAIL_SIZE" (string_of_int size);
+      oom 2;
+      assert (blocks () = before))
+    [ 80; 3; 4; 5; 8 ];
+  Unix.putenv "FAIL_SIZE" "";
+  oom 5;
+  Gc.full_major ();
+  Gc.full_major ();
+  assert (blocks () = before)

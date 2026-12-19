@@ -79,84 +79,152 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
   let element type_ =
     match flat type_ with Some Unit -> None | shape -> shape
   in
-  let product name fields =
-    let flat_fields =
-      List.filter_map
-        (fun (field, type_) ->
-          Option.map (fun shape -> (field, shape)) (element type_))
-        fields
+  let tuple items =
+    let fields =
+      List.mapi (fun i t -> ("f" ^ string_of_int i, element t)) items
     in
-    if
-      fields <> []
-      && List.length fields <= 0xffff
-      && List.length flat_fields = List.length fields
-    then Some (Product { name; fields = flat_fields })
-    else None
+    if items <> [] && List.for_all (fun (_, shape) -> shape <> None) fields then
+      Ok
+        (Product
+           {
+             name = None;
+             fields = List.map (fun (f, s) -> (f, Option.get s)) fields;
+           })
+    else Error None
   in
-  let record = function
+  (* A private type is checked once per direction, so a type shared by many
+     fields costs no more than one used once. An error is the path to the
+     field that cannot cross, empty when the type itself cannot. A type met
+     again while it is being checked is part of a cycle. *)
+  let checked = Hashtbl.create 16 in
+  let rec private_shape ~input type_ =
+    match type_ with
     | Types.Con name
       when env.module_.origin = Private
-           && Globals.module_of name = env.module_.name -> (
-        match Hashtbl.find_opt types name with
-        | Some { parameters = []; definition = Record fields; _ } ->
-            product (Some name)
-              (List.map (fun (field, t) -> ("f_" ^ field, t)) fields)
-        | _ -> None)
-    | _ -> None
+           && Globals.module_of name = env.module_.name
+           && not (String.contains (Types.short name) '_') -> (
+        match Hashtbl.find_opt checked (input, name) with
+        | Some (Some result) -> result
+        | Some None -> Error []
+        | None ->
+            Hashtbl.replace checked (input, name) None;
+            let result = private_definition ~input name in
+            Hashtbl.replace checked (input, name) (Some result);
+            result)
+    | _ -> Error []
+  and private_definition ~input name =
+    let field type_ =
+      match type_ with
+      | Types.App (Con "Prelude.List", Con "Prelude.Text") when input ->
+          Ok (Vector Text)
+      | App (Con "Prelude.Maybe", inner) when input -> (
+          match flat inner with
+          | Some ((Int | Text | Bytes) as inner) -> Ok (Maybe inner)
+          | _ -> Error [])
+      | _ -> (
+          match element type_ with
+          | Some shape -> Ok shape
+          | None -> private_shape ~input type_)
+    in
+    let each check items =
+      List.fold_left
+        (fun checked (label, item) ->
+          Result.bind checked (fun done_ ->
+              match check item with
+              | Ok shape -> Ok ((label, shape) :: done_)
+              | Error path -> Error (label :: path)))
+        (Ok []) items
+      |> Result.map List.rev
+    in
+    match Hashtbl.find_opt types name with
+    | Some { parameters = []; definition = Record fields; _ }
+      when fields <> [] && List.length fields <= 0xffff ->
+        each field fields
+        |> Result.map (fun fields ->
+            Product
+              {
+                name = Some name;
+                fields = List.map (fun (f, shape) -> ("f_" ^ f, shape)) fields;
+              })
+    | Some { parameters = []; definition = Sum variants; _ }
+      when List.length variants <= 256 ->
+        let case = function
+          | [] -> Ok None
+          | [ type_ ] -> (
+              match field type_ with
+              | Ok (Sum _ | Maybe _ | Vector _) -> Error []
+              | payload -> Result.map Option.some payload)
+          | _ -> Error []
+        in
+        each case variants |> Result.map (fun cases -> Sum { name; cases })
+    | _ -> Error []
+  in
+  let private_type ~input type_ =
+    Result.map_error
+      (function
+        | [] -> None
+        | path ->
+            let part =
+              match type_ with
+              | Types.Con name -> (
+                  match Hashtbl.find_opt types name with
+                  | Some { definition = Sum _; _ } -> "case"
+                  | _ -> "field")
+              | _ -> "field"
+            in
+            Some
+              (sprintf "%s %s of %s" part (String.concat "." path)
+                 (Types.show type_)))
+      (private_shape ~input type_)
+  in
+  let private_sum type_ =
+    match private_type ~input:false type_ with
+    | Ok (Sum _) as sum -> sum
+    | Ok _ -> Error None
+    | Error _ as error -> error
   in
   let payload type_ =
-    match record type_ with Some _ as shape -> shape | None -> element type_
-  in
-  let private_sum = function
-    | Types.Con name
-      when env.module_.origin = Private
-           && Globals.module_of name = env.module_.name -> (
-        match Hashtbl.find_opt types name with
-        | Some { parameters = []; definition = Sum variants; _ } ->
-            let field = function
-              | [] -> Some None
-              | [ type_ ] -> Option.map Option.some (payload type_)
-              | _ -> None
-            in
-            let cases =
-              List.filter_map
-                (fun (case, fields) ->
-                  Option.map (fun field -> (case, field)) (field fields))
-                variants
-            in
-            if
-              List.length cases <= 256
-              && List.length cases = List.length variants
-            then Some (Sum { name; cases })
-            else None
-        | _ -> None)
-    | _ -> None
+    match element type_ with
+    | Some shape -> Ok shape
+    | None -> (
+        match private_type ~input:false type_ with
+        | Ok (Product _) as record -> record
+        | Ok _ -> Error None
+        | Error _ as error -> error)
   in
   let output = function
-    | Types.App (Con "Prelude.List", item) ->
-        let shape =
-          match private_sum item with
-          | Some _ as sum -> sum
-          | None -> payload item
-        in
-        Option.map (fun shape -> Vector shape) shape
-    | Tuple items ->
-        product None (List.mapi (fun i t -> ("f" ^ string_of_int i, t)) items)
-    | Con "()" -> Some Unit
+    | Types.App (Con "Prelude.List", item) -> (
+        match element item with
+        | Some shape -> Ok (Vector shape)
+        | None ->
+            Result.map
+              (fun shape -> Vector shape)
+              (private_type ~input:false item))
+    | Tuple items -> tuple items
+    | Con "()" -> Ok Unit
     | type_ -> payload type_
   in
   let input = function
     | Types.App (Con "Prelude.List", Con "Prelude.Text")
       when trust <> Trusted_pure ->
-        Some (Vector Text)
-    | type_ -> flat type_
+        Ok (Vector Text)
+    | type_ -> (
+        match flat type_ with
+        | Some shape -> Ok shape
+        | None when trust = Trusted_pure -> Error None
+        | None -> (
+            match private_type ~input:true type_ with
+            | Ok (Product _) as record -> record
+            | Ok _ -> Error None
+            | Error _ as error -> error))
   in
   let shape position span type_ =
-    let invalid other =
+    let invalid detail other =
       let reason =
-        match other with
-        | Types.Arrow _ -> "functions cannot cross the C boundary"
-        | _ -> "this type cannot cross the C boundary"
+        match (detail, other) with
+        | Some field, _ -> field ^ " cannot cross the C boundary"
+        | None, Types.Arrow _ -> "functions cannot cross the C boundary"
+        | None, _ -> "this type cannot cross the C boundary"
       in
       reject span
         (sprintf "foreign %s of %s has type %s: %s" position name
@@ -164,18 +232,20 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
     in
     let result = position = "result" in
     match ((if result then output else input) type_, type_) with
-    | Some shape, _ -> shape
-    | None, App (App (Con "Prelude.Result", ok), error) when result -> (
+    | Ok shape, _ -> shape
+    | Error _, App (App (Con "Prelude.Result", ok), error) when result -> (
         match (output ok, private_sum error) with
-        | Some ok, Some error -> Result (ok, error)
-        | _ -> invalid type_)
-    | None, App (Con "Prelude.Maybe", inner) when result -> (
+        | Ok ok, Ok error -> Result (ok, error)
+        | Error detail, _ | _, Error detail -> invalid detail type_)
+    | Error detail, App (Con "Prelude.Maybe", inner) when result -> (
         match flat inner with
         | Some ((Int | Text | Bytes) as inner) -> Maybe inner
-        | _ -> invalid type_)
-    | None, other when result -> (
-        match private_sum other with Some sum -> sum | None -> invalid other)
-    | None, other -> invalid other
+        | _ -> invalid detail type_)
+    | Error detail, other when result -> (
+        match private_sum other with
+        | Ok sum -> sum
+        | Error _ -> invalid detail other)
+    | Error detail, other -> invalid detail other
   in
   let rec split index (source : type_) type_ =
     match (source.value, type_) with

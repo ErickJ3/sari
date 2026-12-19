@@ -8,15 +8,15 @@
 #define SR_HTTP_TIMEOUT_MS 10000L
 #define SR_HTTP_MAX_BODY ((size_t)8 << 20)
 
-static const sr_http_outcome sr_http_oom = {
-    .tag = SR_HTTP_OUTCOME_REJECTED, .rejected = {NULL, 1}};
+static const sr_http__outcome sr_http_oom = {
+    .tag = SR_HTTP__OUTCOME_REJECTED, .c_rejected = {NULL, 1}};
 
-static sr_http_outcome sr_http_refused(const char *reason) {
+static sr_http__outcome sr_http_refused(const char *reason) {
   size_t len = strlen(reason);
   char *data = malloc(len);
   if (data) memcpy(data, reason, len);
-  return (sr_http_outcome){.tag = SR_HTTP_OUTCOME_REJECTED,
-                           .rejected = {data, len}};
+  return (sr_http__outcome){.tag = SR_HTTP__OUTCOME_REJECTED,
+                            .c_rejected = {data, len}};
 }
 
 typedef struct {
@@ -79,7 +79,7 @@ static const char *sr_http_reason(CURLcode code) {
 }
 
 static CURL *sr_http_easy(sr_in_text url, long timeout, sr_http_body *body,
-                          sr_http_outcome *out) {
+                          sr_http__outcome *out) {
   if (memchr(url.data, 0, url.len)) {
     *out = sr_http_refused("malformed URL");
     return NULL;
@@ -119,27 +119,27 @@ static CURL *sr_http_easy(sr_in_text url, long timeout, sr_http_body *body,
   return curl;
 }
 
-static sr_http_outcome sr_http_finish(CURL *curl, CURLcode code,
+static sr_http__outcome sr_http_finish(CURL *curl, CURLcode code,
                                       sr_http_body *body) {
   long status = 0;
   if (code == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
   curl_easy_cleanup(curl);
   if (code == CURLE_OK)
-    return (sr_http_outcome){
-        .tag = SR_HTTP_OUTCOME_RECEIVED,
-        .received = {.f_code = status,
-                     .f_body = {(unsigned char *)body->bytes, body->length}}};
+    return (sr_http__outcome){
+        .tag = SR_HTTP__OUTCOME_RECEIVED,
+        .c_received = {.f_code = status,
+                       .f_body = {(unsigned char *)body->bytes, body->length}}};
   free(body->bytes);
   if (body->no_memory) return sr_http_oom;
   if (body->too_large) return sr_http_refused("body too large");
   if (code == CURLE_OPERATION_TIMEDOUT)
-    return (sr_http_outcome){.tag = SR_HTTP_OUTCOME_EXPIRED};
+    return (sr_http__outcome){.tag = SR_HTTP__OUTCOME_EXPIRED};
   return sr_http_refused(sr_http_reason(code));
 }
 
-SR_HOST sr_http_outcome sr_host_get(sr_in_text url) {
+SR_HOST sr_http__outcome sr_host_get(sr_in_text url) {
   sr_http_body body = {0};
-  sr_http_outcome out;
+  sr_http__outcome out;
   CURL *curl = sr_http_easy(url, sr_http_timeout(), &body, &out);
   return curl ? sr_http_finish(curl, curl_easy_perform(curl), &body) : out;
 }
@@ -161,7 +161,7 @@ typedef struct {
    from [started] on, which never started. */
 static void sr_http_abandon(CURLM *multi, sr_http_transfer *transfers,
                             size_t started, size_t count, int outcome,
-                            sr_http_outcome *out) {
+                            sr_http__outcome *out) {
   for (size_t i = 0; i < count; i++) {
     if (transfers[i].curl) {
       curl_multi_remove_handle(multi, transfers[i].curl);
@@ -170,24 +170,24 @@ static void sr_http_abandon(CURLM *multi, sr_http_transfer *transfers,
       transfers[i].curl = NULL;
     } else if (i < started)
       continue;
-    out[i] = outcome == SR_HTTP_OUTCOME_EXPIRED
-                 ? (sr_http_outcome){.tag = SR_HTTP_OUTCOME_EXPIRED}
+    out[i] = outcome == SR_HTTP__OUTCOME_EXPIRED
+                 ? (sr_http__outcome){.tag = SR_HTTP__OUTCOME_EXPIRED}
                  : sr_http_refused("transfer failed");
   }
 }
 
-SR_HOST sr_vector_http_outcome sr_host_get_all(int64_t limit, int64_t deadline,
+SR_HOST sr_vector_http__outcome sr_host_get_all(int64_t limit, int64_t deadline,
                                                sr_in_texts requests) {
   size_t count = requests.len;
-  if (!count) return (sr_vector_http_outcome){0};
-  if (count > SIZE_MAX / sizeof(sr_http_outcome) ||
+  if (!count) return (sr_vector_http__outcome){0};
+  if (count > SIZE_MAX / sizeof(sr_http__outcome) ||
       count > SIZE_MAX / sizeof(sr_http_transfer))
-    return (sr_vector_http_outcome){NULL, count};
-  sr_http_outcome *out = malloc(count * sizeof *out);
-  if (!out) return (sr_vector_http_outcome){NULL, count};
+    return (sr_vector_http__outcome){NULL, count};
+  sr_http__outcome *out = malloc(count * sizeof *out);
+  if (!out) return (sr_vector_http__outcome){NULL, count};
   if (limit < 1) {
     for (size_t i = 0; i < count; i++) out[i] = sr_http_refused("transfer failed");
-    return (sr_vector_http_outcome){out, count};
+    return (sr_vector_http__outcome){out, count};
   }
   long bound = sr_http_timeout();
   int64_t start = sr_http_now();
@@ -197,11 +197,11 @@ SR_HOST sr_vector_http_outcome sr_host_get_all(int64_t limit, int64_t deadline,
     free(out);
     free(transfers);
     if (multi) curl_multi_cleanup(multi);
-    return (sr_vector_http_outcome){NULL, count};
+    return (sr_vector_http__outcome){NULL, count};
   }
   size_t next = 0;
   int64_t active = 0;
-  int abandoned = SR_HTTP_OUTCOME_RECEIVED;
+  int abandoned = SR_HTTP__OUTCOME_RECEIVED;
   for (;;) {
     int64_t left = 1000;
     for (; active < limit && next < count; next++) {
@@ -221,13 +221,13 @@ SR_HOST sr_vector_http_outcome sr_host_get_all(int64_t limit, int64_t deadline,
     }
     if (deadline >= 0) left = deadline - (sr_http_now() - start);
     if (left <= 0) {
-      abandoned = SR_HTTP_OUTCOME_EXPIRED;
+      abandoned = SR_HTTP__OUTCOME_EXPIRED;
       break;
     }
     if (active == 0) break;
     int running, queued;
     if (curl_multi_perform(multi, &running) != CURLM_OK) {
-      abandoned = SR_HTTP_OUTCOME_REJECTED;
+      abandoned = SR_HTTP__OUTCOME_REJECTED;
       break;
     }
     int ended = 0;
@@ -252,13 +252,13 @@ SR_HOST sr_vector_http_outcome sr_host_get_all(int64_t limit, int64_t deadline,
     }
     if (curl_multi_poll(multi, NULL, 0, left < 1000 ? (int)left : 1000,
                         NULL) != CURLM_OK) {
-      abandoned = SR_HTTP_OUTCOME_REJECTED;
+      abandoned = SR_HTTP__OUTCOME_REJECTED;
       break;
     }
   }
-  if (abandoned != SR_HTTP_OUTCOME_RECEIVED)
+  if (abandoned != SR_HTTP__OUTCOME_RECEIVED)
     sr_http_abandon(multi, transfers, next, count, abandoned, out);
   curl_multi_cleanup(multi);
   free(transfers);
-  return (sr_vector_http_outcome){out, count};
+  return (sr_vector_http__outcome){out, count};
 }
