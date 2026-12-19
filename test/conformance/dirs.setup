@@ -6,3 +6,5 @@ ln -s b.txt tree/link
 ln -s missing tree/dangling
 mkfifo tree/pipe
 chmod 555 readonly
+ln -s tree/sub into
+printf 'x' > 'tree/sub/a\b'

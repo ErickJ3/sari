@@ -12,3 +12,7 @@
 (cram
  (applies_to fixed)
  (deps abi.h %{project_root}/runtime/host/math.c))
+
+(cram
+ (applies_to owned)
+ (deps ../interp/partial/partial.exe))

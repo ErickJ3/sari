@@ -3,6 +3,11 @@
 # The adapter is the file of runtime/host that the C function comes from or
 # that declares it. The compiler's build fails on a declaration with no
 # line here, a line with no declaration, or a declaration of another type.
+dirs.c <host>.Files.DirIO sr_host_create : Text -> Result () Failure
+dirs.c <host>.Files.DirIO sr_host_current : () -> Result Bytes Failure
+dirs.c <host>.Files.DirIO sr_host_entries : Text -> Result (List Bytes) Failure
+dirs.c <host>.Files.DirIO sr_host_kind : Text -> Result Status Failure
+
 env.c <host>.Env.EnvIO sr_host_getenv : Text -> Maybe Bytes
 
 files.c <host>.Files.FileIO sr_host_read_file : Text -> Result Bytes Failure

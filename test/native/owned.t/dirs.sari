@@ -1,0 +1,18 @@
+measure : Dirs => Int -> Text -> Int -> Int
+measure n path sum =
+  if n == 0 then sum
+  else
+    count =
+      when Dirs.entries path is
+        Ok names -> List.length names
+        Err (Files.Failed "Input/output error") -> -1
+        Err _ -> 0
+    measure (n - 1) path (sum + count)
+
+main : Dirs, Console => List Text -> ()
+main args =
+  when args is
+    [count, path] ->
+      n = Maybe.with_default 0 (Text.Parse.int count)
+      Console.print (show (measure n path 0))
+    _ -> ()

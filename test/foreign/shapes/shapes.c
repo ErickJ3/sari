@@ -84,3 +84,48 @@ value sari_test_blocks(value unit) {
   return Val_long(sr_test_blocks);
 }
 #endif
+
+static sr_vector_int sr_host_range(int64_t n) {
+  if (n <= 0) return (sr_vector_int){0};
+  if ((uint64_t)n > SIZE_MAX / sizeof(int64_t)) return (sr_vector_int){NULL, 1};
+  int64_t *data = malloc((size_t)n * sizeof *data);
+  if (data)
+    for (int64_t i = 0; i < n; i++) data[i] = i;
+  return (sr_vector_int){data, (size_t)n};
+}
+
+#ifdef CAML_NAME_SPACE
+static int fail_copy;
+
+static value sr_test_copy_string(mlsize_t len, const char *data) {
+  if (fail_copy) {
+    fail_copy = 0;
+    caml_raise_out_of_memory();
+  }
+  return caml_alloc_initialized_string(len, data);
+}
+#define caml_alloc_initialized_string sr_test_copy_string
+#endif
+
+static sr_result_vector_text_shapes_outcome sr_host_words(int64_t key) {
+#ifdef CAML_NAME_SPACE
+  fail_copy = key == 5;
+#endif
+  sr_owned_text *words = malloc(3 * sizeof *words + 5);
+  if (!words) return (sr_result_vector_text_shapes_outcome){.ok = {NULL, 1}};
+  char *text = (char *)(words + 3);
+  memcpy(text, "a\0b\xc3\xa9", 5);
+  words[0] = (sr_owned_text){text, 3};
+  words[1] = (sr_owned_text){NULL, key == 2 ? 1 : 0};
+  words[2] = (sr_owned_text){text + 3, key == 1 ? 1 : 2};
+  return (sr_result_vector_text_shapes_outcome){
+      .tag = key == 3 ? 9 : SR_FOREIGN_OK, .ok = {words, key == 4 ? SIZE_MAX : 3}};
+}
+
+static sr_tuple_int_float_bool_text_bytes_int sr_host_product(int64_t key) {
+  sr_owned_text bytes = sr_test_copy("b\377");
+  return (sr_tuple_int_float_bool_text_bytes_int){
+      INT64_MIN, -0.0, 1, key == 2 ? (sr_owned_text){NULL, 1}
+                                 : sr_test_copy(key == 1 ? "\377" : "hi"),
+      {(unsigned char *)bytes.data, bytes.len}, INT64_MAX};
+}

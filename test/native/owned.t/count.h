@@ -31,5 +31,11 @@ static void sr_test_free(void *p) {
   free(p);
 }
 
+static inline void *sr_test_realloc(void *p, size_t size) {
+  if (p && getenv("FAIL_GROW")) return NULL;
+  return realloc(p, size);
+}
+
+#define realloc sr_test_realloc
 #define malloc sr_test_malloc
 #define free sr_test_free

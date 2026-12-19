@@ -8,5 +8,8 @@ foreign capability ShapesIO
   join : Text -> Bytes -> Bytes = "sr_host_join"
   find : Bytes -> Maybe Text = "sr_host_find"
   fetch : Bytes -> Result Text Outcome = "sr_host_fetch"
+  range : Int -> List Int = "sr_host_range"
+  words : Int -> Result (List Text) Outcome = "sr_host_words"
+  product : Int -> (Int, Float, Bool, Text, Bytes, Int) = "sr_host_product"
 
 foreign trusted_pure zeros : Text -> Bytes -> Int = "sr_host_zeros"

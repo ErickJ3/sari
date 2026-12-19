@@ -59,6 +59,9 @@ static void sr_poison(sr_header *h) {
 SR_DECL void *sr_pool[SR_POOL_WORDS + 1];
 #endif
 
+static void (*sr_on_allocation_failure)(void *);
+static void *sr_pending_result;
+
 static void *sr_malloc(size_t size, int tag) {
 #ifdef SR_POOL_WORDS
   size_t words = size / sizeof(V);
@@ -69,7 +72,10 @@ static void *sr_malloc(size_t size, int tag) {
   }
 #endif
   void *p = malloc(size);
-  if (!p) sr_abort("sari: out of memory\n");
+  if (!p) {
+    if (sr_pending_result) sr_on_allocation_failure(sr_pending_result);
+    sr_abort("sari: out of memory\n");
+  }
   SR_IN_DEBUG(sr_live++; sr_allocated++);
   return p;
 }

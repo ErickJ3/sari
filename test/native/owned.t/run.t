@@ -136,8 +136,7 @@ The interpreter gives the same sizes.
   folder: 15000
   locked.txt: 21000
 
-Only a program whose main names Files carries the adapter and its result
-types.
+Only a program whose main names Files carries the file read adapter.
 
   $ sari build --emit-c files.sari -o files > /dev/null
   $ grep -c 'sr_files_failure;\|sr_host_read_file(sr_in_text' files.c
@@ -146,3 +145,55 @@ types.
   $ grep -c 'sr_files_failure\|sr_host_read_file' env.c
   0
   [1]
+
+A directory large enough to grow the vector. The adapter copies all names
+into one block. The wrapper releases that block even if it cannot allocate
+the first Bytes value. A Files-only build omits the directory adapter and
+a Dirs-only build omits file reads.
+
+  $ mkdir large
+  $ for i in $(seq 100 199); do touch large/$i; done
+  $ CC="cc -include $PWD/count.h" sari build --emit-c dirs.sari -o dirs
+  $ grep -c 'sr_host_entries' files.c
+  0
+  [1]
+  $ grep -c 'sr_host_read_file' dirs.c
+  0
+  [1]
+  $ ./dirs 1 large
+  100
+  blocks: 102
+  $ ./dirs 1000 large
+  100000
+  blocks: 102
+  $ sari run dirs.sari 1000 large
+  100000
+  $ FAIL_SIZE=6 ./dirs 1 large
+  sari: out of memory
+  blocks: 4
+  [2]
+  $ FAIL_SIZE=1024 ./dirs 1 large
+  sari: out of memory
+  blocks: 4
+  [2]
+  $ FAIL_GROW=1 ./dirs 1 large
+  sari: out of memory
+  blocks: 4
+  [2]
+  $ FAIL_SIZE=28 ./dirs 1 large
+  sari: out of memory
+  blocks: 4
+  [2]
+
+Both backends return Failed "Input/output error" after ten entries and discard
+the partial vector. A thousand calls can still open the directory.
+
+  $ CC="cc -include $PWD/count.h -include $PWD/partial.h" sari build dirs.sari -o partial
+  $ ../../interp/partial/partial.exe
+  -1
+  $ ./partial 1 large
+  -1
+  blocks: 4
+  $ ./partial 1000 large
+  -1000
+  blocks: 4

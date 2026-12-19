@@ -12,7 +12,8 @@
  (deps
   (glob_files *.c)
   (glob_files *.h)
-  (glob_files host/*.c))
+  (glob_files host/*.c)
+  (glob_files host/*.h))
  (action
   (with-stdout-to
    %{target}
