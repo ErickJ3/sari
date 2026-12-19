@@ -290,8 +290,13 @@ let program (modules : Typed.module_ list) ~main:(main_name, main_implicits) =
           (Hashtbl.find p.classes class_)
     | _ -> ()
   in
+  let raw = Bootstrap.raw_capabilities main_implicits in
   let foreign =
     List.concat_map (fun (m : Typed.module_) -> m.foreign) modules
+    |> List.filter (fun (b : Foreign_binding.t) ->
+        match b.trust with
+        | Trusted_pure -> true
+        | Operation capability -> List.mem capability raw)
   in
   List.iter
     (fun (b : Foreign_binding.t) ->

@@ -71,7 +71,44 @@ static void sr_test_call(const char *label, V result) {
   sr_drop(result);
 }
 
+#include <assert.h>
+
+static void sr_test_flat(int key) {
+  V k = sr_mkint(key);
+  V product = sr_foreign_sr_host_product(sr_mkint(key >= 5 ? key - 4 : 0));
+  assert(sr_int(SR_F(product, 0)) == INT64_MIN);
+  assert(signbit(sr_double(SR_F(product, 1))));
+  assert(SR_F(product, 2) == SR_TRUE);
+  assert(!memcmp(sr_txt(SR_F(product, 3))->bytes, "hi", 2));
+  assert(sr_tag(SR_F(product, 4)) == SR_BYTES);
+  assert(!memcmp(sr_txt(SR_F(product, 4))->bytes, "b\377", 2));
+  assert(sr_int(SR_F(product, 5)) == INT64_MAX);
+  sr_drop(product);
+  V words = sr_foreign_sr_host_words(k);
+  assert(sr_tag(words) == SR_TAG_OK);
+  V list = SR_F(words, 0);
+  assert(sr_txt(SR_F(list, 0))->len == 3);
+  assert(!memcmp(sr_txt(SR_F(list, 0))->bytes, "a\0b", 3));
+  list = SR_F(list, 1);
+  assert(sr_txt(SR_F(list, 0))->len == 0);
+  list = SR_F(list, 1);
+  assert(!memcmp(sr_txt(SR_F(list, 0))->bytes, "\xc3\xa9", 2));
+  assert(SR_F(list, 1) == SR_NIL);
+  sr_drop(words);
+}
+
 int main(int argc, char **argv) {
+  if (argc == 3 && !strcmp(argv[1], "flat")) {
+    for (int i = 0; i < 1000; i++) sr_test_flat(atoi(argv[2]));
+    assert(sr_foreign_sr_host_range(sr_mkint(0)) == SR_NIL);
+    V range = sr_foreign_sr_host_range(sr_mkint(100000));
+    int n = 0;
+    for (V cell = range; cell != SR_NIL; cell = SR_F(cell, 1))
+      assert(sr_int(SR_F(cell, 0)) == n++);
+    assert(n == 100000);
+    sr_drop(range);
+    return 0;
+  }
   if (argc > 2 && !strcmp(argv[1], "fetch")) {
     for (int i = 2; i < argc; i++) sr_test_fetch(argv[i]);
     return 0;

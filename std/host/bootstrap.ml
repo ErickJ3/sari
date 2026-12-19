@@ -1,3 +1,11 @@
+let raw_capabilities handlers =
+  List.filter_map
+    (fun capability ->
+      Option.map
+        (fun (entry : Host.entry) -> entry.raw)
+        (List.assoc_opt capability Host.entries))
+    handlers
+
 (* The private providers of the real handlers that main asks for, checked
    on their own against the same standard modules and appended after the
    program's, which keep their order. A main that names no capability with

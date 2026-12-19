@@ -10,6 +10,8 @@ type shape =
   | Unit
   | Text
   | Bytes
+  | Vector of shape
+  | Product of { name : string option; fields : (string * shape) list }
   | Maybe of shape
   | Result of shape * shape
   | Sum of { name : string; cases : (string * shape option) list }
@@ -31,8 +33,21 @@ let rec show_shape = function
   | Unit -> "()"
   | Text -> "Text"
   | Bytes -> "Bytes"
+  | Vector shape -> "List " ^ show_shape shape
+  | Product { name = Some name; _ } -> Types.short name
+  | Product { fields; _ } ->
+      "("
+      ^ String.concat ", "
+          (List.map (fun (_, shape) -> show_shape shape) fields)
+      ^ ")"
   | Maybe shape -> "Maybe " ^ show_shape shape
-  | Result (ok, error) -> "Result " ^ show_shape ok ^ " " ^ show_shape error
+  | Result (ok, error) ->
+      let payload =
+        match ok with
+        | Vector _ -> "(" ^ show_shape ok ^ ")"
+        | _ -> show_shape ok
+      in
+      "Result " ^ payload ^ " " ^ show_shape error
   | Sum { name; _ } -> Types.short name
 
 let show_shapes (arguments, result) =
@@ -63,14 +78,47 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
     | Con "()" -> Some Unit
     | _ -> None
   in
+  let element type_ =
+    match flat type_ with Some Unit -> None | shape -> shape
+  in
+  let product name fields =
+    let flat_fields =
+      List.filter_map
+        (fun (field, type_) ->
+          Option.map (fun shape -> (field, shape)) (element type_))
+        fields
+    in
+    if
+      fields <> []
+      && List.length fields <= 0xffff
+      && List.length flat_fields = List.length fields
+    then Some (Product { name; fields = flat_fields })
+    else None
+  in
+  let output = function
+    | Types.App (Con "Prelude.List", item) ->
+        Option.map (fun shape -> Vector shape) (element item)
+    | Tuple items ->
+        product None (List.mapi (fun i t -> ("f" ^ string_of_int i, t)) items)
+    | Con name
+      when env.module_.origin = Private
+           && Globals.module_of name = env.module_.name -> (
+        match Hashtbl.find_opt types name with
+        | Some { parameters = []; definition = Record fields; _ } ->
+            product (Some name)
+              (List.map (fun (field, t) -> ("f_" ^ field, t)) fields)
+        | _ -> None)
+    | type_ -> flat type_
+  in
   let private_sum = function
-    | Types.Con name when Globals.module_of name = env.module_.name -> (
+    | Types.Con name
+      when env.module_.origin = Private
+           && Globals.module_of name = env.module_.name -> (
         match Hashtbl.find_opt types name with
         | Some { parameters = []; definition = Sum variants; _ } ->
             let field = function
               | [] -> Some None
-              | [ type_ ] when flat type_ <> Some Unit ->
-                  Option.map Option.some (flat type_)
+              | [ type_ ] -> Option.map Option.some (element type_)
               | _ -> None
             in
             let cases =
@@ -97,10 +145,10 @@ let check ~(types : (string, Globals.data) Hashtbl.t) env trust
            (Types.show other) reason)
     in
     let result = position = "result" in
-    match (flat type_, type_) with
+    match ((if result then output else flat) type_, type_) with
     | Some shape, _ -> shape
     | None, App (App (Con "Prelude.Result", ok), error) when result -> (
-        match (flat ok, private_sum error) with
+        match (output ok, private_sum error) with
         | Some ok, Some error -> Result (ok, error)
         | _ -> invalid type_)
     | None, App (Con "Prelude.Maybe", inner) when result -> (

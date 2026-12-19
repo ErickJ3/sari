@@ -88,6 +88,26 @@ foreign capability Raw
   in
   expect_all []
     (std_program {|foreign trusted_pure sqrt : Float -> Float = "sqrt"|});
+  let public_result declaration result =
+    let source =
+      Printf.sprintf
+        {|foreign trusted_pure sqrt : Float -> Float = "sqrt"
+
+%s
+
+foreign trusted_pure f : Int -> %s = "sr_host_f"
+|}
+        declaration result
+    in
+    expect
+      (Printf.sprintf
+         "foreign result of f has type %s: this type cannot cross the C \
+          boundary"
+         result)
+      (std_program source)
+  in
+  public_result "type Point =\n  x : Int" "Point";
+  public_result "type Failure = Absent | Other Text" "Result Int Failure";
   expect "foreign declarations are only allowed in the bundled standard library"
     (Program.program "app.sari"
        {|foreign trusted_pure sqrt : Float -> Float = "sqrt"|});
@@ -115,9 +135,9 @@ foreign capability FileIO
       ( "a -> ()",
         "foreign argument 1 of f has type a: this type cannot cross the C \
          boundary" );
-      ( "Int -> List Int",
-        "foreign result of f has type List Int: this type cannot cross the C \
-         boundary" );
+      ( "Int -> List (List Int)",
+        "foreign result of f has type List (List Int): this type cannot cross \
+         the C boundary" );
       ( "Int -> Maybe (List Int)",
         "foreign result of f has type Maybe (List Int): this type cannot cross \
          the C boundary" );
@@ -139,8 +159,6 @@ foreign capability FileIO
   x : Int
 foreign capability Raw
   f : Point -> Int = "sr_host_f"|});
-  (* A Result crosses as a result only, of a flat Ok and of a sum of the
-     provider whose cases hold at most one flat field. *)
   List.iter
     (fun (type_, error) ->
       expect_all error
@@ -154,6 +172,20 @@ foreign capability Raw
               type_)))
     [
       ("Int -> Result Bytes Fine", []);
+      ("Int -> Result (List Bytes) Fine", []);
+      ("Int -> List Float", []);
+      ("Int -> List Bool", []);
+      ("Int -> Result (Int, Bytes) Fine", []);
+      ( "Int -> List ()",
+        [
+          "foreign result of f has type List (): this type cannot cross the C \
+           boundary";
+        ] );
+      ( "Int -> (Text, List Int)",
+        [
+          "foreign result of f has type (Text, List Int): this type cannot \
+           cross the C boundary";
+        ] );
       ("Int -> Result () Fine", []);
       ( "Int -> Result Int Why",
         [

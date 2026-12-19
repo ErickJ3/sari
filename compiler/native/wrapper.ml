@@ -10,7 +10,9 @@ let boxed binding = "sr_foreign_" ^ binding.symbol
 let scalar = function
   | Int -> Some Ir.Int64
   | Float -> Some Ir.Double
-  | Bool | Unit | Text | Bytes | Maybe _ | Result _ | Sum _ -> None
+  | Bool | Unit | Text | Bytes | Maybe _ | Result _ | Sum _ | Vector _
+  | Product _ ->
+      None
 
 let direct binding =
   scalar binding.result <> None
@@ -50,7 +52,8 @@ let helper binding =
                     (size_t)sr_txt(a%d)->len}"
                    (Foreign.c_argument shape) i i;
                ]
-           | Maybe _ | Result _ | Sum _ -> [ Foreign.c_argument shape ])
+           | Maybe _ | Result _ | Sum _ | Vector _ | Product _ ->
+               [ Foreign.c_argument shape ])
          binding.arguments)
   in
   let call =
@@ -69,7 +72,7 @@ let helper binding =
     | Maybe Int -> "sr_foreign_maybe_int(" ^ call ^ ")"
     | Maybe Text -> "sr_foreign_maybe_text(" ^ call ^ ")"
     | Maybe Bytes -> "sr_foreign_maybe_bytes(" ^ call ^ ")"
-    | Result _ as shape ->
+    | (Product _ | Vector _ | Result _) as shape ->
         Printf.sprintf "sr_foreign_%s(%s)" (Foreign.c_name shape) call
     | (Maybe _ | Sum _) as shape -> Foreign.c_type shape)
 
@@ -156,7 +159,7 @@ let composites bindings =
         Printf.sprintf "sr_text_of(%s.len ? %s.data : \"\", %s.len)" source
           source source
     | Bytes -> Printf.sprintf "sr_foreign_copy_bytes(%s)" source
-    | Sum _ as sum ->
+    | (Product _ | Vector _ | Sum _) as sum ->
         Printf.sprintf "sr_foreign_build_%s(&%s)" (Foreign.c_name sum) source
     | shape -> invalid_arg ("Wrapper.composites: " ^ show_shape shape)
   in
@@ -180,20 +183,54 @@ let composites bindings =
                         Printf.sprintf "sr_unary(%d, %s)" index
                           (payload ("v->" ^ Foreign.case_field case) shape)))
                 cases))
+    | Vector item as shape ->
+        Printf.sprintf
+          "static V sr_foreign_build_%s(const %s *v) {\n\
+          \  V list = SR_NIL;\n\
+          \  for (size_t i = v->len; i > 0; i--)\n\
+          \    list = sr_cons(0, %s, list);\n\
+          \  return list;\n\
+           }\n"
+          (Foreign.c_name shape) (Foreign.c_name shape)
+          (payload "v->data[i-1]" item)
+    | Product { fields; _ } as shape ->
+        Printf.sprintf
+          "static V sr_foreign_build_%s(const %s *v) {\n\
+          \  V product = sr_con(0, 0, %d);\n\
+           %s  return product;\n\
+           }\n"
+          (Foreign.c_name shape) (Foreign.c_name shape) (List.length fields)
+          (String.concat ""
+             (List.mapi
+                (fun i (field, item) ->
+                  Printf.sprintf "  SR_F(product, %d) = %s;\n" i
+                    (payload ("v->" ^ field) item))
+                fields))
     | Result (ok, error) as result ->
         let name = Foreign.c_name result in
         Printf.sprintf
-          "static V sr_foreign_%s(%s r) {\n\
-          \  int defect = %s_check(&r);\n\
-          \  V v = defect ? SR_UNIT\n\
-          \        : r.tag == SR_FOREIGN_OK ? sr_unary(SR_TAG_OK, %s)\n\
-          \        : sr_unary(SR_TAG_ERR, %s);\n\
-          \  %s_dispose(&r);\n\
-          \  if (defect) sr_foreign_defect(defect);\n\
-          \  return v;\n\
+          "static V sr_foreign_build_%s(const %s *r) {\n\
+          \  return r->tag == SR_FOREIGN_OK ? sr_unary(SR_TAG_OK, %s)\n\
+          \             : sr_unary(SR_TAG_ERR, %s);\n\
            }\n"
-          name name name (payload "r.ok" ok) (payload "r.err" error) name
+          name name (payload "r->ok" ok) (payload "r->err" error)
     | _ -> ""
+  in
+  let convert shape =
+    let name = Foreign.c_name shape in
+    Printf.sprintf
+      "static void sr_cleanup_%s(void *r) { %s_dispose(r); }\n\
+       static V sr_foreign_%s(%s r) {\n\
+      \  int defect = %s_check(&r);\n\
+      \  sr_on_allocation_failure = sr_cleanup_%s;\n\
+      \  sr_pending_result = &r;\n\
+      \  V v = defect ? SR_UNIT : sr_foreign_build_%s(&r);\n\
+      \  sr_pending_result = NULL;\n\
+      \  %s_dispose(&r);\n\
+      \  if (defect) sr_foreign_defect(defect);\n\
+      \  return v;\n\
+       }\n"
+      name name name name name name name name
   in
   match Foreign.composites bindings with
   | [] -> []
@@ -220,6 +257,7 @@ static void sr_foreign_defect(int defect) {
 }
 |}
       :: Foreign.checks bindings :: List.map build shapes
+      @ List.map convert (Foreign.outputs bindings)
 
 let definitions bindings =
   let bindings = Foreign.distinct bindings in

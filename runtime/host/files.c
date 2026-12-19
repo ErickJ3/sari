@@ -1,49 +1,6 @@
 /* Host adapter for reading and writing whole files. */
-#include <errno.h>
+#include "paths.h"
 #include <fcntl.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
-static sr_files_failure sr_host_files_failure(int error) {
-  switch (error) {
-  case ENOENT:
-    return (sr_files_failure){.tag = SR_FILES_FAILURE_ABSENT};
-  case EACCES:
-  case EPERM:
-    return (sr_files_failure){.tag = SR_FILES_FAILURE_FORBIDDEN};
-  case EISDIR:
-    return (sr_files_failure){.tag = SR_FILES_FAILURE_DIRECTORY};
-  default: {
-    const char *message = strerror(error);
-    size_t len = strlen(message);
-    char *data = malloc(len ? len : 1);
-    if (data) memcpy(data, message, len);
-    return (sr_files_failure){.tag = SR_FILES_FAILURE_OTHER,
-                              .other = {data, data ? len : 1}};
-  }
-  }
-}
-
-/* An Other whose message could not be allocated, which aborts the run. */
-static const sr_files_failure sr_host_files_no_memory = {
-    .tag = SR_FILES_FAILURE_OTHER, .other = {NULL, 1}};
-
-/* The path as a C string for the caller to free. A path with a zero byte
-   names no file: NULL with *error ENOENT. A failed copy: NULL and 0. */
-static char *sr_host_files_path(sr_in_text path, int *error) {
-  *error = 0;
-  if (memchr(path.data, 0, path.len)) {
-    *error = ENOENT;
-    return NULL;
-  }
-  char *name = malloc(path.len + 1);
-  if (!name) return NULL;
-  memcpy(name, path.data, path.len);
-  name[path.len] = 0;
-  return name;
-}
 
 /* A descriptor open for reading, or -1 with *error set. A directory opens,
    so it is refused here, as read(2) would only fail later. */

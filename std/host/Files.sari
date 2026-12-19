@@ -1,5 +1,4 @@
--- Why the adapter could not read or write a file: its errno, with the
--- message of any other.
+-- A file or directory operation failed. Other carries the system message.
 type Failure
   = Absent
   | Forbidden
@@ -28,3 +27,51 @@ decoded (Ok bytes) =
     Ok text -> Ok text
     Err _ -> Err (Files.Failed "not valid UTF-8")
 decoded (Err failure) = Err (problem failure)
+
+type Status =
+  regular : Bool
+  directory : Bool
+  link : Bool
+
+foreign capability DirIO
+  current : () -> Result Bytes Failure = "sr_host_current"
+  entries : Text -> Result (List Bytes) Failure = "sr_host_entries"
+  kind : Text -> Result Status Failure = "sr_host_kind"
+  create : Text -> Result () Failure = "sr_host_create"
+
+dirs : DirIO => () -> Dirs
+dirs () =
+  Dirs where
+    current () =
+      path = try Result.map_error problem (DirIO.current ())
+      named path
+    entries path =
+      names = try Result.map_error problem (DirIO.entries path)
+      List.traverse named names
+    kind path = Result.map kind (Result.map_error problem (DirIO.kind path))
+    create path = Result.map_error problem (DirIO.create path)
+
+kind : Status -> Dirs.Kind
+kind status =
+  if status.regular then Dirs.File
+  else if status.directory then Dirs.Directory
+    else if status.link then Dirs.Link else Dirs.Other
+
+named : Bytes -> Result Text Files.Problem
+named bytes =
+  when Bytes.to_text bytes is
+    Ok name -> Ok name
+    Err _ ->
+      escaped = bytes
+        |> Bytes.to_list
+        |> List.map escape
+        |> Text.join ""
+      Err (Files.Failed "name is not valid UTF-8: {escaped}")
+
+escape : Int -> Text
+escape byte =
+  scalar n = Maybe.with_default "" (Text.from_scalar n)
+  hex n = scalar (if n < 10 then n + 48 else n + 87)
+  if byte == 92 then "\\\\"
+  else if byte >= 32 and byte <= 126 then scalar byte
+    else "\\x{hex (byte / 16)}{hex (byte % 16)}"

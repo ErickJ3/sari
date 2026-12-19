@@ -1,7 +1,6 @@
 open Value
 open Primitives
 
-(* What [Blobs] and [Dirs] operations return on failure. *)
 type file_problems = { system : Unix.error -> value; failed : string -> value }
 
 (* A path with a zero byte names no file. runtime/handlers.c rejects it before
@@ -192,87 +191,6 @@ let blobs () =
       function2 (fun path contents ->
           attempt (fun () ->
               replace_file (text path) (bytes contents);
-              Unit)) );
-  ]
-
-(* A name that is not UTF-8, as a Text: printable ASCII stays, a backslash
-   doubles and every other byte is \xHH, as runtime/handlers.c writes it. *)
-exception Unrepresentable of string
-
-let unrepresentable name =
-  let escaped = Buffer.create (String.length name) in
-  String.iter
-    (function
-      | '\\' -> Buffer.add_string escaped "\\\\"
-      | ' ' .. '~' as c -> Buffer.add_char escaped c
-      | c -> Printf.bprintf escaped "\\x%02x" (Char.code c))
-    name;
-  "name is not valid UTF-8: " ^ Buffer.contents escaped
-
-let sorted_entries path =
-  let directory = Unix.opendir (c_path path) in
-  let rec read names =
-    match Unix.readdir directory with
-    | "." | ".." -> read names
-    | name -> read (name :: names)
-    | exception End_of_file -> names
-  in
-  Fun.protect
-    ~finally:(fun () -> Unix.closedir directory)
-    (fun () -> List.sort String.compare (read []))
-
-let is_directory path =
-  match Unix.stat path with
-  | { st_kind = Unix.S_DIR; _ } -> true
-  | _ -> false
-  | exception Unix.Unix_error _ -> false
-
-let make_directory path =
-  try Unix.mkdir path 0o777
-  with Unix.Unix_error _ when is_directory path -> ()
-
-(* Each prefix that ends before a slash first, as `mkdir -p` does. *)
-let create_directories path =
-  let path = c_path path in
-  String.iteri
-    (fun index c ->
-      if c = '/' && index > 0 then make_directory (String.sub path 0 index))
-    path;
-  make_directory path
-
-let dirs () =
-  let { system; failed } = file_problems () in
-  let file = constant "Dirs.File" and directory = constant "Dirs.Directory" in
-  let link = constant "Dirs.Link" and other = constant "Dirs.Other" in
-  let named name =
-    if String.is_valid_utf_8 name then Text name
-    else raise (Unrepresentable (unrepresentable name))
-  in
-  let attempt f =
-    match f () with
-    | value -> !ok value
-    | exception Unix.Unix_error (error, _, _) -> !err (system error)
-    | exception Unrepresentable reason -> !err (failed reason)
-  in
-  [
-    ("current", function1 (fun _ -> attempt (fun () -> named (Unix.getcwd ()))));
-    ( "entries",
-      function1 (fun path ->
-          attempt (fun () -> List (List.map named (sorted_entries (text path)))))
-    );
-    ( "kind",
-      function1 (fun path ->
-          attempt (fun () ->
-              match (Unix.lstat (c_path (text path))).st_kind with
-              | Unix.S_REG -> file
-              | Unix.S_DIR -> directory
-              | Unix.S_LNK -> link
-              | Unix.S_CHR | Unix.S_BLK | Unix.S_FIFO | Unix.S_SOCK -> other))
-    );
-    ( "create",
-      function1 (fun path ->
-          attempt (fun () ->
-              create_directories (text path);
               Unit)) );
   ]
 
@@ -583,7 +501,6 @@ let handlers =
     ("Console.Console", console);
     ("Net.Net", net);
     ("Fetch.Fetch", fetch);
-    ("Dirs.Dirs", dirs);
     ("Blobs.Blobs", blobs);
     ("Process.Process", process);
     ("Stdin.Stdin", standard_input);

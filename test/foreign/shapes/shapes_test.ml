@@ -70,3 +70,47 @@ let () =
     ];
   (match fetch "oom" with exception Out_of_memory -> () | _ -> assert false);
   assert (blocks () = before)
+
+let () =
+  let before = blocks () in
+  true_ := Text "true";
+  let invoke name key = call name [ Int key ] in
+  assert (invoke "range" 0L = List []);
+  (match invoke "range" 100000L with
+  | List values ->
+      assert (List.length values = 100000);
+      List.iteri (fun i x -> assert (x = Int (Int64.of_int i))) values
+  | _ -> assert false);
+  for _ = 1 to 1000 do
+    assert (
+      invoke "words" 0L
+      = Tuple [ Text "Ok"; List [ Text "a\000b"; Text ""; Text "é" ] ]);
+    match invoke "product" 0L with
+    | Tuple
+        [ Int low; Float f; Text "true"; Text "hi"; Bytes "b\xff"; Int high ] ->
+        assert (
+          low = Int64.min_int && high = Int64.max_int && f = 0.
+          && Float.sign_bit f)
+    | _ -> assert false
+  done;
+  List.iter
+    (fun name ->
+      (match invoke name 1L with
+      | exception Failure message ->
+          assert (message = "sr_host_" ^ name ^ " returned invalid UTF-8")
+      | _ -> assert false);
+      match invoke name 2L with
+      | exception Out_of_memory -> ()
+      | _ -> assert false)
+    [ "words"; "product" ];
+  (match invoke "words" 3L with exception Failure _ -> () | _ -> assert false);
+  (match invoke "words" 4L with
+  | exception Out_of_memory -> ()
+  | _ -> assert false);
+  assert (blocks () = before);
+  (match invoke "words" 5L with
+  | exception Out_of_memory -> ()
+  | _ -> assert false);
+  Gc.full_major ();
+  Gc.full_major ();
+  assert (blocks () = before)

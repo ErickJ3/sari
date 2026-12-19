@@ -29,7 +29,7 @@ created result =
 nul : Text
 nul = Maybe.with_default "" (Text.from_scalar 0)
 
-main : Dirs, Console => List Text -> ()
+main : Dirs, Files, Console => List Text -> ()
 main _ =
   each label text = Console.print "{label}: {text}"
   each "entries tree" (names (Dirs.entries "tree"))
@@ -61,6 +61,11 @@ main _ =
   each "create with NUL" (created (Dirs.create ("made" ++ nul)))
   each "create fresh/ with NUL" (created (Dirs.create ("fresh/" ++ nul)))
   each "kind fresh" (kind (Dirs.kind "fresh"))
+  each "kind into" (kind (Dirs.kind "into"))
+  each "create into" (created (Dirs.create "into"))
+  each "create into/child" (created (Dirs.create "into/child"))
+  each "write into/Z" (created (Files.write "into/Z" "contents"))
+  each "entries tree/sub" (names (Dirs.entries "tree/sub"))
   when Dirs.current () is
     Ok path ->
       each "current is absolute" "{Text.byte_at 0 path == Just 47}"

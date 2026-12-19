@@ -15,14 +15,7 @@ let create ~debug ~main =
   let uses name = List.mem name handlers in
   let http = uses "Net.Net" || uses "Fetch.Fetch" in
   let process = uses "Process.Process" in
-  let raw =
-    List.filter_map
-      (fun capability ->
-        Option.map
-          (fun (entry : Host.entry) -> entry.raw)
-          (List.assoc_opt capability Host.entries))
-      handlers
-  in
+  let raw = Bootstrap.raw_capabilities handlers in
   let files = Foreign.native_adapters Host.adapters ~raw in
   let adapters =
     List.map (fun file -> List.assoc file Runtime_source.host) files

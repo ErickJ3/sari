@@ -53,7 +53,3 @@ SR_DECL V sr_blobs_write(V path, V text);
 SR_DECL V sr_blobs_read(V path);
 SR_DECL V sr_blobs_fold(V path, V size, V state, V step);
 SR_DECL V sr_blobs_replace(V path, V bytes);
-SR_DECL V sr_dirs_current(V unit);
-SR_DECL V sr_dirs_entries(V path);
-SR_DECL V sr_dirs_kind(V path);
-SR_DECL V sr_dirs_create(V path);

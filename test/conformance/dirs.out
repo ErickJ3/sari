@@ -27,5 +27,10 @@ create empty text: Missing
 create with NUL: Missing
 create fresh/ with NUL: Missing
 kind fresh: Missing
+kind into: Link
+create into: created
+create into/child: created
+write into/Z: created
+entries tree/sub: [Z, a\b, child]
 current is absolute: True
 kind current: Directory

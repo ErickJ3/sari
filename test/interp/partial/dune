@@ -1,0 +1,15 @@
+(rule
+ (copy %{project_root}/compiler/interp/foreign_stubs.c partial_stubs.c))
+
+(copy_files %{project_root}/test/native/owned.t/partial.h)
+
+(executable
+ (name partial)
+ (foreign_stubs
+  (language c)
+  (names partial_stubs)
+  (include_dirs %{project_root}/runtime/host)
+  (flags
+   (:standard -include partial.h))
+  (extra_deps partial.h))
+ (libraries interp host typing))

@@ -5,7 +5,8 @@
   (language c)
   (names foreign_stubs net_stubs process_stubs)
   (extra_deps
-   (glob_files *.c)))
+   (glob_files *.c)
+   (glob_files *.h)))
  (libraries host typing unix)
  (c_library_flags -lcurl))
 
@@ -16,6 +17,8 @@
  (copy %{project_root}/runtime/process.c process.c))
 
 (copy_files %{project_root}/runtime/host/*.c)
+
+(copy_files %{project_root}/runtime/host/*.h)
 
 (rule
  (with-stdout-to

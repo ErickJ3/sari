@@ -69,3 +69,35 @@ A buffer that could not be allocated aborts as any allocation failure does.
   $ ./shapes_test fetch oom
   sari: out of memory
   [2]
+
+A thousand tuples with two owned fields and vectors with three views into
+one allocation leave no buffers behind. A long vector keeps its order.
+Invalid text, missing storage, an invalid result tag and an overflowing
+count all abort after disposal.
+
+  $ ./shapes_test flat 0
+  blocks: 0
+  $ ./shapes_test flat 1
+  sari: a foreign function returned invalid UTF-8
+  blocks: 0
+  [2]
+  $ ./shapes_test flat 2
+  sari: out of memory
+  blocks: 0
+  [2]
+  $ ./shapes_test flat 3
+  sari: a foreign function returned an invalid tag
+  blocks: 0
+  [2]
+  $ ./shapes_test flat 4
+  sari: out of memory
+  blocks: 0
+  [2]
+  $ ./shapes_test flat 5
+  sari: a foreign function returned invalid UTF-8
+  blocks: 0
+  [2]
+  $ ./shapes_test flat 6
+  sari: out of memory
+  blocks: 0
+  [2]

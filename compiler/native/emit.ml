@@ -319,10 +319,6 @@ let standard_tags =
     ("MISSING", "Files.Missing");
     ("DENIED", "Files.Denied");
     ("FAILED", "Files.Failed");
-    ("FILE", "Dirs.File");
-    ("DIRECTORY", "Dirs.Directory");
-    ("LINK", "Dirs.Link");
-    ("OTHER", "Dirs.Other");
     ("STOP", "Blobs.Stop");
     ("INHERIT", "Process.Inherit");
     ("FINISHED", "Process.Finished");
