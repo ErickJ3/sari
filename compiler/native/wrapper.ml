@@ -36,69 +36,20 @@ let parameters kinds =
   String.concat ", "
     (List.mapi (fun i kind -> Printf.sprintf "%s a%d" (c_type kind) i) kinds)
 
-let with_vectors binding call =
-  let vectors =
-    List.mapi (fun i shape -> (i, shape)) binding.arguments
-    |> List.filter_map (function i, Vector Text -> Some i | _ -> None)
-  in
-  if vectors = [] then ("", call)
-  else
-    let out = Buffer.create 512 in
-    let line fmt = Printf.bprintf out (fmt ^^ "\n  ") in
-    line "\n  size_t count = 0;";
-    List.iter
-      (fun i ->
-        line "for (V l = a%d; l != SR_NIL; l = SR_F(l, 1)) {" i;
-        line
-          "  if (count == SIZE_MAX / sizeof(sr_in_text)) sr_abort(\"sari: out \
-           of memory\\n\");";
-        line "  count++;";
-        line "}")
-      vectors;
-    line "sr_in_text *items = malloc((count ? count : 1) * sizeof *items);";
-    line "if (!items) sr_abort(\"sari: out of memory\\n\");";
-    line "sr_in_text *p = items;";
-    List.iter
-      (fun i ->
-        line "sr_in_texts texts%d = {p, 0};" i;
-        line "for (V l = a%d; l != SR_NIL; l = SR_F(l, 1)) {" i;
-        line "  V text = SR_F(l, 0);";
-        line
-          "  *p++ = (sr_in_text){sr_txt(text)->bytes, \
-           (size_t)sr_txt(text)->len};";
-        line "  texts%d.len++;" i;
-        line "}")
-      vectors;
-    if binding.result = Unit then line "%s;" call
-    else line "%s result = %s;" (Foreign.c_type binding.result) call;
-    line "free(items);";
-    (Buffer.contents out, if binding.result = Unit then "(void)0" else "result")
-
 let helper binding =
-  let arguments =
-    List.concat
-      (List.mapi
-         (fun i shape ->
-           match shape with
-           | Int | Float -> [ Printf.sprintf "a%d" i ]
-           | Bool -> [ Printf.sprintf "(a%d == SR_TRUE)" i ]
-           | Unit -> []
-           | Vector Text -> [ Printf.sprintf "texts%d" i ]
-           | Text | Bytes ->
-               [
-                 Printf.sprintf
-                   "(%s){(const void *)sr_txt(a%d)->bytes, \
-                    (size_t)sr_txt(a%d)->len}"
-                   (Foreign.c_argument shape) i i;
-               ]
-           | Maybe _ | Result _ | Sum _ | Vector _ | Product _ ->
-               [ Foreign.c_argument shape ])
-         binding.arguments)
+  let prepare, call, free = Foreign.pack_arguments ~native:true binding in
+  let prepare = if prepare = "" then "" else "\n  " ^ prepare in
+  let prepare, call =
+    if free = "" then (prepare, call)
+    else if binding.result = Unit then
+      (prepare ^ call ^ ";\n  " ^ free, "(void)0")
+    else
+      ( prepare
+        ^ Printf.sprintf "%s result = %s;\n  %s"
+            (Foreign.c_type binding.result)
+            call free,
+        "result" )
   in
-  let call =
-    Printf.sprintf "%s(%s)" binding.symbol (String.concat ", " arguments)
-  in
-  let prepare, call = with_vectors binding call in
   Printf.sprintf "static %s %s(%s) { %sreturn %s; }\n"
     (c_type (scalar binding.result))
     (scalar_form binding)

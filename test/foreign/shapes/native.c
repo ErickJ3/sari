@@ -96,7 +96,85 @@ static void sr_test_flat(int key) {
   sr_drop(words);
 }
 
+static V sr_test_kind(int key) {
+  switch (key) {
+  case 0: return SR_ENUM(1);
+  case 1: return sr_unary(4, sr_test_bytes("s\0t", 3));
+  case 2: return sr_unary(2, sr_text_of("", 0));
+  case 7: return sr_unary(0, sr_mkint(-9));
+  case 8: return SR_ENUM(3);
+  default: return sr_unary(2, sr_text_of("case", 4));
+  }
+}
+
+static void sr_test_command(int key) {
+  int full = key != 0;
+  V c = sr_con(0, 0, 14);
+  SR_F(c, 0) = sr_text_of("no-spawn", 8);
+  V args = SR_NIL;
+  if (key == 1) {
+    for (int i = 9999; i >= 0; i--) {
+      char arg[32];
+      int len = snprintf(arg, sizeof arg, "%d", i);
+      args = sr_cons(0, sr_text_of(arg, len), args);
+    }
+  }
+  SR_F(c, 1) = args;
+  SR_F(c, 2) = full ? sr_just(sr_text_of("dir", key == 2 ? 0 : 3)) : SR_ENUM(SR_TAG_NOTHING);
+  if (full) {
+    V vars = sr_con(0, 0, 2);
+    SR_F(vars, 0) = sr_cons(0, sr_text_of("X", 1), sr_cons(0, sr_text_of("Y", 1), SR_NIL));
+    SR_F(vars, 1) = sr_cons(0, sr_text_of("", 0), sr_cons(0, sr_text_of("\xc3\xa9", 2), SR_NIL));
+    SR_F(c, 3) = sr_unary(1, vars);
+  } else SR_F(c, 3) = SR_ENUM(0);
+  static char large[1048577] = {'a', 0, '\xff', [1048576] = 'z'};
+  size_t n = key == 1 ? sizeof large : full ? 3 : 0;
+  SR_F(c, 4) = sr_test_bytes(large, n);
+  SR_F(c, 5) = sr_mkint(42);
+  SR_F(c, 6) = full ? sr_just(sr_mkint(-57)) : SR_ENUM(SR_TAG_NOTHING);
+  SR_F(c, 7) = SR_ENUM(full);
+  SR_F(c, 8) = SR_ENUM(!full);
+  int64_t usage[] = {INT64_MIN, 12, -13, INT64_MAX, 15, 16, 17, 18};
+  SR_F(c, 9) = sr_con(0, 0, 8);
+  for (int i = 0; i < 8; i++) SR_F(SR_F(c, 9), i) = sr_mkint(usage[i]);
+  SR_F(c, 10) = sr_mkfloat(-0.0);
+  SR_F(c, 11) = SR_BOOL(full);
+  SR_F(c, 12) = full ? sr_just(sr_test_bytes("m\0b", key == 2 ? 0 : 3)) : SR_ENUM(SR_TAG_NOTHING);
+  SR_F(c, 13) = sr_test_kind(key);
+  V r = sr_foreign_sr_host_run(sr_mkint(key), c);
+  sr_drop(c);
+  V f = SR_F(r, 0);
+  if (key == 6) {
+    assert(sr_tag(r) == SR_TAG_ERR && sr_tag(f) == 2);
+    assert(!memcmp(sr_txt(SR_F(f, 0))->bytes, "failed", 6));
+  } else {
+    assert(sr_tag(r) == SR_TAG_OK && sr_tag(SR_F(f, 0)) == full);
+    assert(sr_int(SR_F(SR_F(f, 0), 0)) == (full ? -57 : 42));
+    assert(sr_tag(SR_F(f, 1)) == SR_BYTES && (size_t)sr_txt(SR_F(f, 1))->len == n);
+    assert(!memcmp(sr_txt(SR_F(f, 1))->bytes, large, n));
+    assert(sr_tag(SR_F(f, 2)) == SR_BYTES && sr_txt(SR_F(f, 2))->len == 4);
+    assert(!memcmp(sr_txt(SR_F(f, 2))->bytes, "err!", 4));
+    assert(SR_F(f, 3) == SR_BOOL(full) && SR_F(f, 4) == SR_BOOL(!full));
+    for (int i = 0; i < 8; i++) assert(sr_int(SR_F(SR_F(f, 5), i)) == usage[i]);
+    V echo = SR_F(f, 6);
+    assert(!memcmp(sr_txt(SR_F(echo, 0))->bytes, "no-spawn", 8));
+    assert(sr_double(SR_F(echo, 1)) == 0 && signbit(sr_double(SR_F(echo, 1))));
+    V extra = !full ? sr_test_bytes("nothing", 7) : sr_test_bytes("just:m\0b", key == 2 ? 5 : 8);
+    V kind = sr_test_kind(key);
+    assert(sr_eq(SR_F(echo, 2), extra) && sr_eq(SR_F(echo, 3), kind));
+    sr_drop(extra);
+    sr_drop(kind);
+  }
+  sr_drop(r);
+}
+
 int main(int argc, char **argv) {
+  if (argc == 3 && !strcmp(argv[1], "command")) {
+    int key = atoi(argv[2]);
+    for (int i = 0; i < (key == 1 ? 1 : 1000); i++) sr_test_command(key);
+    assert(sr_live == 0);
+    return 0;
+  }
   if (argc == 3 && !strcmp(argv[1], "batch")) {
     V key = sr_mkint(atoi(argv[2]));
     assert(sr_foreign_sr_host_batch(key, SR_NIL) == SR_NIL);

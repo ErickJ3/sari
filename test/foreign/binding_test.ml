@@ -172,14 +172,117 @@ foreign capability FileIO
         "foreign argument 1 of f has type Maybe Int: this type cannot cross \
          the C boundary" );
     ];
+  List.iter
+    (fun (declarations, signature, error) ->
+      expect_all
+        (Option.to_list
+           (Option.map
+              (fun error -> "foreign " ^ error ^ " cannot cross the C boundary")
+              error))
+        (private_source
+           (declarations ^ "\nforeign capability Raw\n  f : " ^ signature
+          ^ " = \"sr_host_f\"")))
+    [
+      ( "type Point =\n  x : Point",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field x of Point" );
+      ( "type Point =\n  x : List Bytes",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field x of Point" );
+      ( "type Point =\n  x : Maybe Float",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field x of Point" );
+      ( "type Point =\n  x : Int -> Int",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field x of Point" );
+      ( "type Point =\n  x : Process.Command",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field x of Point" );
+      ( "type Inner =\n  n : Int\ntype Point =\n  i : Maybe Inner",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field i of Point" );
+      ( "type Inner =\n  n : Int\ntype Point =\n  i : List Inner",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field i of Point" );
+      ( "type K = A | B Int\ntype Point =\n  k : List K",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field k of Point" );
+      ( "type K = A (Maybe Int)\ntype Point =\n  k : K",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field k.A of Point" );
+      ( "type K = A (List Text)\ntype Point =\n  k : K",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field k.A of Point" );
+      ( "type Box a =\n  v : a\ntype Point =\n  b : Box Int",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field b of Point" );
+      ( "type Node =\n  next : Link\ntype Link = End | More Node",
+        "Node -> Int",
+        Some "argument 1 of f has type Node: field next.More of Node" );
+      ( "type Node =\n  next : Link\ntype Link = End | More Node",
+        "Int -> Node",
+        Some "result of f has type Node: field next.More of Node" );
+      ( "type Out =\n  m : Maybe Int",
+        "Int -> Out",
+        Some "result of f has type Out: field m of Out" );
+      ( "type Out =\n  names : List Text\ntype Why = Gone",
+        "Int -> Result Out Why",
+        Some "result of f has type Result Out Why: field names of Out" );
+      ( "type Variables =\n\
+        \  names : List Text\n\
+        \  value : Maybe Float\n\
+         type Env = Inherit | Only Variables\n\
+         type Command =\n\
+        \  program : Text\n\
+        \  env : Env",
+        "Command -> Int",
+        Some "argument 1 of f has type Command: field env.Only.value of Command"
+      );
+      ( "type My_point =\n  x : Int",
+        "My_point -> Int",
+        Some "argument 1 of f has type My_point: this type" );
+      ( "type My_inner =\n  x : Int\ntype Point =\n  i : My_inner",
+        "Point -> Int",
+        Some "argument 1 of f has type Point: field i of Point" );
+      ( "type Inner =\n  n : Int\ntype Point =\n  a : Inner\n  b : Inner",
+        "Point -> Point",
+        None );
+    ];
+  let depth = 40 in
+  let chain =
+    String.concat "\n"
+      (List.init depth (fun i ->
+           Printf.sprintf "type T%d =\n  a : T%d\n  b : T%d\n  c : Maybe Text" i
+             (i + 1) (i + 1)))
+    ^ Printf.sprintf "\ntype T%d =\n  x : Int" depth
+  in
+  expect_all []
+    (private_source
+       (chain ^ {|
+foreign capability Raw
+  f : T0 -> Int = "sr_host_f"|}));
+  expect
+    (Printf.sprintf
+       "foreign argument 1 of f has type T0: field a.a.a.a.x of T0 cannot \
+        cross the C boundary")
+    (private_source
+       (String.concat "\n"
+          (List.init 4 (fun i ->
+               Printf.sprintf "type T%d =\n  a : T%d\n  b : T%d" i (i + 1)
+                 (i + 1)))
+       ^ {|
+type T4 =
+  x : Float -> Float
+foreign capability Raw
+  f : T0 -> Int = "sr_host_f"|}
+       ));
   expect
     "foreign argument 1 of f has type Point: this type cannot cross the C \
      boundary"
     (private_source
        {|type Point =
   x : Int
-foreign capability Raw
-  f : Point -> Int = "sr_host_f"|});
+foreign trusted_pure f : Point -> Int = "sr_host_f"|});
   List.iter
     (fun (type_, error) ->
       expect_all error
@@ -212,8 +315,8 @@ foreign capability Raw
       ("Int -> Result () Fine", []);
       ( "Int -> Result Int Why",
         [
-          "foreign result of f has type Result Int Why: this type cannot cross \
-           the C boundary";
+          "foreign result of f has type Result Int Why: case Two of Why cannot \
+           cross the C boundary";
         ] );
       ( "Int -> Result Int Text",
         [
@@ -235,8 +338,8 @@ foreign capability Raw
       ("List Text -> List Item", []);
       ( "Int -> List Why",
         [
-          "foreign result of f has type List Why: this type cannot cross the C \
-           boundary";
+          "foreign result of f has type List Why: case Two of Why cannot cross \
+           the C boundary";
         ] );
       ( "List Fine -> Int",
         [
@@ -351,3 +454,20 @@ let () =
       ([ "<host>.Feed.FeedIO" ], [ "http.c"; "math.c" ]);
       ([ "<host>.Web.WebIO"; "<host>.Feed.FeedIO" ], [ "http.c"; "math.c" ]);
     ]
+
+let () =
+  let source =
+    {|type Ab = X | Y
+type AB = Z
+foreign capability Raw
+  f : Int -> Ab = "sr_host_f"
+  g : Int -> AB = "sr_host_g"|}
+  in
+  let bindings =
+    schema
+      "files.c <host>.Fixture.Raw sr_host_f : Int -> Ab\n\
+       files.c <host>.Fixture.Raw sr_host_g : Int -> AB"
+      source
+  in
+  expect_failure "Ab and AB have the same C name sr_fixture__ab" (fun () ->
+      Foreign.types (List.map (fun (b : Foreign.binding) -> b.binding) bindings))

@@ -19,15 +19,15 @@ static int sr_host_files_open(sr_in_text path, int *error) {
   return fd;
 }
 
-static sr_result_bytes_files_failure sr_host_read_failed(int error) {
-  return (sr_result_bytes_files_failure){
+static sr_result_bytes_files__failure sr_host_read_failed(int error) {
+  return (sr_result_bytes_files__failure){
       .tag = SR_FOREIGN_ERR,
       .err = error ? sr_host_files_failure(error) : sr_host_files_no_memory};
 }
 
 /* The buffer starts at the size of a regular file, one byte more so that
    the read that finds the end needs no larger one. */
-static sr_result_bytes_files_failure sr_host_read_file(sr_in_text path) {
+static sr_result_bytes_files__failure sr_host_read_file(sr_in_text path) {
   int error;
   int fd = sr_host_files_open(path, &error);
   if (fd < 0) return sr_host_read_failed(error);
@@ -61,17 +61,17 @@ static sr_result_bytes_files_failure sr_host_read_file(sr_in_text path) {
     len += (size_t)got;
   }
   close(fd);
-  return (sr_result_bytes_files_failure){
+  return (sr_result_bytes_files__failure){
       .tag = SR_FOREIGN_OK, .ok = {data, data ? len : 1}};
 }
 
-static sr_result_unit_files_failure sr_host_write_failed(int error) {
-  return (sr_result_unit_files_failure){
+static sr_result_unit_files__failure sr_host_write_failed(int error) {
+  return (sr_result_unit_files__failure){
       .tag = SR_FOREIGN_ERR,
       .err = error ? sr_host_files_failure(error) : sr_host_files_no_memory};
 }
 
-static sr_result_unit_files_failure sr_host_write_file(sr_in_text path,
+static sr_result_unit_files__failure sr_host_write_file(sr_in_text path,
                                                        sr_in_text text) {
   int error;
   char *name = sr_host_files_path(path, &error);
@@ -94,5 +94,5 @@ static sr_result_unit_files_failure sr_host_write_file(sr_in_text path,
     left -= (size_t)written;
   }
   if (close(fd) != 0) return sr_host_write_failed(errno);
-  return (sr_result_unit_files_failure){.tag = SR_FOREIGN_OK};
+  return (sr_result_unit_files__failure){.tag = SR_FOREIGN_OK};
 }

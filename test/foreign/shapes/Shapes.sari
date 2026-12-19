@@ -9,7 +9,64 @@ type Outcome
   | Blob Bytes
   | Found Entry
 
+type Variables =
+  names : List Text
+  values : List Text
+
+type Environment = Inherit | Only Variables
+type Output = Capture | Discard
+type Ending = Exited Int | Signaled Int
+
+type Kind
+  = Tag Int
+  | Int
+  | Case Text
+  | Default
+  | Struct Bytes
+
+type Usage =
+  wall : Int
+  user : Int
+  system : Int
+  peak_bytes : Int
+  minor_faults : Int
+  major_faults : Int
+  voluntary_switches : Int
+  involuntary_switches : Int
+
+type Command =
+  program : Text
+  arguments : List Text
+  directory : Maybe Text
+  environment : Environment
+  input : Bytes
+  limit : Int
+  deadline : Maybe Int
+  stdout : Output
+  stderr : Output
+  usage : Usage
+  marker : Float
+  signal : Bool
+  extra : Maybe Bytes
+  kind : Kind
+
+type Echo =
+  program : Text
+  marker : Float
+  extra : Bytes
+  kind : Kind
+
+type Finished =
+  ending : Ending
+  stdout : Bytes
+  stderr : Bytes
+  truncated : Bool
+  timed_out : Bool
+  usage : Usage
+  echo : Echo
+
 foreign capability ShapesIO
+  run : Int -> Command -> Result Finished Outcome = "sr_host_run"
   batch : Int -> List Text -> List Outcome = "sr_host_batch"
   join : Text -> Bytes -> Bytes = "sr_host_join"
   find : Bytes -> Maybe Text = "sr_host_find"

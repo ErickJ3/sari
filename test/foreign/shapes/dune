@@ -30,6 +30,7 @@
 (test
  (name shapes_test)
  (modules shapes_test shapes_table)
+ (deps Shapes.sari)
  (foreign_stubs
   (language c)
   (names stubs)
